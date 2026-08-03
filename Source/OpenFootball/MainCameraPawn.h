@@ -65,16 +65,16 @@ public:
     EFieldCameraMode CameraMode = EFieldCameraMode::Presnap;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Field|Tracking", meta = (ClampMin = "0.0"))
-    float PullBackYards = 18.f;
+    float PullBackYards = 30.f;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Field|Tracking", meta = (ClampMin = "0.0"))
-    float CameraHeight = 700.f;
+    float CameraHeight = 1200.f;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Field|Tracking")
     float LateralOffset = 0.f;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Field|Tracking")
-    float LookDownPitchDegrees = -12.f;
+    float LookDownPitchDegrees = -18.f;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Field|Tracking", meta = (ClampMin = "0.0"))
     float PresnapInterpSpeed = 6.f;
@@ -86,7 +86,7 @@ public:
     float BroadcastInterpSpeed = 3.f;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Field|Tracking", meta = (ClampMin = "5.0", ClampMax = "170.0"))
-    float PresnapFOV = 55.f;
+    float PresnapFOV = 65.f;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Field|Tracking", meta = (ClampMin = "5.0", ClampMax = "170.0"))
     float BehindOffenseFOV = 75.f;
