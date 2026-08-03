@@ -1,7 +1,7 @@
 // PlayerSwitchController.h
-// PlayerController that possesses/unpossesses characters tagged "Player" in the level,
-// and cycles between them on a single button press (Gamepad Face Button Right = B / Circle).
-// Uses UE5 Enhanced Input.
+// PlayerController that possesses/unpossesses characters tagged "Player" in the level
+// for MOVEMENT INPUT ONLY, while the camera VIEW always stays locked to a separate
+// AMainCameraPawn - possession and view target are independent systems in UE5.
 
 #pragma once
 
@@ -12,8 +12,9 @@
 class UInputAction;
 class UInputMappingContext;
 class ACharacter;
+class AMainCameraPawn;
 
-UCLASS(Blueprintable)
+UCLASS()
 class OPENFOOTBALL_API APlayerSwitchController : public APlayerController
 {
     GENERATED_BODY()
@@ -25,43 +26,61 @@ protected:
     virtual void BeginPlay() override;
     virtual void SetupInputComponent() override;
 
-    // Actor Tag used to find all controllable players in the level (set this Tag on each Player actor).
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerSwitch|Config")
     FName PlayerActorTag = FName("Player");
 
-    // Enhanced Input Mapping Context containing the switch-player action.
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerSwitch|Input")
     UInputMappingContext* SwitchMappingContext;
 
-    // Input Action bound to Gamepad Face Button Right (B on Xbox / Circle on PlayStation).
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerSwitch|Input")
     UInputAction* SwitchPlayerAction;
 
-    // Priority for the mapping context (higher wins over other contexts).
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerSwitch|Input")
     int32 MappingContextPriority = 1;
 
+    // NOTE: This can no longer be dragged in Class Defaults, since PlayerController
+    // is spawned at runtime (not placed in the level) - Class Defaults are a shared
+    // template (CDO), which cannot hold a reference to one specific level instance.
+    // Instead, this gets found automatically at BeginPlay via FindMainCameraPawnInLevel().
+    UPROPERTY(BlueprintReadOnly, Category = "PlayerSwitch|Camera")
+    AMainCameraPawn* MainCameraPawn = nullptr;
+
+    // If no MainCameraPawn exists in the level and this is true, falls back to
+    // finding ANY actor of the class rather than requiring a specific tag.
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerSwitch|Camera")
+    bool bAutoFindMainCameraPawn = true;
+
+    // If true, the camera pawn automatically tracks whichever character is currently
+    // possessed (assigns TrackedActor on MainCameraPawn each time you switch players).
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "PlayerSwitch|Camera")
+    bool bAutoTrackPossessedCharacter = true;
+
 public:
-    // All controllable characters tagged PlayerActorTag, gathered at BeginPlay.
     UPROPERTY(BlueprintReadOnly, Category = "PlayerSwitch|State")
     TArray<ACharacter*> ControllablePlayers;
 
-    // Index into ControllablePlayers currently possessed.
     UPROPERTY(BlueprintReadOnly, Category = "PlayerSwitch|State")
     int32 CurrentPlayerIndex = 0;
 
-    // Cycles to the next player in ControllablePlayers, wrapping around.
     UFUNCTION(BlueprintCallable, Category = "PlayerSwitch")
     void SwitchToNextPlayer();
 
-    // Possesses a specific character in the array by index.
     UFUNCTION(BlueprintCallable, Category = "PlayerSwitch")
     void PossessPlayerAtIndex(int32 Index);
 
-    // Refreshes ControllablePlayers by re-scanning the level for actors with PlayerActorTag.
     UFUNCTION(BlueprintCallable, Category = "PlayerSwitch")
     void RefreshControllablePlayers();
 
+    // Manually assign the camera pawn at runtime (e.g. from Level Blueprint)
+    // if you don't want to rely on auto-find.
+    UFUNCTION(BlueprintCallable, Category = "PlayerSwitch|Camera")
+    void SetMainCameraPawn(AMainCameraPawn* NewCameraPawn);
+
 private:
     void HandleSwitchPlayerInput();
+    void ApplyCameraViewTarget();
+
+    // Searches the level for the single placed AMainCameraPawn instance and
+    // caches it in MainCameraPawn. Called automatically from BeginPlay.
+    void FindMainCameraPawnInLevel();
 };

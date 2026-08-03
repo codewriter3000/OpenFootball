@@ -1,4 +1,7 @@
+// PlayerSwitchController.cpp
+
 #include "PlayerSwitchController.h"
+#include "MainCameraPawn.h"
 #include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
 #include "EnhancedInputSubsystems.h"
@@ -14,12 +17,19 @@ void APlayerSwitchController::BeginPlay()
 {
     Super::BeginPlay();
 
+    if (bAutoFindMainCameraPawn)
+    {
+        FindMainCameraPawnInLevel();
+    }
+
     RefreshControllablePlayers();
 
     if (ControllablePlayers.Num() > 0)
     {
         PossessPlayerAtIndex(0);
     }
+
+    ApplyCameraViewTarget();
 
     if (ULocalPlayer* LocalPlayer = GetLocalPlayer())
     {
@@ -32,6 +42,36 @@ void APlayerSwitchController::BeginPlay()
             }
         }
     }
+}
+
+void APlayerSwitchController::FindMainCameraPawnInLevel()
+{
+    TArray<AActor*> FoundCameraPawns;
+    UGameplayStatics::GetAllActorsOfClass(GetWorld(), AMainCameraPawn::StaticClass(), FoundCameraPawns);
+
+    if (FoundCameraPawns.Num() > 0)
+    {
+        MainCameraPawn = Cast<AMainCameraPawn>(FoundCameraPawns[0]);
+    }
+
+    if (FoundCameraPawns.Num() > 1)
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("PlayerSwitchController found %d AMainCameraPawn instances in the level - using the first one found. Consider removing extras."),
+            FoundCameraPawns.Num());
+    }
+
+    if (!MainCameraPawn)
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("PlayerSwitchController could not find any AMainCameraPawn in the level. Camera will fall back to the possessed character's own camera."));
+    }
+}
+
+void APlayerSwitchController::SetMainCameraPawn(AMainCameraPawn* NewCameraPawn)
+{
+    MainCameraPawn = NewCameraPawn;
+    ApplyCameraViewTarget();
 }
 
 void APlayerSwitchController::SetupInputComponent()
@@ -92,7 +132,6 @@ void APlayerSwitchController::PossessPlayerAtIndex(int32 Index)
         return;
     }
 
-    // Clean up a null entry if the previously possessed actor was destroyed.
     if (ControllablePlayers.IsValidIndex(CurrentPlayerIndex))
     {
         ACharacter* PreviousCharacter = ControllablePlayers[CurrentPlayerIndex];
@@ -104,6 +143,21 @@ void APlayerSwitchController::PossessPlayerAtIndex(int32 Index)
 
     Possess(TargetCharacter);
     CurrentPlayerIndex = Index;
+
+    ApplyCameraViewTarget();
+
+    if (bAutoTrackPossessedCharacter && MainCameraPawn)
+    {
+        MainCameraPawn->TrackedActor = TargetCharacter;
+    }
+}
+
+void APlayerSwitchController::ApplyCameraViewTarget()
+{
+    if (MainCameraPawn)
+    {
+        SetViewTarget(MainCameraPawn);
+    }
 }
 
 void APlayerSwitchController::HandleSwitchPlayerInput()

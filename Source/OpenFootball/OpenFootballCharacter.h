@@ -1,96 +1,82 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+// OpenFootballCharacter.h
+// Base controllable player character for OpenFootball. Handles ground movement
+// (forward/back/strafe via left stick or WASD) and camera look (right stick/mouse)
+// using Enhanced Input. Designed to be possessed/unpossessed by PlayerSwitchController.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
-#include "Logging/LogMacros.h"
 #include "OpenFootballCharacter.generated.h"
 
+class UInputAction;
+class UInputMappingContext;
 class USpringArmComponent;
 class UCameraComponent;
-class UInputAction;
-struct FInputActionValue;
 
-DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
-
-/**
- *  A simple player-controllable third person character
- *  Implements a controllable orbiting camera
- */
-UCLASS(abstract)
-class AOpenFootballCharacter : public ACharacter
+UCLASS()
+class OPENFOOTBALL_API AOpenFootballCharacter : public ACharacter
 {
-	GENERATED_BODY()
-
-	/** Camera boom positioning the camera behind the character */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
-	USpringArmComponent* CameraBoom;
-
-	/** Follow camera */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
-	UCameraComponent* FollowCamera;
-	
-protected:
-
-	/** Jump Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
-	UInputAction* JumpAction;
-
-	/** Move Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
-	UInputAction* MoveAction;
-
-	/** Look Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
-	UInputAction* LookAction;
-
-	/** Mouse Look Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
-	UInputAction* MouseLookAction;
+    GENERATED_BODY()
 
 public:
-
-	/** Constructor */
-	AOpenFootballCharacter();	
+    AOpenFootballCharacter();
 
 protected:
+    virtual void BeginPlay() override;
+    virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
-	/** Initialize input action bindings */
-	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
+    // Fires when a PlayerController actually takes control of this pawn.
+    // This is where Enhanced Input mapping contexts MUST be added for characters
+    // that are placed in the level and possessed later (e.g. via PlayerSwitchController),
+    // since BeginPlay can run before any controller exists on this pawn.
+    virtual void PossessedBy(AController* NewController) override;
 
-protected:
+    // Fires when this pawn is unpossessed (e.g. switching to another player).
+    // Removes this character's mapping context so it doesn't stay active on the
+    // controller after control moves to a different character.
+    virtual void UnPossessed() override;
 
-	/** Called for movement input */
-	void Move(const FInputActionValue& Value);
+    // ---------- COMPONENTS ----------
 
-	/** Called for looking input */
-	void Look(const FInputActionValue& Value);
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+    USpringArmComponent* CameraBoom;
 
-public:
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+    UCameraComponent* FollowCamera;
 
-	/** Handles move inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
-	virtual void DoMove(float Right, float Forward);
+    // ---------- INPUT CONFIG ----------
 
-	/** Handles look inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
-	virtual void DoLook(float Yaw, float Pitch);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
+    UInputMappingContext* MovementMappingContext;
 
-	/** Handles jump pressed inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
-	virtual void DoJumpStart();
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
+    UInputAction* MoveAction;
 
-	/** Handles jump pressed inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
-	virtual void DoJumpEnd();
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
+    UInputAction* LookAction;
 
-public:
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Input")
+    int32 MappingContextPriority = 0;
 
-	/** Returns CameraBoom subobject **/
-	FORCEINLINE class USpringArmComponent* GetCameraBoom() const { return CameraBoom; }
+    // ---------- MOVEMENT TUNING ----------
 
-	/** Returns FollowCamera subobject **/
-	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Config", meta = (ClampMin = "0.0"))
+    float RunSpeed = 600.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Config", meta = (ClampMin = "0.0"))
+    float SprintSpeed = 900.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Config", meta = (ClampMin = "0.0"))
+    float LookYawRateDegreesPerSecond = 180.f;
+
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement|Config", meta = (ClampMin = "0.0"))
+    float LookPitchRateDegreesPerSecond = 120.f;
+
+private:
+    void HandleMoveInput(const struct FInputActionValue& Value);
+    void HandleLookInput(const struct FInputActionValue& Value);
+
+    void AddThisCharactersMappingContext();
+    void RemoveThisCharactersMappingContext();
 };
-
