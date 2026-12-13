@@ -1,0 +1,698 @@
+class_name PlayDesigner
+extends Control
+## Full-screen editor for formations and plays on both sides of the ball:
+## dropback passes for the offense, coverage and blitz calls for the defense.
+## Opened from the play-call screen; the game is paused while it is up.
+##
+## Each side has a Plays tab and a Formations tab, and each of the four edits
+## its own draft. Nothing reaches the playbook until Save is pressed, and Save
+## is only available when the draft is legal.
+
+signal closed(saved_play: String)
+
+enum Tab { PLAYS, FORMATIONS }
+enum Side { OFFENSE, DEFENSE }
+
+const NEW_NAMES := ["Custom Pass", "Custom Formation", "Custom Defense", "Custom Front"]
+
+const DIM := Color(0.72, 0.76, 0.84)
+const GOLD := Color(1.0, 0.85, 0.2)
+const RED := Color(1.0, 0.52, 0.46)
+const GREEN := Color(0.55, 0.95, 0.60)
+
+var book: CustomPlaybook
+
+var side: int = Side.OFFENSE
+var tab: int = Tab.PLAYS
+var canvas: FormationCanvas
+var name_edit: LineEdit
+var save_button: Button
+var route_buttons := {}              # route or job id -> Button, for the selected player
+
+# The play being edited.
+var play_formation := ""
+var play_positions := {}
+var play_routes := {}                # role -> route id; kept even while illegal
+var play_name := ""
+var play_editing := ""               # saved name being edited, or ""
+var play_role := "X"
+
+# The formation being edited.
+var form_positions := {}
+var form_name := ""
+var form_editing := ""
+var form_role := "X"
+
+# The defensive call being edited.
+var dplay_formation := ""
+var dplay_positions := {}
+var dplay_assigns := {}              # role -> DefAssign id
+var dplay_name := ""
+var dplay_editing := ""
+var dplay_role := "MLB"
+
+# The defensive formation being edited.
+var dform_positions := {}
+var dform_name := ""
+var dform_editing := ""
+var dform_role := "MLB"
+
+var _dirty := [false, false, false, false]      # indexed by _k()
+var _armed := ""                     # an action waiting for a second press
+var _last_play := ""
+var _tab_buttons: Array[Button] = []
+var _side_buttons: Array[Button] = []
+var _list: VBoxContainer
+var _form_row: HBoxContainer
+var _form_label: Label
+var _player_label: Label
+var _help: Label
+var _routes_box: GridContainer
+var _status: Label
+var _save_new: Button
+var _delete: Button
+
+
+# ------------------------------------------------------------------- layout
+
+func build() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+
+	var bg := ColorRect.new()
+	bg.color = Color(0.04, 0.06, 0.10)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side: String in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 16)
+	add_child(margin)
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 10)
+	margin.add_child(page)
+
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	page.add_child(head)
+	head.add_child(_label("PLAY DESIGNER   ", 24))
+	for i in 2:
+		var b := _button(["Offense", "Defense"][i], head, _on_side.bind(i))
+		b.toggle_mode = true
+		_side_buttons.append(b)
+	head.add_child(_label("   ", 24))
+	for i in 2:
+		var b := _button(["Plays", "Formations"][i], head, _on_tab.bind(i))
+		b.toggle_mode = true
+		_tab_buttons.append(b)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(gap)
+	var close_button := _button("Close", head, _on_close)
+	close_button.focus_neighbor_left = close_button.get_path_to(_tab_buttons[1])
+	_tab_buttons[1].focus_neighbor_right = _tab_buttons[1].get_path_to(close_button)
+
+	var cols := HBoxContainer.new()
+	cols.add_theme_constant_override("separation", 14)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(cols)
+
+	var left := ScrollContainer.new()
+	left.custom_minimum_size.x = 210
+	left.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left.follow_focus = true
+	cols.add_child(left)
+	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.add_child(_list)
+
+	var mid := VBoxContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(mid)
+	canvas = FormationCanvas.new()
+	canvas.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	canvas.player_selected.connect(_select)
+	canvas.player_moved.connect(_on_player_moved)
+	mid.add_child(canvas)
+	_status = _label("", 16)
+	_status.custom_minimum_size.y = 48
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mid.add_child(_status)
+	_help = _label("", 13, DIM)
+	_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mid.add_child(_help)
+
+	var right := VBoxContainer.new()
+	right.custom_minimum_size.x = 310
+	right.add_theme_constant_override("separation", 6)
+	cols.add_child(right)
+	right.add_child(_label("Name", 13, DIM))
+	name_edit = LineEdit.new()
+	name_edit.max_length = CustomPlaybook.MAX_NAME
+	name_edit.text_changed.connect(_on_name_changed)
+	name_edit.text_submitted.connect(func(_t: String) -> void: save_button.grab_focus())
+	right.add_child(name_edit)
+	_form_row = HBoxContainer.new()
+	right.add_child(_form_row)
+	_button("<", _form_row, _step_formation.bind(-1)).custom_minimum_size.x = 36
+	_form_label = _label("", 15)
+	_form_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_form_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_form_label.clip_text = true
+	_form_row.add_child(_form_label)
+	_button(">", _form_row, _step_formation.bind(1)).custom_minimum_size.x = 36
+	_player_label = _label("", 17, GOLD)
+	right.add_child(_player_label)
+	_routes_box = GridContainer.new()
+	_routes_box.columns = 2
+	_routes_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(_routes_box)
+	save_button = _button("Save", right, _on_save.bind(false))
+	var row := HBoxContainer.new()
+	right.add_child(row)
+	_save_new = _button("Save as new", row, _on_save.bind(true))
+	_delete = _button("Delete", row, _on_delete)
+	for b: Button in [_save_new, _delete]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+func _label(text: String, fs: int, col: Color = Color.WHITE) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+
+func _button(text: String, parent: Control, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size.y = 34
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+
+# ------------------------------------------------------------ open and close
+
+## `defense` chooses which side it opens on.
+func open(defense: bool = false) -> void:
+	_last_play = ""
+	for s: int in [Side.DEFENSE, Side.OFFENSE]:
+		side = s
+		tab = Tab.FORMATIONS
+		_new_formation()
+		tab = Tab.PLAYS
+		_new_play()
+	side = Side.DEFENSE if defense else Side.OFFENSE
+	visible = true
+	get_tree().paused = true
+	_show_tab(Tab.PLAYS)
+	if not book.problems.is_empty():
+		_say("%s Your old file is kept as a backup when you next save." % book.problems[0], RED)
+
+
+func close() -> void:
+	visible = false
+	get_tree().paused = false
+	closed.emit(_last_play)
+
+
+func _on_close() -> void:
+	if _dirty.has(true) and not _confirm("close", "You have unsaved changes. Close again to discard them."):
+		return
+	close()
+
+
+## True on the second press in a row of the same action.
+func _confirm(action: String, warning: String) -> bool:
+	if _armed == action:
+		_armed = ""
+		return true
+	_armed = action
+	_say(warning, GOLD)
+	return false
+
+
+func _typing() -> bool:
+	return name_edit.is_editing()
+
+
+func _input(e: InputEvent) -> void:
+	if not visible:
+		return
+	if e.is_action_pressed("pause") or e.is_action_pressed("ui_cancel"):
+		# Back out one level: the name field or the diagram first, then the screen.
+		get_viewport().set_input_as_handled()
+		if _typing() or canvas.has_focus():
+			save_button.grab_focus() if not save_button.disabled else _tab_buttons[tab].grab_focus()
+		else:
+			_on_close()
+	elif not _typing():
+		var by := int(e.is_action_pressed("designer_next")) - int(e.is_action_pressed("designer_prev"))
+		if by != 0:
+			get_viewport().set_input_as_handled()
+			_cycle(by)
+
+
+# -------------------------------------------------------------------- drafts
+
+## Which of the four drafts is on screen: 0 offensive play, 1 offensive
+## formation, 2 defensive play, 3 defensive formation.
+func _k() -> int:
+	return side * 2 + tab
+
+
+func _on_defense() -> bool:
+	return side == Side.DEFENSE
+
+
+func _name() -> String:
+	return [play_name, form_name, dplay_name, dform_name][_k()]
+
+
+func _set_name(v: String) -> void:
+	match _k():
+		0: play_name = v
+		1: form_name = v
+		2: dplay_name = v
+		3: dform_name = v
+
+
+func _editing() -> String:
+	return [play_editing, form_editing, dplay_editing, dform_editing][_k()]
+
+
+func _set_editing(v: String) -> void:
+	match _k():
+		0: play_editing = v
+		1: form_editing = v
+		2: dplay_editing = v
+		3: dform_editing = v
+
+
+func _role() -> String:
+	return [play_role, form_role, dplay_role, dform_role][_k()]
+
+
+func _set_role(v: String) -> void:
+	match _k():
+		0: play_role = v
+		1: form_role = v
+		2: dplay_role = v
+		3: dform_role = v
+
+
+func _positions() -> Dictionary:
+	return [play_positions, form_positions, dplay_positions, dform_positions][_k()]
+
+
+## The saved list this draft belongs to.
+func _saved() -> Array[Dictionary]:
+	match _k():
+		0: return book.plays
+		1: return book.formations
+		2: return book.def_plays
+	return book.def_formations
+
+
+## The players that can be picked on this tab.
+func _roles() -> Array:
+	if _on_defense():
+		return FC.DEF_ROLES.duplicate()
+	var roles: Array = Formations.ELIGIBLE.duplicate()
+	if tab == Tab.FORMATIONS:
+		roles.append("QB")
+	return roles
+
+
+## The formations a play on this side can be built from.
+func _all_formations() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var built := DefFormations.built_in() if _on_defense() else Formations.built_in()
+	for n: String in built:
+		out.append({"name": n, "positions": built[n]})
+	out.append_array(book.def_formations if _on_defense() else book.formations)
+	return out
+
+
+func _new_play() -> void:
+	if _on_defense():
+		dplay_editing = ""
+		dplay_name = CustomPlaybook.free_name(book.def_plays, NEW_NAMES[2])
+		dplay_formation = "4-3 Base"
+		dplay_positions = DefFormations.base()
+		dplay_assigns = {}
+		dplay_role = "MLB"
+	else:
+		play_editing = ""
+		play_name = CustomPlaybook.free_name(book.plays, NEW_NAMES[0])
+		play_formation = "Shotgun"
+		play_positions = Formations.shotgun()
+		play_routes = {}
+		play_role = "X"
+	_dirty[side * 2 + Tab.PLAYS] = false
+
+
+func _load_play(e: Dictionary) -> void:
+	if _on_defense():
+		dplay_editing = e["name"]
+		dplay_name = e["name"]
+		dplay_formation = e["formation"]
+		dplay_positions = e["positions"].duplicate()
+		dplay_assigns = e["assigns"].duplicate()
+	else:
+		play_editing = e["name"]
+		play_name = e["name"]
+		play_formation = e["formation"]
+		play_positions = e["positions"].duplicate()
+		play_routes = e["routes"].duplicate()
+	_dirty[side * 2 + Tab.PLAYS] = false
+
+
+func _new_formation() -> void:
+	if _on_defense():
+		_start_formation("4-3 Base", DefFormations.base())
+	else:
+		_start_formation("Shotgun", Formations.shotgun())
+
+
+## A new formation that starts from a copy of an existing one.
+func _start_formation(_from: String, positions: Dictionary) -> void:
+	if _on_defense():
+		dform_editing = ""
+		dform_name = CustomPlaybook.free_name(book.def_formations, NEW_NAMES[3])
+		dform_positions = positions.duplicate()
+		dform_role = "MLB"
+	else:
+		form_editing = ""
+		form_name = CustomPlaybook.free_name(book.formations, NEW_NAMES[1])
+		form_positions = positions.duplicate()
+		form_role = "X"
+	_dirty[side * 2 + Tab.FORMATIONS] = false
+
+
+func _load_formation(e: Dictionary) -> void:
+	if _on_defense():
+		dform_editing = e["name"]
+		dform_name = e["name"]
+		dform_positions = e["positions"].duplicate()
+	else:
+		form_editing = e["name"]
+		form_name = e["name"]
+		form_positions = e["positions"].duplicate()
+	_dirty[side * 2 + Tab.FORMATIONS] = false
+
+
+func _errors() -> Array[String]:
+	match _k():
+		0: return CustomPlaybook.check_play(play_positions, play_routes)
+		1: return Formations.validate(form_positions)
+		2: return CustomPlaybook.check_def_play(dplay_positions, dplay_assigns)
+	return DefFormations.validate(dform_positions)
+
+
+# ------------------------------------------------------------------- display
+
+func _show_tab(t: int) -> void:
+	tab = t
+	for i in 2:
+		_tab_buttons[i].set_pressed_no_signal(i == tab)
+		_side_buttons[i].set_pressed_no_signal(i == side)
+	canvas.movable = tab == Tab.FORMATIONS
+	canvas.focus_mode = Control.FOCUS_ALL if canvas.movable else Control.FOCUS_NONE
+	_form_row.visible = tab == Tab.PLAYS
+	var what := "job" if _on_defense() else "route"
+	if tab == Tab.PLAYS:
+		_help.text = "Pick a player: click him, or Q / E, LB / RB.   Then pick his %s: click, or arrows and Enter, D-pad and (A).   Back: Esc / (B)" % what
+	else:
+		_help.text = "Drag players, or pick one with Q / E, LB / RB and move him with arrows, D-pad or stick while the diagram is outlined.   Done moving: Esc / (B)"
+	if _on_defense() and tab == Tab.PLAYS:
+		_help.text += "\nRed rushes, purple covers a man, blue is a deep zone, yellow a short one. A man defender lines up across from his man."
+	_refresh_all()
+	if tab == Tab.PLAYS:
+		_focus_route()
+	else:
+		canvas.grab_focus()
+
+
+func _refresh_all() -> void:
+	_armed = ""
+	_refresh_list()
+	name_edit.text = _name()
+	_select(_role())
+
+
+func _refresh_list() -> void:
+	_clear(_list)
+	var editing := _editing()
+	if tab == Tab.PLAYS:
+		_list_button("+ New play", "", _new_play)
+		_list.add_child(_label("Your defensive plays" if _on_defense() else "Your plays", 13, DIM))
+	else:
+		_list.add_child(_label("New formation from", 13, DIM))
+		var built := DefFormations.built_in() if _on_defense() else Formations.built_in()
+		for n: String in built:
+			_list_button("+ " + n, "", _start_formation.bind(n, built[n]))
+		_list.add_child(_label("Your defensive formations" if _on_defense() else "Your formations", 13, DIM))
+	var saved := _saved()
+	for e: Dictionary in saved:
+		_list_button(e["name"], editing, (_load_play if tab == Tab.PLAYS else _load_formation).bind(e))
+	if saved.is_empty():
+		_list.add_child(_label("None yet", 14))
+
+
+func _list_button(text: String, editing: String, load_draft: Callable) -> void:
+	var b := _button(text, _list, func() -> void:
+		if _dirty[_k()] and not _confirm("load " + text, "You have unsaved changes. Press again to discard them."):
+			return
+		load_draft.call()
+		_refresh_all()
+		if tab == Tab.PLAYS:
+			_focus_route()
+		else:
+			canvas.grab_focus())
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.clip_text = true
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if text == editing:
+		b.add_theme_color_override("font_color", GOLD)
+
+
+static func _clear(box: Container) -> void:
+	for c: Node in box.get_children():
+		box.remove_child(c)
+		c.queue_free()
+
+
+func _select(role: String) -> void:
+	_set_role(role)
+	if tab == Tab.PLAYS:
+		_refresh_routes()
+	else:
+		_clear(_routes_box)
+		route_buttons.clear()
+	_refresh()
+
+
+func _cycle(by: int) -> void:
+	var roles := _roles()
+	_select(roles[posmod(roles.find(_role()) + by, roles.size())])
+	if tab == Tab.PLAYS:
+		_focus_route()
+	else:
+		canvas.grab_focus()
+
+
+## The choice the selected player has now: a route id or a defensive job id.
+func _choice() -> String:
+	if _on_defense():
+		return dplay_assigns.get(dplay_role, "")
+	return play_routes.get(play_role, "")
+
+
+func _refresh_routes() -> void:
+	_clear(_routes_box)
+	route_buttons.clear()
+	var group := ButtonGroup.new()
+	var ids: Array[String] = DefAssign.ids() if _on_defense() else RouteLibrary.allowed(play_role, play_positions)
+	for id: String in ids:
+		var text := DefAssign.label(id) if _on_defense() else RouteLibrary.label(id)
+		var b := _button(text, _routes_box, _on_route.bind(id))
+		b.toggle_mode = true
+		b.button_group = group
+		b.custom_minimum_size = Vector2(152, 34)
+		b.set_pressed_no_signal(_choice() == id)
+		route_buttons[id] = b
+
+
+func _focus_route() -> void:
+	var id := _choice()
+	if not route_buttons.has(id):
+		id = route_buttons.keys()[0]
+	(route_buttons[id] as Button).grab_focus()
+
+
+## Redraws the diagram and re-checks the draft.
+func _refresh() -> void:
+	var positions := _positions()
+	var role := _role()
+	match _k():
+		0:
+			var shown := {}
+			for r: String in play_routes:
+				if play_routes[r] in RouteLibrary.allowed(r, positions):
+					shown[r] = play_routes[r]
+			canvas.def_play = null
+			canvas.play = OffensePlaybook.custom_pass(play_name, play_formation, positions, shown)
+		1:
+			var p := PlayData.new()
+			p.positions = positions
+			canvas.def_play = null
+			canvas.play = p
+		2:
+			var jobs := {}
+			for r: String in dplay_assigns:
+				if DefAssign.is_valid(dplay_assigns[r]):
+					jobs[r] = dplay_assigns[r]
+			canvas.play = null
+			canvas.resolve_def = true
+			canvas.def_play = DefensePlaybook.custom(dplay_name, dplay_formation, positions, jobs)
+		3:
+			var d := DefPlayData.new()
+			d.positions = positions
+			canvas.play = null
+			canvas.resolve_def = false       # show him where he is put, so he can be dragged
+			canvas.def_play = d
+	canvas.selected = role
+	_form_label.text = dplay_formation if _on_defense() else play_formation
+	if _on_defense():
+		var job := DefAssign.label(_choice()) if tab == Tab.PLAYS and _choice() != "" else ""
+		_player_label.text = role if job == "" else "%s   %s" % [role, job]
+	elif role == "QB":
+		_player_label.text = "QB"
+	else:
+		_player_label.text = "%s   %s" % [role, RouteLibrary.kind_label(RouteLibrary.receiver_kind(role, positions))]
+
+	var errs := _errors()
+	var editing := _editing()
+	save_button.disabled = not errs.is_empty()
+	save_button.text = "Save" if editing == "" else "Save changes"
+	_save_new.disabled = not errs.is_empty() or editing == ""
+	_delete.disabled = editing == ""
+	for b: Button in [save_button, _save_new, _delete]:
+		b.focus_mode = Control.FOCUS_NONE if b.disabled else Control.FOCUS_ALL
+	if errs.is_empty():
+		_say("Ready to save." if _dirty[_k()] or editing == "" else "Saved.", GREEN)
+	else:
+		_say("  ".join(errs.slice(0, 2)), RED)
+
+
+func _say(text: String, col: Color) -> void:
+	_status.text = text
+	_status.add_theme_color_override("font_color", col)
+
+
+# ------------------------------------------------------------------- actions
+
+func _on_tab(t: int) -> void:
+	_show_tab(t)
+
+
+func _on_side(to: int) -> void:
+	side = to
+	_show_tab(tab)
+
+
+func _changed() -> void:
+	_dirty[_k()] = true
+	_armed = ""
+	_refresh()
+
+
+func _on_name_changed(text: String) -> void:
+	_set_name(text)
+	_changed()
+
+
+func _on_route(id: String) -> void:
+	if _on_defense():
+		dplay_assigns[dplay_role] = id
+	else:
+		play_routes[play_role] = id
+	_changed()
+
+
+func _on_player_moved(role: String, pos: Vector2) -> void:
+	if _on_defense():
+		dform_positions[role] = pos
+	else:
+		form_positions[role] = pos
+	_changed()
+
+
+func _step_formation(by: int) -> void:
+	var all := _all_formations()
+	var now := dplay_formation if _on_defense() else play_formation
+	var i := CustomPlaybook.find(all, now)
+	if i < 0:
+		i = 0 if by < 0 else -1      # it has been deleted or renamed since
+	var f := all[posmod(i + by, all.size())]
+	if _on_defense():
+		dplay_formation = f["name"]
+		dplay_positions = f["positions"].duplicate()
+	else:
+		play_formation = f["name"]
+		play_positions = f["positions"].duplicate()
+	_dirty[side * 2 + Tab.PLAYS] = true
+	_armed = ""
+	_refresh_routes()
+	_refresh()
+
+
+func _on_save(as_new: bool) -> void:
+	var plays := tab == Tab.PLAYS
+	var list := _saved()
+	var editing := _editing()
+	var n := _name().strip_edges()
+	if as_new:
+		if n.to_lower() == editing.to_lower():
+			n = CustomPlaybook.free_name(list, NEW_NAMES[_k()])
+		editing = ""
+	var err := ""
+	match _k():
+		0: err = book.save_play(n, play_formation, play_positions, play_routes, editing)
+		1: err = book.save_formation(n, form_positions, editing)
+		2: err = book.save_def_play(n, dplay_formation, dplay_positions, dplay_assigns, editing)
+		3: err = book.save_def_formation(n, dform_positions, editing)
+	if err != "":
+		_say(err, RED)
+		return
+	_set_name(n)
+	_set_editing(n)
+	if plays:
+		_last_play = n
+	_dirty[_k()] = false
+	_refresh_all()
+	_say("Saved %s.%s" % [n, " It is on the play-call screen." if plays else " You can use it on the Plays tab."], GREEN)
+	save_button.grab_focus()
+
+
+func _on_delete() -> void:
+	var editing := _editing()
+	if not _confirm("delete " + editing, "Press Delete again to remove %s." % editing):
+		return
+	var err := book.remove(_saved(), editing)
+	if err != "":
+		_say(err, RED)
+		return
+	if tab == Tab.PLAYS:
+		_new_play()
+	else:
+		_new_formation()
+	_refresh_all()
+	_say("Deleted %s." % editing, GREEN)
+	_tab_buttons[tab].grab_focus()

@@ -1,0 +1,144 @@
+class_name PauseMenu
+extends Control
+## Pause overlay with the control reference for every kind of device.
+## Esc / Start (Options on a PlayStation pad) toggles it.
+
+signal restart_requested
+signal menu_requested
+
+## [what, Glyphs control name or literal text for all three columns]
+const OFFENSE := [
+	["Move", "move"],
+	["Sprint", "sprint"],
+	["Snap", "snap"],
+	["Show play art (hold)", "art"],
+	["Throw to a receiver", ["J  K  L  I  O", "X  A  B  Y  RB", "Square  Cross  Circle  Triangle  R1"]],
+	["  lob / touch / bullet", ["tap / press / hold", "tap / press / hold", "tap / press / hold"]],
+	["Throw the ball away", "away"],
+	["Juke left / right", "juke"],
+	["Spin", "east"],
+	["Truck", "south"],
+	["Dive", "west"],
+]
+const DEFENSE := [
+	["Pick your defender (before the snap)", "bumpers"],
+	["Switch to the man nearest the ball", "east"],
+	["Dive tackle", "west"],
+	["Fight off a block", "south"],
+	["Run to where the pass is going (hold)", "north"],
+]
+const GENERAL := [
+	["Play designer (choosing a play)", "designer"],
+	["Pause", "pause"],
+]
+
+var full_game := false
+var _resume: Button
+var _notice: Label
+
+
+func build() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	visible = false
+
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+
+	var centre := CenterContainer.new()
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(centre)
+
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.07, 0.11, 0.97)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(22)
+	panel.add_theme_stylebox_override("panel", sb)
+	centre.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	panel.add_child(vb)
+
+	var head := Label.new()
+	head.text = "PAUSED"
+	head.add_theme_font_size_override("font_size", 30)
+	vb.add_child(head)
+	_notice = Label.new()
+	_notice.add_theme_font_size_override("font_size", 16)
+	_notice.add_theme_color_override("font_color", Color(1.0, 0.86, 0.3))
+	_notice.visible = false
+	vb.add_child(_notice)
+
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 26)
+	grid.add_theme_constant_override("v_separation", 2)
+	vb.add_child(grid)
+	for section: Array in [["OFFENSE", OFFENSE], ["DEFENSE", DEFENSE], ["", GENERAL]]:
+		var heads: Array = [section[0], "Keyboard", "Xbox", "PlayStation"] if section[0] == "OFFENSE" else [section[0], "", "", ""]
+		for h: String in heads:
+			_cell(grid, h, 13, Color(0.65, 0.70, 0.80))
+		for row: Array in section[1]:
+			_cell(grid, row[0], 15, Color.WHITE)
+			for style in 3:
+				var text: String = row[1][style] if row[1] is Array else Glyphs.label(row[1], style)
+				_cell(grid, text, 15, Color.WHITE)
+
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 10)
+	vb.add_child(buttons)
+	_resume = _button("Resume", buttons)
+	_resume.pressed.connect(close)
+	var restart := _button("Restart game" if full_game else "Restart drive", buttons)
+	restart.pressed.connect(func() -> void:
+		close()
+		restart_requested.emit())
+	var menu := _button("Main menu", buttons)
+	menu.pressed.connect(func() -> void:
+		close()
+		menu_requested.emit())
+	var quit := _button("Quit", buttons)
+	quit.pressed.connect(func() -> void: get_tree().quit())
+
+
+func _cell(grid: GridContainer, text: String, fs: int, col: Color) -> void:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", col)
+	grid.add_child(l)
+
+
+func _button(text: String, parent: Control) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(150, 40)
+	parent.add_child(b)
+	return b
+
+
+## `notice` is shown under the heading (a controller came unplugged, say).
+func open(notice: String = "") -> void:
+	_notice.text = notice
+	_notice.visible = notice != ""
+	visible = true
+	get_tree().paused = true
+	_resume.grab_focus()
+
+
+func close() -> void:
+	visible = false
+	get_tree().paused = false
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("pause"):
+		if visible:
+			close()
+		else:
+			open()
+		get_viewport().set_input_as_handled()

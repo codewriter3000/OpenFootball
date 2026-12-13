@@ -1,0 +1,454 @@
+class_name Hud
+extends CanvasLayer
+## Everything drawn over the field: the scorebug, receiver icons, result
+## banner, contextual control hints, play-call panels, the drive / quarter /
+## final summaries and the pause menu.
+
+signal menu_requested
+
+const GOLD := Color(1.0, 0.86, 0.3)
+const SOFT := Color(0.75, 0.80, 0.88)
+
+var game: FootballMatch
+var camera: Camera3D
+var book: CustomPlaybook
+
+var _down: Label
+var _spot: Label
+var _drive: Label
+var _session: Label
+var _clock: Label
+var _team_boxes: Array[PanelContainer] = []
+var _team_scores: Array[Label] = []
+var _team_dots: Array[ColorRect] = []
+var _banner: Label
+var _banner_sub: Label
+var _banner_t := 0.0
+var _hints: Array[Label] = []
+var _hint_for: Array[InputProvider] = []
+var _summary: PanelContainer
+var _summary_title: Label
+var _summary_body: Label
+var _summary_foot: Label
+var _pause: PauseMenu
+var _panels: Array[PlayCallScreen] = []
+var _designer: PlayDesigner
+
+
+func _ready() -> void:
+	var root := Control.new()
+	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(root)
+
+	var art := FieldArt.new()
+	art.game = game
+	game.get_parent().add_child.call_deferred(art)
+
+	var icons := ReceiverIcons.new()
+	icons.game = game
+	icons.camera = camera
+	root.add_child(icons)
+
+	_build_scorebug(root)
+	_build_banner(root)
+	_build_hints(root)
+	_build_summary(root)
+
+	var people := humans()
+	if people.size() >= 2:
+		_add_panel(root, people[0], PlayCallScreen.Where.LEFT)
+		_add_panel(root, people[1], PlayCallScreen.Where.RIGHT)
+	else:
+		_add_panel(root, people[0] if people.size() == 1 else null, PlayCallScreen.Where.CENTRE)
+
+	_designer = PlayDesigner.new()
+	_designer.book = book
+	root.add_child(_designer)
+	_designer.build()
+	_designer.closed.connect(func(saved_play: String) -> void:
+		for p: PlayCallScreen in _panels:
+			p.rebuild(saved_play))
+
+	_pause = PauseMenu.new()
+	_pause.full_game = game.rules != null
+	root.add_child(_pause)
+	_pause.build()
+	_pause.restart_requested.connect(func() -> void:
+		if game.rules != null:
+			game.new_game()
+		else:
+			game.start_drive())
+	_pause.menu_requested.connect(func() -> void: menu_requested.emit())
+	Input.joy_connection_changed.connect(_on_joy_changed)
+
+	game.play_ended.connect(_on_play_ended)
+	game.state_changed.connect(_on_state_changed)
+	_on_state_changed(game.state)
+
+
+func _exit_tree() -> void:
+	if Input.joy_connection_changed.is_connected(_on_joy_changed):
+		Input.joy_connection_changed.disconnect(_on_joy_changed)
+
+
+## The people playing, player one first.
+func humans() -> Array[InputProvider]:
+	var out: Array[InputProvider] = []
+	var all: Array = game.controllers if game.rules != null else [game.input]
+	for c: InputProvider in all:
+		if game.is_human(c):
+			out.append(c)
+	out.sort_custom(func(a: InputProvider, b: InputProvider) -> bool:
+		return (a as HumanInput).label < (b as HumanInput).label if a is HumanInput and b is HumanInput else false)
+	return out
+
+
+func _add_panel(root: Control, who: InputProvider, where: int) -> void:
+	var pcs := PlayCallScreen.new()
+	pcs.game = game
+	pcs.who = who
+	pcs.where = where
+	root.add_child(pcs)
+	pcs.build()
+	pcs.designer_requested.connect(func(defense: bool) -> void: _designer.open(defense))
+	_panels.append(pcs)
+
+
+## A controller that someone is playing with has been unplugged: stop the game
+## until they sort it out.
+func _on_joy_changed(device: int, connected: bool) -> void:
+	if connected:
+		return
+	for h: InputProvider in humans():
+		var hi := h as HumanInput
+		if hi != null and hi.device == device and not _pause.visible and not _designer.visible:
+			_pause.open("%s's controller was disconnected. Plug it back in and resume." % (hi.label if hi.label != "" else "Your"))
+
+
+func _label(text: String, fs: int, col: Color = Color.WHITE) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", fs)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+
+func _team_box(team: TeamData, left_round: bool) -> PanelContainer:
+	var box := PanelContainer.new()
+	var tsb := StyleBoxFlat.new()
+	tsb.bg_color = team.jersey
+	if left_round:
+		tsb.corner_radius_top_left = 8
+		tsb.corner_radius_bottom_left = 8
+	tsb.content_margin_left = 14
+	tsb.content_margin_right = 14
+	tsb.content_margin_top = 8
+	tsb.content_margin_bottom = 8
+	box.add_theme_stylebox_override("panel", tsb)
+	return box
+
+
+func _build_scorebug(root: Control) -> void:
+	var panel := PanelContainer.new()
+	panel.position = Vector2(16, 14)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.06, 0.10, 0.86)
+	sb.set_corner_radius_all(8)
+	sb.content_margin_left = 0
+	sb.content_margin_right = 14
+	sb.content_margin_top = 0
+	sb.content_margin_bottom = 0
+	panel.add_theme_stylebox_override("panel", sb)
+	root.add_child(panel)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 14)
+	panel.add_child(hb)
+
+	if game.rules != null:
+		var teams_box := HBoxContainer.new()
+		teams_box.add_theme_constant_override("separation", 0)
+		hb.add_child(teams_box)
+		for i in 2:
+			var t := game.teams[i]
+			var box := _team_box(t, i == 0)
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			box.add_child(row)
+			# A small block beside whoever has the ball.
+			var dot := ColorRect.new()
+			dot.color = t.numbers
+			dot.custom_minimum_size = Vector2(8, 8)
+			dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_team_dots.append(dot)
+			row.add_child(dot)
+			row.add_child(_label(t.abbr, 22, t.numbers))
+			var sc := _label("0", 24, t.numbers)
+			sc.custom_minimum_size.x = 30
+			sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			_team_scores.append(sc)
+			row.add_child(sc)
+			_team_boxes.append(box)
+			teams_box.add_child(box)
+		_clock = _label("1st 5:00", 22)
+		_clock.custom_minimum_size.x = 104
+		hb.add_child(_clock)
+	else:
+		var team := _team_box(game.off_team, true)
+		team.add_child(_label(game.off_team.abbr, 22, game.off_team.numbers))
+		hb.add_child(team)
+
+	_down = _label("1st & 10", 22)
+	hb.add_child(_down)
+	_spot = _label("OWN 25", 22, GOLD)
+	hb.add_child(_spot)
+	_drive = _label("", 15, SOFT)
+	hb.add_child(_drive)
+	_session = _label("", 15, SOFT)
+	hb.add_child(_session)
+
+	if game.rules == null:
+		var vs := _label("vs %s" % game.def_team.full_name(), 14, Color(0.9, 0.9, 0.9, 0.8))
+		vs.position = Vector2(20, 60)
+		vs.add_theme_constant_override("outline_size", 4)
+		vs.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+		root.add_child(vs)
+
+
+func _build_banner(root: Control) -> void:
+	_banner = _label("", 68)
+	_banner.anchor_left = 0.0
+	_banner.anchor_right = 1.0
+	_banner.anchor_top = 0.2
+	_banner.anchor_bottom = 0.2
+	_banner.offset_bottom = 86
+	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner.add_theme_constant_override("outline_size", 12)
+	_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_banner)
+
+	_banner_sub = _label("", 28, Color(1.0, 0.9, 0.5))
+	_banner_sub.anchor_left = 0.0
+	_banner_sub.anchor_right = 1.0
+	_banner_sub.anchor_top = 0.2
+	_banner_sub.anchor_bottom = 0.2
+	_banner_sub.offset_top = 88
+	_banner_sub.offset_bottom = 128
+	_banner_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_banner_sub.add_theme_constant_override("outline_size", 8)
+	_banner_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_banner_sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_banner_sub)
+	_banner.modulate.a = 0.0
+	_banner_sub.modulate.a = 0.0
+
+
+## One line of hints along the bottom for a single player (or the demo); one
+## in each bottom corner when two people are playing.
+func _build_hints(root: Control) -> void:
+	var people := humans()
+	var two := people.size() >= 2
+	var who: Array = people if two else [people[0] if people.size() == 1 else null]
+	for i in who.size():
+		var l := _label("", 16 if not two else 14, Color(1, 1, 1, 0.92))
+		l.anchor_top = 1.0
+		l.anchor_bottom = 1.0
+		l.offset_top = -38
+		l.offset_bottom = -12
+		if not two:
+			l.anchor_left = 0.0
+			l.anchor_right = 1.0
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		elif i == 0:
+			l.anchor_left = 0.0
+			l.anchor_right = 0.5
+			l.offset_left = 16
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		else:
+			l.anchor_left = 0.5
+			l.anchor_right = 1.0
+			l.offset_right = -16
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		l.clip_text = true
+		l.add_theme_constant_override("outline_size", 6)
+		l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		root.add_child(l)
+		_hints.append(l)
+		_hint_for.append(who[i])
+
+
+func _build_summary(root: Control) -> void:
+	var centre := CenterContainer.new()
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(centre)
+	_summary = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.06, 0.10, 0.93)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(24)
+	_summary.add_theme_stylebox_override("panel", sb)
+	_summary.custom_minimum_size = Vector2(520, 0)
+	centre.add_child(_summary)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 10)
+	_summary.add_child(vb)
+	_summary_title = _label("", 34)
+	vb.add_child(_summary_title)
+	_summary_body = _label("", 17, Color(0.86, 0.89, 0.95))
+	vb.add_child(_summary_body)
+	_summary_foot = _label("", 16, GOLD)
+	vb.add_child(_summary_foot)
+	_summary.visible = false
+
+
+func _on_play_ended(title: String, sub: String) -> void:
+	_banner.text = title
+	_banner_sub.text = sub
+	_banner_t = 2.4
+	var col := Color.WHITE
+	match game.last_outcome:
+		"touchdown", "field_goal", "try_good":
+			col = Color(1.0, 0.86, 0.25)
+		"interception", "turnover_downs", "safety", "missed_fg", "try_failed":
+			col = Color(1.0, 0.42, 0.38)
+		"first_down":
+			col = Color(0.55, 0.95, 0.60)
+	_banner.add_theme_color_override("font_color", col)
+
+
+func _score_line() -> String:
+	var r := game.rules
+	return "%s  %d     %s  %d" % [game.teams[0].full_name(), r.score[0], game.teams[1].full_name(), r.score[1]]
+
+
+func _on_state_changed(s: int) -> void:
+	_summary.visible = s in [FootballMatch.State.DRIVE_OVER, FootballMatch.State.BREAK, FootballMatch.State.GAME_OVER]
+	match s:
+		FootballMatch.State.DRIVE_OVER:
+			var d := game.drive
+			var titles := {
+				"touchdown": "TOUCHDOWN DRIVE",
+				"interception": "DRIVE ENDED: INTERCEPTION",
+				"turnover_downs": "DRIVE ENDED: TURNOVER ON DOWNS",
+				"safety": "DRIVE ENDED: SAFETY",
+			}
+			_summary_title.text = titles.get(d.outcome, "DRIVE OVER")
+			var lines: Array[String] = []
+			lines.append("%d plays, %d yards" % [d.plays, int(floor(d.yards_gained() + 0.5))])
+			lines.append("")
+			var first := maxi(0, d.log.size() - 10)
+			for i in range(first, d.log.size()):
+				var r := d.log[i]
+				lines.append("%s   %s" % [_down_short(r), r.summary()])
+			_summary_body.text = "\n".join(lines)
+			_summary_foot.text = "Enter / Space / (A): new drive"
+		FootballMatch.State.BREAK:
+			_summary_title.text = game.break_title
+			var lines: Array[String] = [_score_line()]
+			if game.break_sub != "":
+				lines.append("")
+				lines.append(game.break_sub)
+			_summary_body.text = "\n".join(lines)
+			_summary_foot.text = "Enter / Space / (A): continue" if not humans().is_empty() else ""
+		FootballMatch.State.GAME_OVER:
+			var r := game.rules
+			var w := r.winner()
+			_summary_title.text = "FINAL: TIE GAME" if w < 0 else "FINAL: %s WIN" % game.teams[w].nickname.to_upper()
+			var lines: Array[String] = [_score_line(), ""]
+			var first := maxi(0, r.scoring.size() - 12)
+			for i in range(first, r.scoring.size()):
+				lines.append(r.scoring[i])
+			_summary_body.text = "\n".join(lines)
+			_summary_foot.text = "Enter / Space / (A): play again   ·   Esc / Start: menu" if not humans().is_empty() else ""
+	if s == FootballMatch.State.PLAY_CALL and game.rules != null:
+		_announce_arrival()
+
+
+## A new possession gets a line of its own, so nobody is surprised to find
+## themselves on the other side of the ball.
+func _announce_arrival() -> void:
+	var text := ""
+	match game.arrival:
+		"kickoff":
+			text = "KICKOFF: touchback"
+		"free_kick":
+			text = "Free kick after the safety"
+		"downs", "interception", "punt", "missed_fg", "touchback":
+			text = "%s ball" % game.off_team.nickname
+		"try":
+			text = "%s: kick for one or play for two" % game.off_team.nickname
+	if text == "":
+		return
+	_banner_sub.text = text
+	if _banner_t <= 0.0:
+		_banner.text = ""
+	_banner_t = maxf(_banner_t, 2.0)
+	game.arrival = ""
+
+
+func _down_short(r: PlayResult) -> String:
+	var ord: String = ["1st", "2nd", "3rd", "4th"][clampi(r.down, 1, 4) - 1]
+	return "%s & %d at %s" % [ord, maxi(1, int(floor(r.to_go + 0.5))), FieldGeo.yard_line_text(r.start_yards)]
+
+
+func _process(dt: float) -> void:
+	var d := game.drive
+	_down.text = d.down_text()
+	_spot.text = FieldGeo.yard_line_text(d.ball_on)
+	if game.rules != null:
+		var r := game.rules
+		_clock.text = "%s  %s" % [r.quarter_text(), r.clock_text()]
+		for i in 2:
+			_team_scores[i].text = str(r.score[i])
+			_team_dots[i].modulate.a = 1.0 if game.poss == i else 0.0
+		_drive.text = ""
+		_session.text = ""
+	else:
+		_drive.text = "Drive: %d plays, %d yds" % [d.plays, int(floor(d.yards_gained() + 0.5))]
+		_session.text = "Touchdowns: %d of %d drives" % [game.session["touchdowns"], game.session["drives"]]
+
+	_banner_t = maxf(0.0, _banner_t - dt)
+	var a := clampf(_banner_t / 0.5, 0.0, 1.0)
+	_banner.modulate.a = a
+	_banner_sub.modulate.a = a
+
+	for i in _hints.size():
+		_hints[i].text = _hint_text(_hint_for[i])
+
+
+func _g(who: HumanInput, control: String) -> String:
+	return Glyphs.label(control, who.style())
+
+
+## What this person can do right now, in the names of their own device.
+func _hint_text(who: InputProvider) -> String:
+	var busy := [FootballMatch.State.PLAY_CALL, FootballMatch.State.DRIVE_OVER, FootballMatch.State.BREAK, FootballMatch.State.GAME_OVER]
+	if game.state in busy:
+		return ""
+	var human := who as HumanInput
+	if human == null:
+		return "Demo: the computer is playing both sides"
+	var tag := "%s  " % human.label if human.label != "" else ""
+	var on_ball := game.ball_provider() == who
+	var chasing := game.chase_provider() == who
+	match game.state:
+		FootballMatch.State.PRE_SNAP:
+			if game.input == who:
+				return "%s%s: Snap   ·   %s: Play art   ·   %s: Pause" % [tag, _g(human, "snap"), _g(human, "art"), _g(human, "pause")]
+			if chasing:
+				return "%s%s: Pick your defender   ·   %s: Pause" % [tag, _g(human, "bumpers"), _g(human, "pause")]
+		FootballMatch.State.LIVE:
+			if on_ball and game.phase == FootballMatch.Phase.QB:
+				return "%sThrow: receiver's button (tap lob, hold bullet)   ·   %s: Sprint   ·   %s: Throw away" % [
+					tag, _g(human, "sprint"), _g(human, "away")]
+			if on_ball and game.phase in [FootballMatch.Phase.CARRIER, FootballMatch.Phase.RETURN] and game.user != null:
+				return "%s%s: Sprint   ·   %s: Juke   ·   %s: Spin   ·   %s: Truck   ·   %s: Dive" % [
+					tag, _g(human, "sprint"), _g(human, "juke"), _g(human, "east"), _g(human, "south"), _g(human, "west")]
+			if chasing:
+				return "%s%s: Switch   ·   %s: Dive tackle   ·   %s: Shed block   ·   %s: Play the ball   ·   %s: Sprint" % [
+					tag, _g(human, "east"), _g(human, "west"), _g(human, "south"), _g(human, "north"), _g(human, "sprint")]
+	return ""

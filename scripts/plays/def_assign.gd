@@ -1,0 +1,80 @@
+class_name DefAssign
+extends RefCounted
+## The jobs a defender can be given in the play designer: rush the passer,
+## cover one receiver man to man, or drop to a named zone.
+
+const RUSH := "rush"
+const MAN_PREFIX := "man_"
+const MAN_TARGETS := ["X", "H", "Z", "Y", "RB"]
+
+## Zone id -> [label, landmark in play space, deep?, radius in yards].
+const ZONES := {
+	"deep_third_left": ["Deep third left", Vector2(-17.5, 15.0), true, 9.0],
+	"deep_third_mid": ["Deep third middle", Vector2(0.0, 16.0), true, 9.0],
+	"deep_third_right": ["Deep third right", Vector2(17.5, 15.0), true, 9.0],
+	"deep_half_left": ["Deep half left", Vector2(-12.5, 16.0), true, 13.0],
+	"deep_half_right": ["Deep half right", Vector2(12.5, 16.0), true, 13.0],
+	"flat_left": ["Flat left", Vector2(-16.0, 5.0), false, 7.0],
+	"flat_right": ["Flat right", Vector2(16.0, 5.0), false, 7.0],
+	"hook_left": ["Hook left", Vector2(-7.0, 7.5), false, 6.0],
+	"hook_right": ["Hook right", Vector2(7.0, 7.5), false, 6.0],
+	"hook_mid": ["Middle hook", Vector2(0.0, 9.5), false, 6.0],
+}
+
+
+## Every choice, in the order the designer lists them.
+static func ids() -> Array[String]:
+	var out: Array[String] = [RUSH]
+	for t: String in MAN_TARGETS:
+		out.append(MAN_PREFIX + t)
+	for z: String in ZONES:
+		out.append(z)
+	return out
+
+
+static func is_valid(id: String) -> bool:
+	return id == RUSH or ZONES.has(id) or man_target(id) != ""
+
+
+## The receiver a man-to-man id covers, or "" if it is not one.
+static func man_target(id: String) -> String:
+	if not id.begins_with(MAN_PREFIX):
+		return ""
+	var t := id.trim_prefix(MAN_PREFIX)
+	return t if t in MAN_TARGETS else ""
+
+
+static func label(id: String) -> String:
+	if id == RUSH:
+		return "Rush"
+	var t := man_target(id)
+	if t != "":
+		return "Man on %s" % t
+	if ZONES.has(id):
+		return ZONES[id][0]
+	return id
+
+
+## The DefPlayData assignment for a choice.
+static func build(id: String) -> Dictionary:
+	var t := man_target(id)
+	if t != "":
+		return {"type": "man", "target": t}
+	if ZONES.has(id):
+		var z: Array = ZONES[id]
+		return {"type": "zone", "at": z[1], "deep": z[2], "radius": z[3]}
+	return {"type": "rush"}
+
+
+## "4 rush · 5 man · 2 zone" for a set of assignment dictionaries.
+static func summary(assign: Dictionary) -> String:
+	var n := {"rush": 0, "man": 0, "zone": 0}
+	for role: String in assign:
+		var kind: String = assign[role].get("type", "")
+		if n.has(kind):
+			n[kind] += 1
+	var parts: Array[String] = []
+	for kind: String in ["rush", "man", "zone"]:
+		if n[kind] > 0:
+			parts.append("%d %s" % [n[kind], kind])
+	return " · ".join(parts)

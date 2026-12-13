@@ -1,0 +1,104 @@
+class_name RouteRunner
+extends Brain
+## Runs a pass route, attacks the ball when targeted, and blocks downfield
+## once a teammate has the ball past the line.
+
+var points: Array[Vector3] = []
+var idx := 0
+var settle := false          # stop at the last point instead of running on
+var settled := false
+var settled_t := 0.0
+var last_dir := Vector3(0, 0, -1)
+var helper := Blocker.new()
+
+const CUT_COST := 0.9        # yards lost in a 90 degree cut, for leading passes
+const BLOCK_REACTION := 0.5  # seconds before a receiver turns into a blocker
+
+
+func _init() -> void:
+	helper.mode = Blocker.Mode.RUN
+
+
+func tick(p: Player, g: FootballMatch, dt: float) -> void:
+	p.face_dir = Vector3.ZERO
+	var ball := g.ball
+
+	# Ball in the air for me: go and get it.
+	if ball.state == Ball.S.PASS and ball.target == p:
+		var to := Steering.flat(ball.land_point - p.position)
+		if to.length() < 0.2:
+			p.want_vel = Vector3.ZERO
+		else:
+			p.want_vel = (to / maxf(ball.time_left(), 0.05)).limit_length(p.top_speed())
+		if ball.time_left() < 0.35:
+			p.face_dir = Steering.flat(ball.position - p.position)
+		return
+
+	# A teammate is running with it: after a moment to see it, find someone to block.
+	if g.phase == FootballMatch.Phase.CARRIER and g.carrier != null and g.carrier != p and g.carrier != g.qb:
+		if g.time > g.run_declared_at + BLOCK_REACTION:
+			helper.tick(p, g, dt)
+			return
+
+	while idx < points.size() and FieldGeo.hdist(points[idx], p.position) < 0.7:
+		idx += 1
+	if idx < points.size():
+		last_dir = Steering.flat(points[idx] - p.position).normalized()
+		p.want_vel = last_dir * p.top_speed()
+		return
+
+	if not settled and not settle:
+		# Keep running until the field runs out.
+		var ahead := p.position + last_dir * 3.0
+		if absf(ahead.x) > FC.HALF_WIDTH - 2.0 or ahead.z < -(FC.GOAL_Z + FC.END_DEPTH) + 2.0:
+			settled = true
+		else:
+			p.want_vel = last_dir * p.top_speed()
+			return
+	settled = true
+	settled_t += dt
+	p.face_dir = Steering.flat(g.qb.position - p.position)
+	p.want_vel = Vector3.ZERO
+	if settled_t > 1.2:
+		# Scramble drill: drift sideways away from the nearest defender.
+		var near: Player = null
+		var nd := 6.0
+		for d: Player in g.defense:
+			var dist := FieldGeo.hdist(d.position, p.position)
+			if dist < nd:
+				nd = dist
+				near = d
+		if near != null:
+			var side := signf(p.position.x - near.position.x)
+			if side == 0.0:
+				side = 1.0
+			if absf(p.position.x + side * 2.0) < FC.HALF_WIDTH - 2.0:
+				p.want_vel = Vector3(side, 0, 0) * p.top_speed() * 0.35
+
+
+func predict(p: Player, t: float) -> Vector3:
+	var pos := p.position
+	var top := p.top_speed()
+	# Distance he can cover: full speed, less what he loses getting up to
+	# speed and what each cut still ahead of him costs.
+	var sp := minf(p.vel.length(), top)
+	var remaining := top * 0.98 * t - (top - sp) * (top - sp) / (2.0 * p.accel_rate())
+	remaining = maxf(remaining, 0.0)
+	var i := idx
+	var dir := last_dir
+	while i < points.size() and remaining > 0.0:
+		var seg := Steering.flat(points[i] - pos)
+		var d := seg.length()
+		if d > 0.001:
+			var nd := seg / d
+			if i > idx:
+				remaining -= CUT_COST * clampf(dir.angle_to(nd) / (PI * 0.5), 0.0, 1.5)
+			dir = nd
+		if d >= remaining:
+			return pos + dir * maxf(remaining, 0.0)
+		pos = points[i]
+		remaining -= d
+		i += 1
+	if settle or settled:
+		return pos
+	return FieldGeo.clamp_to_field(pos + dir * maxf(remaining, 0.0), 2.0)

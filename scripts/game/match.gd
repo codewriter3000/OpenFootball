@@ -1,0 +1,1275 @@
+class_name FootballMatch
+extends Node3D
+## Runs the game: owns the 22 players and the ball, and steps the rules.
+##
+## Everything that affects the outcome happens in `step(dt)`, which never
+## touches rendering. The engine calls it from `_physics_process`; tests call
+## it directly in a loop to simulate thousands of plays without a window.
+
+##
+## There are two ways to play. With `rules` left null it is a practice drive:
+## one offense against a CPU defense, drive after drive, no score or clock.
+## With a GameState in `rules` it is a full game, and `controllers` says who
+## runs each team.
+##
+## The offense always drives toward -Z. When the ball changes hands the teams
+## swap ends rather than the rules changing direction: the players are rebuilt
+## from the other team's units and the yard line is mirrored.
+
+signal state_changed(new_state: int)
+signal play_ended(title: String, sub: String)
+signal snapped
+signal possession_changed
+
+enum State { PLAY_CALL, PRE_SNAP, LIVE, POST_PLAY, DRIVE_OVER, BREAK, GAME_OVER }
+enum Phase { DEAD, SNAP, MESH, QB, AIR, CARRIER, KICK, RETURN }
+
+const MAX_PLAY_TIME := 30.0
+const LUNGE_RANGE := 2.3
+const CARRY_GRACE := 0.45
+
+var visual := true
+var manual_step := false       # true = the owner calls step() itself
+var post_time := 2.6           # seconds the result stays up before the next play
+var break_time := 1.0          # seconds a quarter or halftime panel stays up at least
+var rng := RandomNumberGenerator.new()
+var input: InputProvider       # whoever runs the offense
+var def_input: InputProvider   # whoever runs the defense; null = the CPU, with no say
+var rules: GameState = null    # null = practice drives
+var teams: Array[TeamData] = []
+var controllers: Array[InputProvider] = [null, null]    # full game: one per team
+var poss := 0                  # index in `teams` of the side on offense
+var off_team: TeamData
+var def_team: TeamData
+var plays: Array[PlayData] = []              # what a person may call on offense
+var cpu_plays: Array[PlayData] = []          # what the CPU calls on offense
+var def_plays: Array[DefPlayData] = []       # what the CPU calls on defense
+var user_def_plays: Array[DefPlayData] = []  # what a person may call on defense
+var specials := {}                           # kind -> PlayData for the kicking plays
+
+var state: int = State.PLAY_CALL
+var state_t := 0.0
+var phase: int = Phase.DEAD
+var time := 0.0                # seconds since the snap
+var drive: Drive
+var session := {"drives": 0, "touchdowns": 0}
+
+var offense: Array[Player] = []
+var defense: Array[Player] = []
+var players: Array[Player] = []
+var off_by_role := {}
+var def_by_role := {}
+var ball: Ball
+
+var play: PlayData
+var def_play: DefPlayData
+var los_z := 25.0
+var ball_x := 0.0
+var run_aim_x := 0.0
+var qb: Player
+var rb: Player
+var user: Player = null        # the player the side with the ball is driving
+var chaser: Player = null      # the player the side without the ball is driving
+var chaser_manual := false     # false = he is still playing his assignment
+var chase_role := "MLB"        # who a person on defense starts each play as
+var carrier: Player = null
+var returning := false         # a turnover is being run back toward +Z
+var pending_play: PlayData = null       # called, waiting for the other side
+var pending_def: DefPlayData = null
+var kick := {}                 # the kick in flight, from KickResolver
+var kick_at := 0.0
+var break_title := ""
+var break_sub := ""
+var arrival := ""              # how the offense got the ball: "kickoff", "punt", ...
+var receivers: Array = [null, null, null, null, null]
+var eligible: Array[Player] = []
+
+var run_declared_at := -1.0
+var run_declared_fast := false
+var qb_moved := false
+var pass_thrown := false
+var pass_caught := false
+var catch_grace := 0.0
+var last_broken_t := -10.0
+var pass_assign_t := 0.0
+var last_result: PlayResult
+var last_outcome := ""
+var play_log: Array[PlayResult] = []
+var stuck_plays := 0
+var trace := false             # collect a text log of events (tests and tuning)
+var events: Array[String] = []
+var _is_setup := false
+var _kicker_in := false
+var _int_yards := 0.0
+var _shed_cd := 0.0
+
+
+func _ready() -> void:
+	setup()
+
+
+## Builds the teams, players and ball. Runs automatically when the node
+## enters the tree; tests may call it directly. Safe to call twice.
+func setup() -> void:
+	if _is_setup:
+		return
+	_is_setup = true
+	if teams.size() == 2:
+		off_team = teams[0]
+		def_team = teams[1]
+	if off_team == null:
+		off_team = Teams.offense_team(rng)
+	if def_team == null:
+		def_team = Teams.defense_team(rng)
+	teams = [off_team, def_team]
+	plays = OffensePlaybook.all()
+	cpu_plays = OffensePlaybook.all()
+	def_plays = DefensePlaybook.all()
+	user_def_plays = DefensePlaybook.for_people()
+	specials = OffensePlaybook.special_teams()
+	if rules != null:
+		rules.teams = teams
+		for i in 2:
+			if controllers[i] == null:
+				var bot := BotInput.new()
+				bot.rng.seed = hash([rng.seed, i])
+				controllers[i] = bot
+			_adopt(controllers[i])
+		input = controllers[0]
+		def_input = controllers[1]
+	else:
+		if input == null:
+			input = HumanInput.new()
+		_adopt(input)
+		_adopt(def_input)
+	_build_players()
+	ball = Ball.new()
+	ball.setup(visual)
+	add_child(ball)
+	if rules != null:
+		start_game()
+	else:
+		start_drive()
+
+
+func _adopt(p: InputProvider) -> void:
+	if p != null and p.get_parent() == null:
+		add_child(p)
+
+
+## Puts the 22 players for the current offense and defense on the field,
+## replacing whoever was there.
+func _build_players() -> void:
+	user = null
+	chaser = null
+	carrier = null
+	receivers = [null, null, null, null, null]
+	eligible.clear()
+	if ball != null:
+		ball.place(ball.position)
+	for p: Player in players:
+		remove_child(p)
+		p.free()
+	offense.clear()
+	defense.clear()
+	players.clear()
+	off_by_role.clear()
+	def_by_role.clear()
+	for role: String in FC.OFF_ROLES:
+		var p := Player.new()
+		p.setup(off_team.roster[role], role, true, off_team, visual)
+		add_child(p)
+		offense.append(p)
+		players.append(p)
+		off_by_role[role] = p
+	for role: String in FC.DEF_ROLES:
+		var p := Player.new()
+		p.setup(def_team.roster[role], role, false, def_team, visual)
+		add_child(p)
+		defense.append(p)
+		players.append(p)
+		def_by_role[role] = p
+	qb = off_by_role["QB"]
+	rb = off_by_role["RB"]
+	_kicker_in = false
+
+
+func _physics_process(dt: float) -> void:
+	if not manual_step:
+		step(dt)
+
+
+func _note(text: String) -> void:
+	if trace:
+		events.append("t=%.2f %s" % [time, text])
+
+
+# ---------------------------------------------------------------- flow
+
+func start_drive() -> void:
+	drive = Drive.new()
+	_huddle()
+	_set_state(State.PLAY_CALL)
+
+
+## Full game: the opening kickoff.
+func start_game() -> void:
+	_apply_step(rules.start())
+
+
+## Full game: throws the score away and kicks off again.
+func new_game() -> void:
+	var fresh := GameState.new(rules.quarter_len, rng.randi() % 2)
+	fresh.teams = teams
+	rules = fresh
+	play_log.clear()
+	last_result = null
+	start_game()
+
+
+func flipped() -> bool:
+	return poss == 1
+
+
+func is_human(p: InputProvider) -> bool:
+	return p != null and p.manual_defense()
+
+
+## The provider steering the man with the ball, or null when the computer is.
+func ball_provider() -> InputProvider:
+	if not returning:
+		return input
+	return def_input if is_human(def_input) else null
+
+
+## The provider steering a defender (or, on a return, a pursuer), or null.
+func chase_provider() -> InputProvider:
+	var p := input if returning else def_input
+	return p if is_human(p) else null
+
+
+## The side trying to bring the ball carrier down.
+func tacklers() -> Array[Player]:
+	return offense if returning else defense
+
+
+## Which way a turnover is run back: toward the offense's own goal line.
+func return_dir() -> float:
+	return 1.0
+
+
+## The kicking plays that make sense right now.
+func offered_specials() -> Array[PlayData]:
+	var out: Array[PlayData] = []
+	if rules == null or drive == null:
+		return out
+	if drive.is_try:
+		out.append(specials["pat"])
+	elif drive.down == 4:
+		out.append(specials["punt"])
+		out.append(specials["field_goal"])
+	return out
+
+
+func _give_ball_to(team: int) -> void:
+	if team == poss and not players.is_empty() and off_team == teams[team]:
+		return
+	poss = team
+	off_team = teams[team]
+	def_team = teams[1 - team]
+	input = controllers[team]
+	def_input = controllers[1 - team]
+	_build_players()
+	possession_changed.emit()
+
+
+## Sets up whatever GameState says comes next.
+func _apply_step(step: Dictionary) -> void:
+	match step.get("kind", "down"):
+		"over":
+			_set_state(State.GAME_OVER)
+		"break":
+			break_title = step.get("title", "")
+			break_sub = step.get("sub", "")
+			_set_state(State.BREAK)
+		"try":
+			_give_ball_to(step["team"])
+			drive = Drive.new_try()
+			arrival = "try"
+			_huddle()
+			_set_state(State.PLAY_CALL)
+		"drive":
+			_give_ball_to(step["team"])
+			drive = Drive.new(step["ball_on"])
+			drive.ball_x = step["ball_x"]
+			arrival = step.get("why", "")
+			_huddle()
+			_set_state(State.PLAY_CALL)
+		_:
+			arrival = ""
+			_huddle()
+			_set_state(State.PLAY_CALL)
+
+
+func _person_confirms() -> bool:
+	for c: InputProvider in [input, def_input]:
+		if is_human(c) and c.confirm_pressed():
+			return true
+	return false
+
+
+## True once the people playing (or, with nobody at the controls, the bots)
+## have asked to move on.
+func _anyone_confirms() -> bool:
+	var people := false
+	for c: InputProvider in [input, def_input]:
+		if is_human(c):
+			people = true
+			if c.confirm_pressed():
+				return true
+	return not people
+
+
+func _set_state(s: int) -> void:
+	state = s
+	state_t = 0.0
+	state_changed.emit(s)
+
+
+func step(dt: float) -> void:
+	state_t += dt
+	input.tick(self, dt)
+	if def_input != null:
+		def_input.tick(self, dt)
+	match state:
+		State.PLAY_CALL:
+			if pending_play == null:
+				var p := input.pick_play(self)
+				if p != null:
+					call_play(p)
+			if state == State.PLAY_CALL and pending_def == null and def_input != null:
+				var d := def_input.pick_defense(self)
+				if d != null:
+					call_defense(d)
+		State.PRE_SNAP:
+			_pre_snap_defense()
+			if state_t > 0.6 and input.snap_pressed():
+				snap()
+		State.LIVE:
+			_step_live(dt)
+		State.POST_PLAY:
+			_step_post(dt)
+		State.DRIVE_OVER:
+			_coast(dt)
+			if state_t > 1.0 and input.confirm_pressed():
+				start_drive()
+		State.BREAK:
+			_coast(dt)
+			if state_t > break_time and _anyone_confirms():
+				_apply_step(rules.next_step())
+		State.GAME_OVER:
+			_coast(dt)
+			if state_t > 1.5 and _person_confirms():
+				new_game()
+	if visual:
+		var over := state == State.DRIVE_OVER or state == State.GAME_OVER
+		# The ring marks the player a person is steering. With nobody at the
+		# controls (a demo) it follows the ball instead.
+		var people := is_human(input) or is_human(def_input)
+		var show_user := not people or is_human(ball_provider())
+		for p: Player in players:
+			p.selected = ((p == user and show_user) or p == chaser) and not over
+		if user != null and ball_provider() != null:
+			user.ring_color = ball_provider().tint
+		if chaser != null and chase_provider() != null:
+			chaser.ring_color = chase_provider().tint
+
+
+## Chooses the offensive play. The play-call screen calls this for a human.
+## The teams line up once the defense has called too; with nobody running the
+## defense the CPU answers straight away.
+func call_play(p: PlayData) -> void:
+	if state != State.PLAY_CALL or pending_play != null:
+		return
+	pending_play = p
+	if def_input == null:
+		pending_def = PlayCaller.pick_defense(def_plays, drive, rng)
+	_line_up_if_ready()
+
+
+## Chooses the defensive play.
+func call_defense(d: DefPlayData) -> void:
+	if state != State.PLAY_CALL or pending_def != null:
+		return
+	pending_def = d
+	_line_up_if_ready()
+
+
+func _line_up_if_ready() -> void:
+	if pending_play == null or pending_def == null:
+		return
+	if pending_play.kind == "pat":
+		drive.ball_on = FC.PAT_SPOT
+	play = GoalLine.adapt(pending_play, drive.ball_on, drive.ball_x)
+	def_play = pending_def
+	_setup_play()
+	_set_state(State.PRE_SNAP)
+
+
+func _set_kicker(on: bool) -> void:
+	if on == _kicker_in or not off_team.roster.has(FC.KICKER):
+		return
+	_kicker_in = on
+	qb.redress(off_team.roster[FC.KICKER if on else "QB"])
+
+
+func _huddle() -> void:
+	pending_play = null
+	pending_def = null
+	returning = false
+	chaser = null
+	_set_kicker(false)
+	los_z = FieldGeo.z_from_yards(drive.ball_on)
+	ball_x = drive.ball_x
+	var centre := Vector3(ball_x, 0.0, minf(los_z + 7.0, FC.GOAL_Z + FC.END_DEPTH - 3.0))
+	for i in offense.size():
+		var a := TAU * i / offense.size()
+		var pos := centre + Vector3(cos(a), 0.0, sin(a)) * 2.3
+		var to_c := centre - pos
+		offense[i].reset_for_play(pos, atan2(-to_c.x, -to_c.z), "idle")
+		offense[i].brain = Brain.new()
+	var base := def_plays[0].positions
+	for role: String in base:
+		var v: Vector2 = base[role]
+		var pos := FieldGeo.clamp_to_field(Vector3(ball_x + v.x, 0.0, los_z - v.y - 1.0), 1.5)
+		var pl: Player = def_by_role[role]
+		pl.reset_for_play(pos, PI, "idle")
+		pl.brain = Brain.new()
+	ball.place(Vector3(ball_x, 0.13, los_z))
+	user = null
+	carrier = null
+	phase = Phase.DEAD
+
+
+func _setup_play() -> void:
+	los_z = FieldGeo.z_from_yards(drive.ball_on)
+	ball_x = drive.ball_x
+	run_aim_x = play.aim_x
+	receivers = [null, null, null, null, null]
+	eligible.clear()
+	qb = off_by_role["QB"]
+	rb = off_by_role["RB"]
+	_set_kicker(play.is_kick())
+
+	for role: String in play.positions:
+		var pl: Player = off_by_role[role]
+		var wp := FieldGeo.play_to_world(play.positions[role], ball_x, los_z)
+		var st := "stance2"
+		if role in FC.OL_ROLES or (Formations.on_line(play.positions[role]) and RouteLibrary.is_attached(role, play.positions)):
+			st = "stance3"
+		elif role == "QB":
+			st = "stance_qb" if wp.z < los_z + 3.0 else "stance2"
+		pl.reset_for_play(wp, 0.0, st)
+	for role: String in play.assign:
+		var pl: Player = off_by_role[role]
+		pl.brain = _make_off_brain(pl, play.assign[role])
+
+	var dpos := def_play.resolve(play)
+	for role: String in dpos:
+		var pl: Player = def_by_role[role]
+		var v: Vector2 = dpos[role]
+		var wp := FieldGeo.clamp_to_field(Vector3(ball_x + v.x, 0.0, los_z - v.y), 1.5)
+		wp.z = minf(wp.z, los_z - 0.8)
+		pl.reset_for_play(wp, PI, "stance3" if role in FC.DL_ROLES else "stance2")
+	for role: String in def_play.assign:
+		var pl: Player = def_by_role[role]
+		pl.brain = _make_def_brain(pl, def_play.assign[role])
+
+	ball.place(Vector3(ball_x, 0.13, los_z))
+	user = null
+	if play.kind == "pass":
+		user = qb
+	elif play.kind == "run":
+		user = rb
+	carrier = null
+	returning = false
+	kick = {}
+	chaser = null
+	chaser_manual = false
+	if chase_provider() != null:
+		chaser = def_by_role.get(chase_role, def_by_role["MLB"])
+	phase = Phase.DEAD
+	time = 0.0
+	events.clear()
+	run_declared_at = -1.0
+	run_declared_fast = false
+	qb_moved = false
+	pass_thrown = false
+	pass_caught = false
+	catch_grace = 0.0
+	last_broken_t = -10.0
+	pass_assign_t = 0.0
+
+
+func _route_point(v: Vector2) -> Vector3:
+	return FieldGeo.clamp_to_field(FieldGeo.play_to_world(v, ball_x, los_z), 1.5)
+
+
+## Where a back waits to pick up a rusher.
+func _back_set_point(pl: Player) -> Vector3:
+	if absf(pl.position.x - ball_x) > Formations.ATTACHED_X:
+		return pl.position        # split out wide: hold his ground
+	return qb.position + Vector3(signf(pl.position.x - ball_x + 0.01) * 1.5, 0.0, 1.0)
+
+
+func _make_off_brain(pl: Player, a: Dictionary) -> Brain:
+	match a["type"]:
+		"route":
+			var rr := RouteRunner.new()
+			for v: Vector2 in a["points"]:
+				rr.points.append(_route_point(v))
+			rr.settle = a["settle"]
+			var button: int = a.get("button", -1)
+			if button >= 0:
+				receivers[button] = pl
+			eligible.append(pl)
+			var chip: float = a.get("chip", 0.0)
+			if chip > 0.0:
+				var cr := ChipRelease.new()
+				cr.mode = Blocker.Mode.PASS
+				cr.set_point = _back_set_point(pl)
+				cr.route = rr
+				cr.left = chip
+				return cr
+			return rr
+		"pass_block":
+			var b := Blocker.new()
+			b.mode = Blocker.Mode.PASS
+			var inward := -signf(pl.position.x - ball_x) * 0.3
+			b.set_point = pl.position + Vector3(inward, 0.0, 1.6)
+			if pl == rb:
+				b.set_point = _back_set_point(pl)
+			return b
+		"run_block":
+			var b := Blocker.new()
+			b.mode = Blocker.Mode.RUN
+			return b
+		"stalk":
+			var b := Blocker.new()
+			b.mode = Blocker.Mode.STALK
+			return b
+		"qb_handoff", "qb_pa":
+			var pb := PathBrain.new()
+			pb.points.append(FieldGeo.play_to_world(a["mesh"], ball_x, los_z))
+			pb.speed_frac = 0.7
+			return pb
+		"qb_toss":
+			var pb := PathBrain.new()
+			pb.points.append(FieldGeo.play_to_world(a["to"], ball_x, los_z))
+			pb.speed_frac = 0.6
+			return pb
+		"run":
+			var pb := PathBrain.new()
+			for v: Vector2 in a["path"]:
+				pb.points.append(FieldGeo.play_to_world(v, ball_x, los_z))
+			pb.keep_going = true
+			return pb
+		"kick":
+			pass        # he waits for the snap; the match kicks it
+	return Brain.new()
+
+
+func _make_def_brain(pl: Player, a: Dictionary) -> Brain:
+	var b := DefenderBrain.new()
+	var awr := pl.data.awareness
+	match a["type"]:
+		"rush":
+			b.kind = DefenderBrain.Kind.RUSH
+			b.read_delay = 0.12
+			if pl.role == "DE1" or pl.role == "DE2":
+				b.rush_side = signf(pl.position.x - ball_x)
+		"man":
+			b.kind = DefenderBrain.Kind.MAN
+			b.man = off_by_role[a["target"]]
+			b.read_delay = 0.95 + (99 - awr) * 0.01
+			if a["target"] == "RB":
+				b.read_delay = 0.3
+				if play.play_action:
+					b.bite_until = 0.45 + (99 - awr) * 0.025
+		"zone":
+			b.kind = DefenderBrain.Kind.ZONE
+			var at: Vector2 = a["at"]
+			b.landmark = FieldGeo.clamp_to_field(Vector3(ball_x + at.x, 0.0, los_z - at.y), 2.0)
+			b.deep = a["deep"]
+			b.radius = a["radius"]
+			b.read_delay = (0.75 if b.deep else 0.32) + (99 - awr) * 0.008
+			if play.play_action and not b.deep:
+				b.bite_until = 0.45 + (99 - awr) * 0.025
+	return b
+
+
+func snap() -> void:
+	if state != State.PRE_SNAP:
+		return
+	_set_state(State.LIVE)
+	phase = Phase.SNAP
+	time = 0.0
+	for p: Player in players:
+		p.act = Player.Act.FREE
+	var c: Player = off_by_role["C"]
+	var d := FieldGeo.hdist(qb.position, c.position)
+	ball.home_to(qb, c.position + Vector3(0, 0.3, 0), 0.1 + d * 0.06)
+	if play.kind == "run":
+		BlockSystem.assign_run(self)
+	input.reset()
+	if def_input != null:
+		def_input.reset()
+	user = null
+	snapped.emit()
+
+
+## Before the snap a person on defense can step through the defenders to pick
+## the one he wants to play.
+func _pre_snap_defense() -> void:
+	var cp := chase_provider()
+	if cp == null or chaser == null:
+		return
+	var by := cp.cycle_defender()
+	if by == 0 and cp.switch_pressed():
+		by = 1
+	if by == 0:
+		return
+	var order: Array[Player] = defense.duplicate()
+	order.sort_custom(func(a: Player, b: Player) -> bool:
+		if absf(a.position.x - b.position.x) > 0.01:
+			return a.position.x < b.position.x
+		return a.position.z > b.position.z)
+	chaser = order[posmod(order.find(chaser) + by, order.size())]
+	chase_role = chaser.role
+
+
+# ---------------------------------------------------------------- live play
+
+func _step_live(dt: float) -> void:
+	time += dt
+	if rules != null:
+		rules.tick(dt, drive)
+	catch_grace = maxf(0.0, catch_grace - dt)
+
+	match phase:
+		Phase.SNAP:
+			if ball.t >= ball.T:
+				ball.give(qb)
+				if play.is_kick():
+					phase = Phase.KICK
+					kick_at = time + (1.1 if play.kind == "punt" else 0.7)
+				elif play.kind == "pass" and not play.play_action:
+					phase = Phase.QB
+					user = qb
+				else:
+					phase = Phase.MESH
+		Phase.MESH:
+			_step_mesh()
+		Phase.QB:
+			if qb.position.z < los_z - 0.4:
+				_set_carrier(qb, true)      # he has crossed the line: a scramble
+		Phase.AIR:
+			_step_air()
+		Phase.KICK:
+			_step_kick()
+	if state != State.LIVE:
+		return
+
+	_control_user(dt)
+	_control_chaser(dt)
+	for p: Player in players:
+		if p == user or (p == chaser and chaser_manual) or p.act != Player.Act.FREE:
+			continue
+		p.brain.tick(p, self, dt)
+	BlockSystem.update(self, dt)
+	for p: Player in players:
+		p.integrate(dt)
+	_separate()
+	ball.step(dt)
+
+	_check_score()
+	if state == State.LIVE:
+		_check_tackles()
+	if state == State.LIVE:
+		_check_bounds()
+	if state == State.LIVE and time > MAX_PLAY_TIME:
+		stuck_plays += 1
+		if ball.holder != null and (ball.holder.is_offense or returning):
+			_end_play("tackle", ball.holder.position)
+		else:
+			_end_play("incomplete", ball.position)
+
+
+func _step_mesh() -> void:
+	var a: Dictionary = play.assign["QB"]
+	match a["type"]:
+		"qb_handoff":
+			if ball.holder == qb and (FieldGeo.hdist(qb.position, rb.position) < 1.1 or time > 1.6):
+				ball.give(rb)
+				_set_carrier(rb, false)
+		"qb_toss":
+			if ball.holder == qb and time > 0.3:
+				ball.home_to(rb, qb.position + Vector3(0, 1.2, 0), 0.38)
+				qb.play_timed("throw", 0.3)
+			elif ball.state == Ball.S.HOMING and ball.t >= ball.T:
+				ball.give(rb)
+				_set_carrier(rb, false)
+		"qb_pa":
+			if time > play.fake_time:
+				phase = Phase.QB
+				user = qb
+				qb_moved = false
+		_:
+			phase = Phase.QB
+			user = qb
+
+
+func _set_carrier(p: Player, fast: bool) -> void:
+	carrier = p
+	user = p
+	phase = Phase.CARRIER
+	run_declared_at = time
+	run_declared_fast = fast
+
+
+func _control_user(_dt: float) -> void:
+	var ip := ball_provider()
+	if ip == null or user == null or user.act != Player.Act.FREE:
+		return
+	var mv := ip.move_vector()
+	var dir := Vector3(mv.x, 0.0, -mv.y).limit_length(1.0)
+	var top := user.top_speed()
+	var sprint := ip.sprint_held()
+
+	if phase == Phase.QB:
+		if dir.length() < 0.15 and not qb_moved:
+			# Hands off the stick: take the drop for him.
+			var drop_z := los_z - play.qb_drop
+			if user.position.z < drop_z - 0.2:
+				user.want_vel = Vector3(0, 0, 1) * top * 0.62
+			else:
+				user.want_vel = Vector3.ZERO
+		else:
+			qb_moved = true
+			user.want_vel = dir * top * (1.0 if sprint else 0.62)
+		user.face_dir = Vector3.ZERO if sprint and qb_moved else Vector3(0, 0, -1)
+		if user.position.z > los_z - 0.3:
+			var req := ip.throw_request(self)
+			if not req.is_empty():
+				throw_to(int(req["index"]), float(req["power"]))
+			elif ip.throw_away_pressed():
+				throw_away()
+	elif phase == Phase.CARRIER or phase == Phase.RETURN:
+		user.face_dir = Vector3.ZERO
+		if user.move == Player.Move.DIVE:
+			return
+		if dir.length() < 0.15 and time - run_declared_at < CARRY_GRACE:
+			# Just got the ball and no direction held yet: keep his momentum
+			# for a moment instead of stopping dead.
+			user.want_vel = user.vel
+		else:
+			user.want_vel = dir * top * (1.0 if sprint else 0.85)
+		if catch_grace <= 0.0:
+			var mvreq := ip.carrier_move()
+			if mvreq != Player.Move.NONE:
+				user.start_move(mvreq)
+
+
+## The defender (or, on a return, the pursuer) a person is steering. He plays
+## his assignment until the stick is touched, then he is all theirs until they
+## switch to somebody else.
+func _control_chaser(dt: float) -> void:
+	var cp := chase_provider()
+	if cp == null:
+		chaser = null
+		return
+	var pool := tacklers()
+	if chaser == null or not pool.has(chaser):
+		chaser = nearest_to_ball(pool, null)
+		chaser_manual = false
+	if cp.switch_pressed():
+		var other := nearest_to_ball(pool, chaser)
+		if other != null:
+			chaser = other
+			chaser_manual = false
+	_shed_cd = maxf(0.0, _shed_cd - dt)
+	if chaser == null or chaser.act != Player.Act.FREE:
+		return
+	var mv := cp.move_vector()
+	var dir := Vector3(mv.x, 0.0, -mv.y).limit_length(1.0)
+	var moving := dir.length() >= 0.15
+	var hawk := ball.state == Ball.S.PASS and cp.ball_hawk_held()
+	var dive := cp.dive_pressed()
+	if moving or hawk or dive:
+		chaser_manual = true
+	if chaser.engaged_with != null and cp.shed_pressed() and _shed_cd <= 0.0:
+		_shed_cd = 0.3
+		chaser.shed_prog += 0.12
+	if not chaser_manual:
+		return
+	var top := chaser.top_speed()
+	chaser.face_dir = Vector3.ZERO
+	chaser.want_vel = dir * top * (1.0 if cp.sprint_held() else 0.85) if moving else Vector3.ZERO
+	if hawk:
+		var to := Steering.flat(ball.land_point - chaser.position)
+		chaser.want_vel = to.normalized() * top if to.length() > 0.3 else Vector3.ZERO
+	if dive:
+		chaser.start_lunge(dir if moving else chaser.forward())
+
+
+## The player in `pool` closest to the ball (or to where a pass will come
+## down), leaving out `skip` and anyone on the ground.
+func nearest_to_ball(pool: Array[Player], skip: Player) -> Player:
+	var pt := ball.position
+	if ball.state == Ball.S.PASS:
+		pt = ball.land_point
+	elif ball.holder != null:
+		pt = ball.holder.position
+	var best: Player = null
+	var bd := INF
+	for p: Player in pool:
+		if p == skip or p.act == Player.Act.DOWN:
+			continue
+		var d := FieldGeo.hdist(p.position, pt)
+		if d < bd:
+			bd = d
+			best = p
+	return best
+
+
+## Punt, field goal or extra point: the kicker holds the snap for a beat, then
+## the ball is flown to wherever KickResolver says it goes.
+func _step_kick() -> void:
+	if ball.state == Ball.S.HELD:
+		if time < kick_at:
+			return
+		var from := qb.position + Vector3(0.0, 0.3, -0.6)
+		if play.kind == "punt":
+			kick = KickResolver.punt(qb.data, los_z, ball_x, rng)
+		else:
+			kick = KickResolver.place_kick(qb.data, drive.ball_on, from, rng)
+		ball.throw_pass(from, kick["target"], kick["time"], null, qb)
+		qb.play_timed("throw", 0.4)
+		_note("%s kicked: %s" % [play.kind, kick])
+	elif ball.state == Ball.S.PASS and ball.t >= ball.T:
+		var spot := ball.land_point
+		ball.go_loose()
+		if play.kind == "punt":
+			_end_play("punt", spot)
+		else:
+			_end_play("fg_good" if kick["good"] else "fg_miss", spot)
+
+
+func is_pressured() -> bool:
+	for d: Player in defense:
+		if d.act == Player.Act.FREE and d.engaged_with == null:
+			if FieldGeo.hdist(d.position, qb.position) < 2.6:
+				return true
+	return false
+
+
+## Where and when a pass of the given style would meet this receiver.
+func solve_pass(recv: Player, style: int) -> Dictionary:
+	var from := qb.position + Vector3(0, PassSolver.RELEASE_HEIGHT, 0)
+	var sp := PassSolver.speed(style, qb.data.throw_power)
+	return PassSolver.solve(from, sp, func(t: float) -> Vector3: return recv.brain.predict(recv, t))
+
+
+func throw_to(index: int, power: float) -> void:
+	if phase != Phase.QB or index < 0 or index >= receivers.size():
+		return
+	var recv: Player = receivers[index]
+	if recv == null:
+		return
+	var style := FC.BULLET
+	if power < 0.45:
+		style = FC.LOB
+	elif power < 0.98:
+		style = FC.TOUCH
+	var sol := solve_pass(recv, style)
+	var target: Vector3 = sol["point"]
+	var from := qb.position + Vector3(0, PassSolver.RELEASE_HEIGHT, 0)
+	var flat := Vector3(target.x - from.x, 0.0, target.z - from.z)
+	var dist := flat.length()
+	var limit := PassSolver.max_range(qb.data.throw_power)
+	if dist > limit:
+		# Out of his range: the ball comes up short.
+		flat = flat.normalized() * limit
+		target = Vector3(from.x + flat.x, target.y, from.z + flat.z)
+		dist = limit
+	var sigma := PassSolver.error_sigma(dist, qb.data.throw_acc, is_pressured(), qb.vel.length() / qb.top_speed())
+	target.x += rng.randfn(0.0, sigma)
+	target.z += rng.randfn(0.0, sigma)
+	var ft := maxf(dist / PassSolver.speed(style, qb.data.throw_power), 0.12)
+	ball.throw_pass(from, target, ft, recv, qb)
+	_note("throw to %s style %d dist %.1f flight %.2fs sigma %.2f" % [recv.role, style, dist, ft, sigma])
+	qb.play_timed("throw", 0.4)
+	qb.brain = Brain.new()
+	phase = Phase.AIR
+	pass_thrown = true
+	user = null
+
+
+func throw_away() -> void:
+	if phase != Phase.QB:
+		return
+	var side := 1.0 if qb.position.x >= 0.0 else -1.0
+	var from := qb.position + Vector3(0, PassSolver.RELEASE_HEIGHT, 0)
+	var target := Vector3(side * (FC.HALF_WIDTH + 4.0), 0.5, qb.position.z - 14.0)
+	var dist := FieldGeo.hdist(from, target)
+	ball.throw_pass(from, target, dist / PassSolver.speed(FC.TOUCH, qb.data.throw_power), null, qb)
+	qb.play_timed("throw", 0.4)
+	qb.brain = Brain.new()
+	phase = Phase.AIR
+	pass_thrown = true
+	user = null
+
+
+func _step_air() -> void:
+	if ball.state != Ball.S.PASS:
+		return
+	# Defenders the ball passes on the way can bat it down or pick it off.
+	if ball.t > 0.15 and ball.time_left() > 0.12 and ball.position.y < 2.75:
+		for d: Player in defense:
+			if d.act != Player.Act.FREE or d.engaged_with != null or ball.checked.has(d):
+				continue
+			if FieldGeo.hdist(d.position, ball.position) < 0.85:
+				ball.checked[d] = true
+				var play_on_ball := CatchResolver.in_flight(d, rng)
+				_note("%s in the lane at height %.1f: %s" % [d.role, ball.position.y, play_on_ball if play_on_ball != "" else "missed it"])
+				match play_on_ball:
+					"interception":
+						_intercept(d)
+						return
+					"deflect":
+						ball.vel = Vector3(ball.vel.x * 0.25, 2.5, ball.vel.z * 0.25)
+						ball.go_loose()
+						_end_play("incomplete", ball.position)
+						return
+	if ball.t < ball.T:
+		return
+	var recv := ball.target
+	var out := CatchResolver.at_arrival(recv, ball.land_point, defense, rng)
+	_note("ball arrives: %s (receiver %.1f yds away, catch chance %.2f)" % [out["result"], out["reach"], out["chance"]])
+	match out["result"]:
+		"catch":
+			ball.give(recv)
+			recv.vel *= 0.72            # securing the catch costs a step
+			recv.play_timed("catch", 0.3)
+			pass_caught = true
+			catch_grace = 0.3
+			_set_carrier(recv, true)
+		"interception":
+			_intercept(out["by"])
+		_:
+			ball.go_loose()
+			_end_play("incomplete", ball.position)
+
+
+## The defense has the ball. Except on a try, the play carries on: the man who
+## caught it runs it back and the offense has to get him down.
+func _intercept(d: Player) -> void:
+	ball.give(d)
+	d.play_timed("catch", 0.4)
+	if drive.is_try:
+		_end_play("interception", d.position)
+		return
+	returning = true
+	phase = Phase.RETURN
+	carrier = d
+	_int_yards = FieldGeo.yards_from_z(d.position.z)
+	run_declared_at = time
+	run_declared_fast = true
+	catch_grace = 0.3
+	last_broken_t = -10.0
+	for p: Player in players:
+		p.release_block()
+		p.block_target = null
+	for o: Player in offense:
+		var chase := PursuitBrain.new()
+		chase.react = 0.25 + (99 - o.data.awareness) * 0.01
+		o.brain = chase
+	for x: Player in defense:
+		x.brain = EscortBrain.new()
+	chaser = null
+	chaser_manual = false
+	if ball_provider() != null:
+		user = d
+	else:
+		user = null
+		d.brain = ReturnerBrain.new()
+	_note("%s runs it back from the %.0f" % [d.role, _int_yards])
+
+
+func _check_score() -> void:
+	var h := ball.holder
+	if h == null or ball.state != Ball.S.HELD:
+		return
+	if returning:
+		if h.position.z >= FC.GOAL_Z:
+			_end_play("td", h.position)
+	elif h.is_offense and h.position.z <= -FC.GOAL_Z:
+		_end_play("td", h.position)
+
+
+func _check_tackles() -> void:
+	var c := ball.holder
+	if c == null or ball.state != Ball.S.HELD or phase == Phase.KICK:
+		return
+	if c.is_offense == returning:
+		return          # the ball is with the side that is not meant to have it
+	var in_pocket := c == qb and phase == Phase.QB
+	for d: Player in tacklers():
+		if d.act != Player.Act.FREE or d.tackle_cd > 0.0:
+			continue
+		var blocked := d.engaged_with != null
+		var dist := FieldGeo.hdist(d.position, c.position)
+		var reach := 0.95 if blocked else 1.05
+		var factor := 1.0
+		if dist > reach:
+			# Out of arm's reach. A free defender who is about to be run past
+			# can still leave his feet: longer range, lower odds, and he is
+			# on the ground if he misses.
+			if blocked or dist > LUNGE_RANGE:
+				continue
+			if d.lunge_t > 0.0:
+				factor = 0.85       # a person chose to dive: he gets his shot
+			else:
+				var rel := Steering.flat(c.position - d.position)
+				var closing := -(c.vel - d.vel).dot(rel / maxf(dist, 0.01))
+				if closing > 0.6:
+					continue        # still gaining on him: wait for a better shot
+				factor = lerpf(0.9, 0.6, (dist - reach) / (LUNGE_RANGE - reach))
+		d.tackle_cd = 0.9
+		var recent := time - last_broken_t < 0.7
+		var chance := TackleResolver.chance(c, d, in_pocket, recent) * factor
+		var made := rng.randf() < chance
+		_note("%s tackle attempt on %s at %.1f yds, chance %.2f: %s" % [d.role, c.role, dist, chance, "made" if made else "broken"])
+		if made:
+			d.knock_down(1.6, "tackle")
+			c.vel *= 0.45
+			c.knock_down(99.0, "down_front")
+			_end_play("tackle", c.position)
+			return
+		# Broken tackle.
+		last_broken_t = time
+		if c.move == Player.Move.TRUCK:
+			d.knock_down(1.5, "down_back")
+			c.vel *= 0.75
+		else:
+			if not blocked:
+				d.knock_down(1.4 if factor < 1.0 else 1.0, "tackle")
+			c.vel *= 0.55 if factor >= 1.0 else 0.85
+
+
+func _check_bounds() -> void:
+	var c := ball.holder
+	if c == null or ball.state != Ball.S.HELD or c.is_offense == returning or phase == Phase.KICK:
+		return
+	if absf(c.position.x) >= FC.HALF_WIDTH or absf(c.position.z) >= FC.GOAL_Z + FC.END_DEPTH:
+		_end_play("oob", c.position)
+	elif c.move == Player.Move.DIVE and c.move_t <= 0.0:
+		c.knock_down(99.0, "down_front")
+		_end_play("tackle", c.position)
+
+
+func _separate() -> void:
+	var n := players.size()
+	var min_d := FC.PLAYER_RADIUS * 2.0
+	for i in n:
+		var a := players[i]
+		if a.act == Player.Act.DOWN or a.act == Player.Act.STANCE:
+			continue
+		for j in range(i + 1, n):
+			var b := players[j]
+			if b.act == Player.Act.DOWN or b.act == Player.Act.STANCE:
+				continue
+			var dx := b.position.x - a.position.x
+			var dz := b.position.z - a.position.z
+			var l2 := dx * dx + dz * dz
+			if l2 >= min_d * min_d or l2 < 0.000001:
+				continue
+			var l := sqrt(l2)
+			var push := (min_d - l) * 0.5 / l
+			a.position.x -= dx * push
+			a.position.z -= dz * push
+			b.position.x += dx * push
+			b.position.z += dz * push
+	# Only the ball carrier may leave the field.
+	for p: Player in players:
+		if p != ball.holder:
+			p.position.x = clampf(p.position.x, -FC.HALF_WIDTH - 2.5, FC.HALF_WIDTH + 2.5)
+			p.position.z = clampf(p.position.z, -FC.GOAL_Z - FC.END_DEPTH - 2.0, FC.GOAL_Z + FC.END_DEPTH + 2.0)
+
+
+## What the blockers are protecting and the defense is hunting.
+func protect_point() -> Vector3:
+	if carrier != null:
+		return carrier.position
+	return qb.position
+
+
+func is_run_context() -> bool:
+	if phase == Phase.CARRIER and carrier != null:
+		return true
+	return play != null and play.kind == "run"
+
+
+# ---------------------------------------------------------------- end of play
+
+func _end_play(how: String, spot: Vector3) -> void:
+	if state != State.LIVE:
+		return
+	var res := PlayResult.new()
+	res.play_name = play.name
+	res.play_kind = play.kind
+	res.how = how
+	if returning:
+		res.type = "interception"
+		res.returned = true
+		res.end_yards = drive.ball_on
+		res.end_x = spot.x
+		res.return_end = FieldGeo.yards_from_z(spot.z)
+		res.return_yards = _int_yards - res.return_end
+	else:
+		_fill_result(res, how, spot)
+	phase = Phase.DEAD
+	user = null
+	chaser = null
+	last_result = res
+	last_outcome = drive.apply(res)
+	if rules != null:
+		rules.record(res, drive)
+	play_log.append(res)
+	var text := _describe(res)
+	_set_state(State.POST_PLAY)
+	play_ended.emit(text[0], text[1])
+
+
+func _fill_result(res: PlayResult, how: String, spot: Vector3) -> void:
+	match how:
+		"incomplete":
+			res.type = "incomplete"
+			res.end_yards = drive.ball_on
+		"interception":
+			res.type = "interception"
+			res.end_yards = drive.ball_on
+			res.end_x = spot.x
+			res.return_end = FieldGeo.yards_from_z(spot.z)
+		"punt":
+			res.type = "punt"
+			res.how = "kick"
+			res.end_yards = FieldGeo.yards_from_z(spot.z)
+			res.end_x = spot.x
+			res.kick_dist = minf(res.end_yards, 100.0) - drive.ball_on
+		"fg_good", "fg_miss":
+			res.type = "pat" if play.kind == "pat" else "field_goal"
+			res.how = "kick"
+			res.good = how == "fg_good"
+			res.kick_dist = kick.get("dist", 0.0)
+			res.end_yards = drive.ball_on
+		_:
+			res.end_yards = FieldGeo.yards_from_z(spot.z)
+			res.end_x = spot.x
+			if how == "td":
+				res.end_yards = 100.0
+			if pass_caught:
+				res.type = "complete"
+			elif play.kind == "pass" and ball.holder == qb and res.end_yards < drive.ball_on:
+				res.type = "sack"
+			else:
+				res.type = "run"
+
+
+## The banner for a finished play, as [title, subtitle].
+func _describe(res: PlayResult) -> Array[String]:
+	var title := ""
+	var sub := ""
+	var g := int(floor(absf(res.gain) + 0.5))
+	var kd := int(floor(res.kick_dist + 0.5))
+	match last_outcome:
+		"touchdown":
+			title = "TOUCHDOWN!"
+			sub = "%d-yard %s" % [g, "pass" if res.type == "complete" else "run"]
+			for p: Player in offense:
+				if p.act == Player.Act.FREE:
+					p.celebrate = true
+		"interception":
+			var who := ball.holder.data.last_name() if ball.holder != null else "Defense"
+			var ry := int(floor(res.return_yards + 0.5))
+			title = "INTERCEPTED"
+			sub = "%s picks it off" % who
+			if res.how == "td":
+				title = "PICK SIX!"
+				sub = "%s takes it all the way back" % who
+				for p: Player in defense:
+					if p.act == Player.Act.FREE:
+						p.celebrate = true
+			elif res.returned and ry >= 1:
+				sub = "%s brings it back %d" % [who, ry]
+		"turnover_downs":
+			title = "TURNOVER ON DOWNS"
+		"safety":
+			title = "SAFETY"
+		"punt":
+			title = "PUNT"
+			sub = "Touchback" if res.end_yards >= 100.0 else "%d yards" % kd
+		"field_goal":
+			title = "FIELD GOAL IS GOOD"
+			sub = "%d yards" % kd
+		"missed_fg":
+			title = "NO GOOD"
+			sub = "%d-yard field goal missed" % kd
+		"try_good":
+			title = "EXTRA POINT IS GOOD" if res.type == "pat" else "TWO-POINT TRY IS GOOD"
+		"try_failed":
+			title = "NO GOOD" if res.type == "pat" else "TRY FAILED"
+		_:
+			match res.type:
+				"incomplete":
+					title = "INCOMPLETE"
+				"sack":
+					title = "SACK"
+					sub = "Loss of %d" % g
+				_:
+					if g == 0:
+						title = "NO GAIN"
+					elif res.gain < 0.0:
+						title = "LOSS OF %d" % g
+					else:
+						title = "+%d YARDS" % g
+			if last_outcome == "first_down":
+				sub = title.capitalize() if res.type != "incomplete" else ""
+				title = "FIRST DOWN"
+	var out: Array[String] = [title, sub]
+	return out
+
+
+func _coast(dt: float) -> void:
+	for p: Player in players:
+		p.want_vel = Vector3.ZERO
+		p.face_dir = Vector3.ZERO
+		p.integrate(dt)
+	ball.step(dt)
+
+
+func _step_post(dt: float) -> void:
+	_coast(dt)
+	if state_t < post_time:
+		return
+	if rules != null:
+		_apply_step(rules.next_step())
+		return
+	if drive.over:
+		session["drives"] += 1
+		if drive.outcome == "touchdown":
+			session["touchdowns"] += 1
+		_set_state(State.DRIVE_OVER)
+	else:
+		_huddle()
+		_set_state(State.PLAY_CALL)

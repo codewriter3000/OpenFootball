@@ -1,0 +1,17 @@
+class_name TeamData
+extends RefCounted
+## A fictional team: identity, uniform colours and a role -> PlayerData roster.
+
+var city := ""
+var nickname := ""
+var abbr := ""
+var jersey := Color.WHITE
+var numbers := Color.BLACK
+var helmet := Color.WHITE
+var pants := Color.WHITE
+var accent := Color.GRAY
+var roster := {}
+
+
+func full_name() -> String:
+	return "%s %s" % [city, nickname]

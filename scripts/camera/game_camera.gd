@@ -1,0 +1,95 @@
+class_name GameCamera
+extends Camera3D
+## The broadcast-style camera behind the offense. It frames the whole
+## formation before the snap, backs up with the quarterback, and tightens on
+## whoever has the ball.
+
+var game: FootballMatch
+var focus := Vector3.ZERO
+var back := 21.0
+var height := 9.5
+var overhead := false      # debug: look straight down at the play
+var ahead := -7.0          # how far past the focus the camera looks (-Z is upfield)
+var _first := true
+
+
+func _ready() -> void:
+	fov = 55.0
+	near = 0.3
+	far = 500.0
+	current = true
+
+
+## Cuts straight to the new spot instead of gliding there (change of possession).
+func cut() -> void:
+	_first = true
+
+
+func _process(dt: float) -> void:
+	if game == null or game.ball == null:
+		return
+	var tf := Vector3(game.ball_x, 0.0, game.los_z)
+	var tb := 21.0
+	var th := 9.5
+	var ta := -7.0
+	var rate := 3.5
+	match game.state:
+		FootballMatch.State.PLAY_CALL:
+			tb = 23.0
+			th = 11.0
+		FootballMatch.State.PRE_SNAP:
+			if game.play != null and game.play.is_kick():
+				# The kicker stands a long way behind the line: make room for him.
+				tb = 30.0
+				th = 13.0
+		_:
+			var ball := game.ball
+			if game.returning and game.carrier != null and game.state == FootballMatch.State.LIVE:
+				# He is running at the camera: sit higher and further back, and
+				# look less far upfield, so he can see what is in front of him.
+				tf = game.carrier.position
+				tb = 20.0
+				th = 13.0
+				ta = -2.0
+				rate = 4.0
+			elif ball.state == Ball.S.PASS or ball.state == Ball.S.LOOSE:
+				tf = Vector3(ball.position.x, 0.0, ball.position.z).lerp(ball.land_point, 0.35)
+				tf.y = 0.0
+				tb = 18.0
+				th = 9.5
+				rate = 5.0
+			elif game.phase == FootballMatch.Phase.CARRIER and game.carrier != null:
+				tf = game.carrier.position
+				tb = 14.0
+				th = 7.5
+				rate = 5.0
+			elif ball.holder != null and game.state == FootballMatch.State.LIVE:
+				var q := game.qb.position
+				tf = Vector3(lerpf(game.ball_x, q.x, 0.7), 0.0, q.z - 6.0)
+			elif ball.holder != null:
+				tf = ball.holder.position
+				tb = 14.0
+				th = 7.5
+			else:
+				tf = Vector3(ball.position.x, 0.0, ball.position.z)
+				tb = 16.0
+				th = 8.0
+	tf.x = clampf(tf.x, -FC.HALF_WIDTH, FC.HALF_WIDTH)
+	if _first:
+		_first = false
+		focus = tf
+		back = tb
+		height = th
+		ahead = ta
+	else:
+		var w := 1.0 - exp(-rate * dt)
+		focus = focus.lerp(tf, w)
+		back = lerpf(back, tb, w)
+		height = lerpf(height, th, w)
+		ahead = lerpf(ahead, ta, w)
+	if overhead:
+		position = focus + Vector3(0.0, 48.0, -6.0)
+		look_at(focus + Vector3(0.0, 0.0, -6.01), Vector3(0, 0, -1))
+		return
+	position = focus + Vector3(0.0, height, back)
+	look_at(focus + Vector3(0.0, 1.0, ahead), Vector3.UP)

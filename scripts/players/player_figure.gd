@@ -1,0 +1,346 @@
+class_name PlayerFigure
+extends Node3D
+## A low-poly football player assembled from boxes and a sphere, animated in
+## code. No art files. Forward is -Z. Sizes are in yards (a player is ~2 tall).
+##
+## Joint angles are rotations about X: positive swings a hanging limb forward.
+
+const HIP_Y := 0.97
+const SKIN := [
+	Color(0.93, 0.76, 0.62), Color(0.78, 0.58, 0.42),
+	Color(0.55, 0.38, 0.26), Color(0.36, 0.24, 0.16),
+]
+const KEYS := [
+	"hips_y", "hips_pitch", "hips_roll", "torso",
+	"lh", "rh", "lk", "rk", "ls", "rs", "lsz", "rsz", "le", "re",
+]
+
+static var _meshes := {}
+static var _mats := {}
+
+var hips: Node3D
+var torso: Node3D
+var l_hip: Node3D
+var r_hip: Node3D
+var l_knee: Node3D
+var r_knee: Node3D
+var l_sh: Node3D
+var r_sh: Node3D
+var l_el: Node3D
+var r_el: Node3D
+var hand_r: Node3D
+var ring: MeshInstance3D
+var _ring_color := Color(1.0, 0.9, 0.2)
+
+var phase := 0.0
+var clock := 0.0
+var cur := {}
+
+
+static func _mat(c: Color, unshaded: bool = false) -> StandardMaterial3D:
+	var key := "%s%s" % [c.to_html(), "u" if unshaded else ""]
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = 0.85
+		if unshaded:
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mats[key] = m
+	return _mats[key]
+
+
+static func _box(size: Vector3) -> Mesh:
+	var key := "b%s" % size
+	if not _meshes.has(key):
+		var m := BoxMesh.new()
+		m.size = size
+		_meshes[key] = m
+	return _meshes[key]
+
+
+static func _sphere(r: float) -> Mesh:
+	var key := "s%s" % r
+	if not _meshes.has(key):
+		var m := SphereMesh.new()
+		m.radius = r
+		m.height = r * 2.0
+		m.radial_segments = 16
+		m.rings = 8
+		_meshes[key] = m
+	return _meshes[key]
+
+
+func _pivot(parent: Node3D, pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	parent.add_child(n)
+	return n
+
+
+func _part(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+func build(team: TeamData, number: int, bulk: float, skin_idx: int) -> void:
+	var jersey := _mat(team.jersey)
+	var pants := _mat(team.pants)
+	var helmet := _mat(team.helmet)
+	var accent := _mat(team.accent)
+	var skin := _mat(SKIN[skin_idx % SKIN.size()])
+	var dark := _mat(Color(0.12, 0.12, 0.13))
+	var white := _mat(Color(0.92, 0.92, 0.92))
+	var w := bulk
+
+	hips = _pivot(self, Vector3(0, HIP_Y, 0))
+	_part(hips, _box(Vector3(0.40 * w, 0.20, 0.25 * w)), pants, Vector3(0, 0.02, 0))
+
+	torso = _pivot(hips, Vector3(0, 0.08, 0))
+	_part(torso, _box(Vector3(0.44 * w, 0.52, 0.26 * w)), jersey, Vector3(0, 0.28, 0))
+	_part(torso, _box(Vector3(0.66 * w, 0.17, 0.33 * w)), jersey, Vector3(0, 0.50, 0))
+	_part(torso, _box(Vector3(0.12, 0.10, 0.12)), skin, Vector3(0, 0.62, 0))
+	_part(torso, _sphere(0.165), helmet, Vector3(0, 0.78, -0.01))
+	_part(torso, _box(Vector3(0.045, 0.03, 0.30)), accent, Vector3(0, 0.935, -0.01))
+	_part(torso, _box(Vector3(0.20, 0.11, 0.05)), dark, Vector3(0, 0.74, -0.165))
+
+	for side: float in [-1.0, 1.0]:
+		var sh := _pivot(torso, Vector3(0.37 * w * side, 0.50, 0))
+		_part(sh, _box(Vector3(0.13 * w, 0.32, 0.13 * w)), jersey, Vector3(0, -0.14, 0))
+		var el := _pivot(sh, Vector3(0, -0.30, 0))
+		_part(el, _box(Vector3(0.105, 0.28, 0.105)), skin, Vector3(0, -0.14, 0))
+		_part(el, _box(Vector3(0.11, 0.10, 0.11)), white, Vector3(0, -0.31, 0))
+		var hip := _pivot(hips, Vector3(0.12 * w * side, 0, 0))
+		_part(hip, _box(Vector3(0.175 * w, 0.48, 0.19 * w)), pants, Vector3(0, -0.24, 0))
+		var knee := _pivot(hip, Vector3(0, -0.48, 0))
+		_part(knee, _box(Vector3(0.13, 0.40, 0.14)), accent, Vector3(0, -0.20, 0))
+		_part(knee, _box(Vector3(0.14, 0.09, 0.29)), dark, Vector3(0, -0.445, -0.05))
+		if side < 0.0:
+			l_sh = sh
+			l_el = el
+			l_hip = hip
+			l_knee = knee
+		else:
+			r_sh = sh
+			r_el = el
+			r_hip = hip
+			r_knee = knee
+			hand_r = _pivot(el, Vector3(-0.05, -0.30, -0.08))
+
+	for back: bool in [false, true]:
+		var lab := Label3D.new()
+		lab.text = str(number)
+		lab.font_size = 96
+		lab.pixel_size = 0.0032
+		lab.outline_size = 0
+		lab.modulate = team.numbers
+		lab.shaded = false
+		lab.double_sided = false
+		lab.alpha_cut = Label3D.ALPHA_CUT_DISCARD
+		lab.position = Vector3(0, 0.27, (0.132 if back else -0.132) * w)
+		lab.rotation.y = 0.0 if back else PI
+		torso.add_child(lab)
+
+	var rm := TorusMesh.new()
+	rm.inner_radius = 0.62
+	rm.outer_radius = 0.76
+	rm.rings = 24
+	rm.ring_segments = 6
+	ring = MeshInstance3D.new()
+	ring.mesh = rm
+	ring.material_override = _mat(Color(1.0, 0.9, 0.2), true)
+	ring.scale = Vector3(1, 0.12, 1)
+	ring.position = Vector3(0, 0.04, 0)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.visible = false
+	add_child(ring)
+
+	for k: String in KEYS:
+		cur[k] = 0.0
+	cur["hips_y"] = HIP_Y
+	_apply(0.0)
+
+
+func _blank() -> Dictionary:
+	var t := {}
+	for k: String in KEYS:
+		t[k] = 0.0
+	t["hips_y"] = HIP_Y
+	return t
+
+
+func _run_cycle(t: Dictionary, p: Player, dt: float, scale: float) -> void:
+	var sp := p.vel.length()
+	var amp := clampf(sp / 8.5, 0.0, 1.0) * scale
+	if sp > 0.3:
+		phase += dt * (3.0 + sp * 1.15)
+	var s := sin(phase)
+	var c := cos(phase)
+	var backwards := sp > 0.5 and p.vel.dot(p.forward()) < -0.3 * sp
+	if backwards:
+		amp *= 0.6
+	t["lh"] = s * 0.95 * amp
+	t["rh"] = -s * 0.95 * amp
+	t["lk"] = -(0.2 + 0.95 * maxf(0.0, c)) * amp - 0.06
+	t["rk"] = -(0.2 + 0.95 * maxf(0.0, -c)) * amp - 0.06
+	t["ls"] = -s * 0.8 * amp
+	t["rs"] = s * 0.8 * amp
+	t["le"] = 0.25 + 1.1 * amp
+	t["re"] = 0.25 + 1.1 * amp
+	t["torso"] = -0.06 if backwards else -0.08 - 0.26 * amp
+	t["hips_y"] = HIP_Y - 0.05 * amp + absf(c) * 0.035 * amp
+	if p.has_ball:
+		t["rs"] = 0.45
+		t["re"] = 1.95
+		t["rsz"] = -0.15
+
+
+func tick(dt: float, p: Player) -> void:
+	clock += dt
+	ring.visible = p.selected
+	if p.selected and _ring_color != p.ring_color:
+		_ring_color = p.ring_color
+		ring.material_override = _mat(_ring_color, true)
+	var t := _blank()
+	var spin_yaw := 0.0
+	var rate := 16.0
+	match p.anim:
+		"stance3":
+			t["hips_y"] = 0.66
+			t["torso"] = -1.0
+			t["lh"] = 1.0
+			t["rh"] = 0.75
+			t["lk"] = -1.5
+			t["rk"] = -1.3
+			t["rs"] = 1.0
+			t["ls"] = 0.5
+			t["le"] = 1.3
+		"stance2":
+			t["hips_y"] = 0.84
+			t["torso"] = -0.42
+			t["lh"] = 0.55
+			t["rh"] = 0.55
+			t["lk"] = -0.95
+			t["rk"] = -0.95
+			t["ls"] = 0.55
+			t["rs"] = 0.55
+			t["le"] = 0.5
+			t["re"] = 0.5
+		"stance_qb":
+			t["hips_y"] = 0.80
+			t["torso"] = -0.5
+			t["lh"] = 0.6
+			t["rh"] = 0.6
+			t["lk"] = -1.05
+			t["rk"] = -1.05
+			t["ls"] = 0.95
+			t["rs"] = 0.95
+			t["le"] = 0.35
+			t["re"] = 0.35
+		"block":
+			_run_cycle(t, p, dt, 0.45)
+			t["hips_y"] = 0.86
+			t["torso"] = -0.3
+			t["ls"] = 1.35
+			t["rs"] = 1.35
+			t["le"] = 0.35
+			t["re"] = 0.35
+		"throw":
+			_run_cycle(t, p, dt, 0.5)
+			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
+			rate = 30.0
+			t["ls"] = 1.1
+			t["le"] = 0.6
+			if u < 0.3:
+				t["rs"] = 3.5
+				t["re"] = 1.3
+				t["torso"] = 0.12
+			else:
+				t["rs"] = 1.3
+				t["re"] = 0.1
+				t["torso"] = -0.3
+		"catch":
+			_run_cycle(t, p, dt, 1.0)
+			t["ls"] = 2.3
+			t["rs"] = 2.3
+			t["le"] = 0.4
+			t["re"] = 0.4
+			t["torso"] = -0.05
+		"juke_l", "juke_r":
+			_run_cycle(t, p, dt, 1.0)
+			t["hips_roll"] = 0.38 if p.anim == "juke_l" else -0.38
+			t["hips_y"] = 0.86
+		"spin":
+			_run_cycle(t, p, dt, 0.8)
+			var total: float = Player.MOVE_TIME[Player.Move.SPIN]
+			spin_yaw = (1.0 - clampf(p.move_t / total, 0.0, 1.0)) * TAU
+			t["hips_y"] = 0.88
+		"truck":
+			_run_cycle(t, p, dt, 1.0)
+			t["torso"] = -0.8
+			t["ls"] = 1.2
+			t["le"] = 1.6
+			t["hips_y"] = 0.86
+		"dive", "tackle":
+			t["hips_pitch"] = -1.4
+			t["hips_y"] = 0.42
+			t["ls"] = 2.7
+			t["rs"] = 2.7
+			t["lk"] = -0.2
+			t["rk"] = -0.2
+			if p.has_ball:
+				t["rs"] = 0.5
+				t["re"] = 1.9
+		"down_front":
+			t["hips_pitch"] = -1.5
+			t["hips_y"] = 0.2
+			t["ls"] = 2.4
+			t["rs"] = 0.4
+			t["re"] = 1.6
+			t["lk"] = -0.3
+			rate = 11.0
+		"down_back":
+			t["hips_pitch"] = 1.45
+			t["hips_y"] = 0.2
+			t["lsz"] = 1.0
+			t["rsz"] = 1.0
+			t["rk"] = -0.7
+			rate = 11.0
+		"stumble":
+			_run_cycle(t, p, dt, 0.6)
+			t["torso"] = -0.95
+			t["hips_y"] = 0.74
+			t["ls"] = 1.2
+			t["rs"] = 0.9
+		"celebrate":
+			t["ls"] = 3.0
+			t["rs"] = 3.0
+			t["lsz"] = 0.3
+			t["rsz"] = 0.3
+			t["hips_y"] = HIP_Y + absf(sin(clock * 7.0)) * 0.28
+			if p.has_ball:
+				t["re"] = 0.2
+		_:
+			_run_cycle(t, p, dt, 1.0)
+
+	var w := 1.0 - exp(-rate * dt)
+	for k: String in KEYS:
+		cur[k] = lerpf(cur[k], t[k], w)
+	_apply(spin_yaw)
+
+
+func _apply(spin_yaw: float) -> void:
+	hips.position.y = cur["hips_y"]
+	hips.rotation = Vector3(cur["hips_pitch"], spin_yaw, cur["hips_roll"])
+	torso.rotation.x = cur["torso"]
+	l_hip.rotation.x = cur["lh"]
+	r_hip.rotation.x = cur["rh"]
+	l_knee.rotation.x = cur["lk"]
+	r_knee.rotation.x = cur["rk"]
+	l_sh.rotation = Vector3(cur["ls"], 0.0, -cur["lsz"])
+	r_sh.rotation = Vector3(cur["rs"], 0.0, cur["rsz"])
+	l_el.rotation.x = cur["le"]
+	r_el.rotation.x = cur["re"]

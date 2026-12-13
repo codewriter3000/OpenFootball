@@ -1,0 +1,123 @@
+extends SceneTree
+## Prints a text timeline of single plays, for debugging AI and tuning.
+##
+##   godot --headless -s tests/trace_play.gd -- --play="Inside Zone" --defense="Cover 2" --seed=3 --count=2
+
+const DT := 1.0 / 60.0
+
+var watch: Array[String] = []    # roles whose positions are printed each line
+
+
+func _initialize() -> void:
+	var play_name := "Inside Zone"
+	var def_name := ""
+	var seed_value := 1
+	var count := 1
+	var every := 0.25
+	watch.clear()
+	for a: String in OS.get_cmdline_user_args():
+		if a.begins_with("--play="):
+			play_name = a.trim_prefix("--play=")
+		elif a.begins_with("--defense="):
+			def_name = a.trim_prefix("--defense=")
+		elif a.begins_with("--seed="):
+			seed_value = int(a.trim_prefix("--seed="))
+		elif a.begins_with("--count="):
+			count = int(a.trim_prefix("--count="))
+		elif a.begins_with("--every="):
+			every = float(a.trim_prefix("--every="))
+		elif a.begins_with("--watch="):
+			for w: String in a.trim_prefix("--watch=").split(","):
+				watch.append(w)
+
+	var g := FootballMatch.new()
+	g.visual = false
+	g.manual_step = true
+	g.post_time = 0.0
+	g.trace = true
+	g.rng.seed = seed_value
+	var bot := BotInput.new()
+	bot.rng.seed = seed_value + 1000
+	g.input = bot
+	root.add_child(g)
+	g.setup()
+
+	for n in count:
+		g.start_drive()
+		var chosen: PlayData = null
+		for p: PlayData in g.plays:
+			if p.name == play_name:
+				chosen = p
+		if chosen == null:
+			print("No play named '%s'" % play_name)
+			quit(1)
+			return
+		g.call_play(chosen)
+		if def_name != "":
+			for dp: DefPlayData in g.def_plays:
+				if dp.name == def_name:
+					g.def_play = dp
+			g._setup_play()
+		print("\n=== %s vs %s ===" % [g.play.name, g.def_play.name])
+		var next_print := 0.0
+		var guard := 0
+		while g.state != FootballMatch.State.POST_PLAY and guard < 4000:
+			g.step(DT)
+			guard += 1
+			if g.state == FootballMatch.State.LIVE and g.time >= next_print:
+				next_print += every
+				_line(g)
+		for e: String in g.events:
+			print("   * %s" % e)
+		var r := g.last_result
+		print("--> %s  (%s, gain %.1f)" % [r.summary(), r.how, r.gain])
+	quit(0)
+
+
+func _line(g: FootballMatch) -> void:
+	var h := g.ball.holder
+	var who := "air" if h == null else h.role
+	var bp := g.ball.position if h == null else h.position
+	var near := ""
+	var free := 0
+	var engaged := 0
+	var down := 0
+	var nd := 99.0
+	for d: Player in g.defense:
+		if d.act == Player.Act.DOWN or d.act == Player.Act.STUNNED:
+			down += 1
+		elif d.engaged_with != null:
+			engaged += 1
+		else:
+			free += 1
+		var dist := FieldGeo.hdist(d.position, bp)
+		if dist < nd and d.act == Player.Act.FREE:
+			nd = dist
+			near = "%s%s" % [d.role, "(blk)" if d.engaged_with != null else ""]
+	if not watch.is_empty():
+		var w := ""
+		for role: String in watch:
+			var pl: Player = g.off_by_role.get(role, g.def_by_role.get(role, null))
+			if pl != null:
+				w += "  %s(%.1f, %+.1f) v=(%.1f,%.1f) want=(%.1f,%.1f)" % [role, pl.position.x, g.los_z - pl.position.z, pl.vel.x, -pl.vel.z, pl.want_vel.x, -pl.want_vel.z]
+		print("        watch%s" % w)
+	if g.play.kind == "pass" and g.phase == FootballMatch.Phase.QB:
+		# Separation: each receiver's depth and distance to the closest defender.
+		var sep := ""
+		for i in g.receivers.size():
+			var r: Player = g.receivers[i]
+			if r == null:
+				continue
+			var best := 99.0
+			var who_d := ""
+			for d: Player in g.defense:
+				var dd := FieldGeo.hdist(d.position, r.position)
+				if dd < best:
+					best = dd
+					who_d = d.role
+			sep += "  %s@%+.0f:%.1f(%s)" % [r.role, g.los_z - r.position.z, best, who_d]
+		print("        open%s" % sep)
+	print("t=%.2f ph=%d ball=%-3s (%5.1f, %5.1f yds %+.1f) sp=%.1f | def free %d blocked %d down %d | nearest %s %.1f" % [
+		g.time, g.phase, who, bp.x, FieldGeo.yards_from_z(bp.z),
+		FieldGeo.yards_from_z(bp.z) - g.drive.ball_on,
+		0.0 if h == null else h.vel.length(), free, engaged, down, near, nd])
