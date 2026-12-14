@@ -269,6 +269,148 @@ func tick(dt: float, p: Player) -> void:
 			t["le"] = 0.4
 			t["re"] = 0.4
 			t["torso"] = -0.05
+		"catch_high", "swat":
+			# Off the ground for the ball: both hands for a catch, one to bat it.
+			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
+			var lift := sin(clampf(u, 0.0, 1.0) * PI)
+			rate = 26.0
+			t["hips_y"] = HIP_Y + 0.55 * lift
+			t["torso"] = 0.14
+			t["lh"] = 0.3
+			t["rh"] = -0.25
+			t["lk"] = -0.8 * lift
+			t["rk"] = -0.3 * lift
+			if p.anim == "catch_high":
+				t["ls"] = 3.0
+				t["rs"] = 3.0
+				t["le"] = 0.15
+				t["re"] = 0.15
+			else:
+				t["rs"] = 3.1
+				t["re"] = 0.05
+				t["ls"] = 0.7
+				t["le"] = 0.9
+		"reach":
+			# Hands going out to meet the ball, the near one leading.
+			_run_cycle(t, p, dt, 0.8)
+			rate = 24.0
+			var up := lerpf(1.35, 2.9, p.play_height)
+			var near := "r" if p.play_side > 0.0 else "l"
+			var far := "l" if p.play_side > 0.0 else "r"
+			t[near + "s"] = up
+			t[near + "sz"] = 0.25
+			t[near + "e"] = 0.1
+			t[far + "s"] = up * 0.8
+			t[far + "e"] = 0.5
+			t["torso"] = lerpf(-0.35, 0.05, p.play_height)
+		"break_up":
+			# Arm out at the ball, then chopped down across his body.
+			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
+			var near := "r" if p.play_side > 0.0 else "l"
+			var far := "l" if p.play_side > 0.0 else "r"
+			_run_cycle(t, p, dt, 0.5)
+			rate = 34.0
+			if u < 0.22:
+				# Full stretch: off his toes for a high one, lunging at a low one.
+				t[near + "s"] = lerpf(1.6, 3.1, p.play_height)
+				t[near + "sz"] = 0.3
+				t[near + "e"] = 0.0
+				t[far + "s"] = 0.5
+				t[far + "sz"] = 0.6
+				t[far + "e"] = 0.7
+				t["torso"] = lerpf(-0.5, 0.15, p.play_height)
+				t["hips_y"] = lerpf(0.82, HIP_Y + 0.22, p.play_height)
+			else:
+				# Follow-through, easing out as he gathers himself.
+				var ease_out := clampf((1.0 - u) / 0.4, 0.0, 1.0)
+				t[near + "s"] = 0.75 * ease_out
+				t[near + "sz"] = -0.65 * ease_out
+				t[near + "e"] = 0.35
+				t[far + "s"] = -0.5 * ease_out
+				t[far + "sz"] = 0.5 * ease_out
+				t[far + "e"] = 0.6
+				t["torso"] = -0.6 * ease_out
+				t["hips_y"] = lerpf(HIP_Y, 0.84, ease_out)
+				t["hips_roll"] = 0.18 * p.play_side * ease_out
+				rate = 22.0
+			# Sinking bends his knees rather than pushing his feet into the turf.
+			var sink := clampf((HIP_Y - t["hips_y"]) / 0.15, 0.0, 1.0)
+			for leg: String in ["l", "r"]:
+				t[leg + "h"] += 0.55 * sink
+				t[leg + "k"] -= 1.0 * sink
+		"catch_rac":
+			# In stride: hands out in front, already leaning upfield.
+			_run_cycle(t, p, dt, 1.0)
+			t["ls"] = 1.5
+			t["rs"] = 1.5
+			t["le"] = 0.55
+			t["re"] = 0.55
+			t["torso"] = -0.3
+		"catch_fall":
+			if p.act == Player.Act.DOWN:
+				# On the turf, curled round the ball.
+				t["hips_pitch"] = -1.3
+				t["hips_roll"] = 0.35
+				t["hips_y"] = 0.26
+				t["ls"] = 1.0
+				t["rs"] = 1.0
+				t["le"] = 1.9
+				t["re"] = 1.9
+				t["lk"] = -0.3
+				t["rk"] = -0.15
+				rate = 11.0
+			else:
+				# Going down with it: arms closing, knees giving way.
+				_run_cycle(t, p, dt, 0.5)
+				t["hips_y"] = 0.72
+				t["torso"] = -0.55
+				t["ls"] = 1.5
+				t["rs"] = 1.5
+				t["le"] = 1.4
+				t["re"] = 1.4
+		"strafe":
+			# Square and low, weight on both feet, hands ready.
+			_run_cycle(t, p, dt, 0.5)
+			t["hips_y"] = 0.84
+			t["hips_roll"] = sin(phase) * 0.07
+			t["torso"] = -0.32
+			t["ls"] = 0.55
+			t["rs"] = 0.55
+			t["lsz"] = 0.5
+			t["rsz"] = 0.5
+			t["le"] = 1.0
+			t["re"] = 1.0
+		"sidestep":
+			# A hop to one side with the ball held high in both hands.
+			_run_cycle(t, p, dt, 0.6)
+			var right := Vector3(cos(p.heading), 0.0, -sin(p.heading))
+			t["hips_roll"] = -0.4 * p.move_dir.dot(right)
+			t["hips_y"] = 0.84
+			t["ls"] = 1.5
+			t["le"] = 1.5
+			t["rs"] = 1.6
+			t["re"] = 1.6
+		"wrap":
+			# Breaking down to tackle: low, arms wide.
+			_run_cycle(t, p, dt, 0.8)
+			t["hips_y"] = 0.80
+			t["torso"] = -0.55
+			t["ls"] = 1.4
+			t["rs"] = 1.4
+			t["lsz"] = 0.6
+			t["rsz"] = 0.6
+			t["le"] = 0.5
+			t["re"] = 0.5
+		"hit":
+			# Through the runner shoulder first.
+			t["hips_pitch"] = -1.15
+			t["hips_y"] = 0.5
+			t["ls"] = 1.1
+			t["rs"] = 1.1
+			t["le"] = 1.5
+			t["re"] = 1.5
+			t["lk"] = -0.4
+			t["rk"] = -0.1
 		"juke_l", "juke_r":
 			_run_cycle(t, p, dt, 1.0)
 			t["hips_roll"] = 0.38 if p.anim == "juke_l" else -0.38

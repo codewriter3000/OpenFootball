@@ -14,7 +14,11 @@ const OFFENSE := [
 	["Show play art (hold)", "art"],
 	["Throw to a receiver", ["J  K  L  I  O", "X  A  B  Y  RB", "Square  Cross  Circle  Triangle  R1"]],
 	["  lob / touch / bullet", ["tap / press / hold", "tap / press / hold", "tap / press / hold"]],
+	["Step in the pocket, flick to sidestep", ["Q / E to sidestep", "Right stick", "Right stick"]],
 	["Throw the ball away", "away"],
+	["Ball in the air: aggressive catch", "north"],
+	["  catch on the run (RAC)", "west"],
+	["  possession catch", "south"],
 	["Juke left / right", "juke"],
 	["Spin", "east"],
 	["Truck", "south"],
@@ -23,9 +27,12 @@ const OFFENSE := [
 const DEFENSE := [
 	["Pick your defender (before the snap)", "bumpers"],
 	["Switch to the man nearest the ball", "east"],
-	["Dive tackle", "west"],
-	["Fight off a block", "south"],
-	["Run to where the pass is going (hold)", "north"],
+	["Strafe (hold); with sprint, a fast shuffle", "strafe"],
+	["Aggressive tackle", "hitstick"],
+	["Conservative tackle; fight off a block", "south"],
+	["Ball in the air (hold): intercept", "north"],
+	["  swat it down", "west"],
+	["  let him catch it and hit him", "south"],
 ]
 const GENERAL := [
 	["Play designer (choosing a play)", "designer"],

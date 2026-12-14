@@ -17,7 +17,7 @@ const EDGE_X := 23.5             # keeps diagrams and routes off the sideline
 const LABELS := {
 	"in_5": "5-yard in", "in_10": "10-yard in", "out_5": "5-yard out", "out_10": "10-yard out",
 	"slant": "Slant", "curl": "Curl", "go": "Go", "crosser": "Crosser", "drag": "Drag",
-	"corner": "Corner", "skinny_post": "Skinny post", "fat_post": "Fat post", "spot_curl": "Spot curl",
+	"corner": "Corner", "skinny_post": "Skinny post", "fat_post": "Fat post", "hitch": "Hitch", "snag": "Snag",
 	"comeback": "Comeback", "fade": "Goalline fade", "wheel": "Wheel", "flat": "Flat",
 	"swing_left": "Swing left", "swing_right": "Swing right", "flat_left": "Flat left",
 	"flat_right": "Flat right", "angle": "Angle", "bump": "Bump and release",
@@ -25,7 +25,7 @@ const LABELS := {
 }
 const COMMON := [
 	"in_5", "in_10", "out_5", "out_10", "slant", "curl", "go",
-	"crosser", "drag", "corner", "skinny_post", "fat_post", "spot_curl",
+	"crosser", "drag", "corner", "skinny_post", "fat_post", "hitch", "snag",
 ]
 const WIDEOUT_ONLY := ["comeback", "fade"]
 const INSIDE_ONLY := ["wheel", "flat"]
@@ -33,11 +33,18 @@ const BACK := [
 	"swing_left", "swing_right", "flat_left", "flat_right", "go",
 	"corner", "angle", "bump", "curl", "wheel",
 ]
-const SETTLES := ["curl", "spot_curl", "comeback", "bump"]
+const SETTLES := ["curl", "hitch", "snag", "comeback", "bump"]
+## Routes that have changed their name: what a saved playbook may still call them.
+const RENAMED := {"spot_curl": "hitch"}
 
 
 static func label(id: String) -> String:
 	return LABELS.get(id, id)
+
+
+## Today's id for a route, given whatever name it was saved under.
+static func current_id(id: String) -> String:
+	return RENAMED.get(id, id)
 
 
 static func kind_label(kind: int) -> String:
@@ -123,7 +130,8 @@ static func shape(id: String) -> Array:
 		"corner": return Routes.corner()
 		"skinny_post": return Routes.skinny_post()
 		"fat_post": return Routes.fat_post()
-		"spot_curl": return Routes.spot_curl()
+		"hitch": return Routes.hitch()
+		"snag": return Routes.snag()
 		"comeback": return Routes.comeback()
 		"fade": return Routes.fade()
 		"wheel": return Routes.wheel()

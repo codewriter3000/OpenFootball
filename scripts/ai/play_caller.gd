@@ -16,6 +16,8 @@ static func pick_defense(plays: Array[DefPlayData], drive: Drive, rng: RandomNum
 		match p.name:
 			"Cover 2":
 				w = 1.6 if long_yardage else 1.0
+			"Tampa 2":
+				w = 1.3 if long_yardage else 0.7
 			"Cover 3":
 				w = 1.5 if long_yardage else 1.1
 			"Cover 1 Man":

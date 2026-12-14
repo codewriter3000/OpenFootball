@@ -46,8 +46,12 @@ static func skinny_post() -> Array:
 static func fat_post() -> Array:
 	return [Vector2(0, 12), Vector2(14, 25)]
 
-static func spot_curl() -> Array:
+static func hitch() -> Array:
 	return [Vector2(0, 6.2), Vector2(0.8, 5)]
+
+## Angles inside like a slant, then sits down in the first hole he finds.
+static func snag() -> Array:
+	return [Vector2(1.0, 1.5), Vector2(5.5, 5.8), Vector2(5.0, 5.0)]
 
 static func comeback() -> Array:
 	return [Vector2(0, 15), Vector2(-3, 12)]

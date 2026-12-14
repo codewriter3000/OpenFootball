@@ -10,8 +10,14 @@ extends InputProvider
 ## Passing: tap a receiver's button for a lob, hold it for a bullet, anything
 ## in between is a touch pass. The ball leaves on release, or as soon as the
 ## button has been held long enough to be a bullet.
+##
+## The right stick is for small, quick things: held, the passer walks about
+## the pocket; flicked, he sidesteps, or on defense throws himself at the
+## runner. Q and E stand in for a flick left and right on the keyboard.
 
-const BULLET_HOLD := 0.26
+const FLICK_REST := 0.3          # the stick counts as at rest inside this
+const FLICK_FULL := 0.8          # and as thrown over outside this
+const FLICK_TIME := 0.12         # rest to full in this long is a flick, not a push
 
 var prefix := ""
 var device := InputSetup.DEV_ANY     # see InputSetup; decides whose events count
@@ -19,6 +25,9 @@ var label := ""                      # "P1" / "P2" in a two-player game
 var using_gamepad := false
 var last_pad := 0                    # the pad most recently used, for button names
 var _hold: Array[float] = [-1.0, -1.0, -1.0, -1.0, -1.0]
+var _flick := Vector2.ZERO
+var _rs_moving := 99.0               # seconds since the right stick left centre
+var _rs_armed := false               # it has been back to centre since the last flick
 
 
 func _ready() -> void:
@@ -53,11 +62,49 @@ func tick(_g: FootballMatch, dt: float) -> void:
 	for i in _hold.size():
 		if _hold[i] >= 0.0:
 			_hold[i] += dt
+	_flick = _read_flick(pocket_vector(), dt)
+	if _flick == Vector2.ZERO and not using_gamepad:
+		_flick.x = float(Input.is_action_just_pressed(prefix + "juke_right")) - float(Input.is_action_just_pressed(prefix + "juke_left"))
 
 
 func reset() -> void:
 	for i in _hold.size():
 		_hold[i] = -1.0
+	_flick = Vector2.ZERO
+	_rs_armed = false
+	_rs_moving = 99.0
+
+
+## Tells a flick of the right stick from a push. Fed the stick once a tick;
+## returns the direction on the tick a flick completes, else zero.
+func _read_flick(stick: Vector2, dt: float) -> Vector2:
+	var m := stick.length()
+	if m < FLICK_REST:
+		_rs_armed = true
+		_rs_moving = 0.0
+		return Vector2.ZERO
+	_rs_moving += dt
+	if not _rs_armed:
+		return Vector2.ZERO
+	if m >= FLICK_FULL:
+		_rs_armed = false
+		return stick / m if _rs_moving <= FLICK_TIME + dt else Vector2.ZERO
+	if _rs_moving > FLICK_TIME + dt:
+		_rs_armed = false        # too slow: he is walking, not flicking
+	return Vector2.ZERO
+
+
+## How far through the hold a receiver's button is: 0 just pressed, 1 a
+## bullet. -1 when it is not being held.
+func hold_fraction(index: int) -> float:
+	if _hold[index] < 0.0:
+		return -1.0
+	return clampf(_hold[index] / PassTuning.bullet_from, 0.0, 1.0)
+
+
+## The pass a hold of this length throws (see PassTuning).
+static func style_for_hold(seconds: float) -> int:
+	return PassTuning.style_for_hold(seconds)
 
 
 func move_vector() -> Vector2:
@@ -87,12 +134,12 @@ func throw_request(_g: FootballMatch) -> Dictionary:
 			_hold[i] = 0.0
 		elif _hold[i] >= 0.0:
 			if not Input.is_action_pressed(action):
-				var power := clampf(_hold[i] / BULLET_HOLD, 0.0, 0.95)
+				var style := style_for_hold(_hold[i])
 				_hold[i] = -1.0
-				return {"index": i, "power": power}
-			if _hold[i] >= BULLET_HOLD:
+				return {"index": i, "power": 0.2 if style == FC.LOB else 0.7, "style": style}
+			if _hold[i] >= PassTuning.bullet_from:
 				_hold[i] = -1.0
-				return {"index": i, "power": 1.0}
+				return {"index": i, "power": 1.0, "style": FC.BULLET}
 	return {}
 
 
@@ -114,6 +161,24 @@ func carrier_move() -> int:
 	return Player.Move.NONE
 
 
+func pocket_vector() -> Vector2:
+	return Input.get_vector(prefix + "rs_left", prefix + "rs_right", prefix + "rs_down", prefix + "rs_up")
+
+
+func flick() -> Vector2:
+	return _flick
+
+
+func catch_pressed() -> int:
+	if Input.is_action_just_pressed(prefix + "btn_north"):
+		return FC.CATCH_AGGRESSIVE
+	if Input.is_action_just_pressed(prefix + "btn_west"):
+		return FC.CATCH_RAC
+	if Input.is_action_just_pressed(prefix + "btn_south"):
+		return FC.CATCH_POSSESSION
+	return FC.CATCH_NONE
+
+
 # ------------------------------------------------------------------ defense
 
 func manual_defense() -> bool:
@@ -128,13 +193,27 @@ func cycle_defender() -> int:
 	return int(Input.is_action_just_pressed(prefix + "designer_next")) - int(Input.is_action_just_pressed(prefix + "designer_prev"))
 
 
-func dive_pressed() -> bool:
-	return Input.is_action_just_pressed(prefix + "btn_west")
-
-
 func shed_pressed() -> bool:
 	return Input.is_action_just_pressed(prefix + "btn_south")
 
 
-func ball_hawk_held() -> bool:
-	return Input.is_action_pressed(prefix + "btn_north")
+func strafe_held() -> bool:
+	return Input.is_action_pressed(prefix + "strafe")
+
+
+func ball_play_held() -> int:
+	if Input.is_action_pressed(prefix + "btn_north"):
+		return FC.PLAY_INT
+	if Input.is_action_pressed(prefix + "btn_west"):
+		return FC.PLAY_SWAT
+	if Input.is_action_pressed(prefix + "btn_south"):
+		return FC.PLAY_RECEIVER
+	return FC.PLAY_NONE
+
+
+func tackle_pressed() -> int:
+	if Input.is_action_just_pressed(prefix + "btn_west") or (using_gamepad and _flick != Vector2.ZERO):
+		return FC.TACKLE_AGGRESSIVE
+	if Input.is_action_just_pressed(prefix + "btn_south"):
+		return FC.TACKLE_CONSERVATIVE
+	return FC.TACKLE_NONE

@@ -5,14 +5,23 @@ extends Node3D
 ## what his ratings allow. The match calls `integrate` once per simulation tick.
 
 enum Act { STANCE, FREE, STUNNED, DOWN }
-enum Move { NONE, JUKE_L, JUKE_R, SPIN, TRUCK, DIVE }
+enum Move { NONE, JUKE_L, JUKE_R, SPIN, TRUCK, DIVE, SIDESTEP }
 
 const MOVE_TIME := {
 	Move.JUKE_L: 0.34, Move.JUKE_R: 0.34, Move.SPIN: 0.46, Move.TRUCK: 0.5, Move.DIVE: 0.38,
+	Move.SIDESTEP: 0.25,
 }
 const MOVE_COOLDOWN := {
 	Move.JUKE_L: 0.85, Move.JUKE_R: 0.85, Move.SPIN: 1.2, Move.TRUCK: 1.0, Move.DIVE: 9.0,
+	Move.SIDESTEP: 0.8,
 }
+const STAND_REACH := 2.6          # how high he can get his hands, in yards
+const JUMP_REACH := 3.2
+const JUMP_TIME := 0.5
+const WRAP_TIME := 0.5
+const STRAFE_SPEED := 0.62        # share of top speed while shuffling
+const STRAFE_SPRINT := 0.82
+const STRAFE_QUICK := 2.2         # how much faster he changes direction when square
 
 var data: PlayerData
 var team: TeamData
@@ -45,9 +54,17 @@ var has_ball := false
 var move: int = Move.NONE
 var move_t := 0.0
 var move_cd := 0.0
+var move_dir := Vector3.ZERO      # which way a sidestep goes
 var tackle_cd := 0.0
 var lunge_t := 0.0                # a user's dive tackle in progress
 var lunge_cd := 0.0
+var wrap_t := 0.0                 # a user's wrap-up tackle in progress
+var wrap_cd := 0.0
+var hit_on_catch := false         # this wrap was timed for the catch
+var jump_t := 0.0                 # off the ground, going up for the ball
+var jump_cd := 0.0
+var strafing := false             # square to the ball, shuffling
+var ball_play: int = FC.PLAY_NONE # what a user has told him to do about a pass
 
 # Presentation
 var ring_color := Color(1.0, 0.9, 0.2)
@@ -56,6 +73,9 @@ var timed_anim := ""
 var timed_left := 0.0
 var timed_total := 0.0
 var celebrate := false
+var play_side := 1.0              # the hand he plays a pass with: -1 left, 1 right
+var play_height := 0.0            # how high he plays it: 0 at the waist, 1 overhead
+var look_dir := Vector3.ZERO      # where he keeps facing while he knocks it away
 var selected := false
 var figure: PlayerFigure = null
 
@@ -99,6 +119,27 @@ func accel_rate() -> float:
 	return 5.0 + data.accel * 0.09
 
 
+## Roughly how long he needs to cover `to`, given the way he is moving now.
+func time_to(to: Vector3) -> float:
+	var dist := Vector2(to.x, to.z).length()
+	if dist < 0.01:
+		return 0.0
+	var dir := Vector3(to.x, 0.0, to.z) / dist
+	var top := top_speed()
+	var rate := accel_rate()
+	var along := clampf(vel.dot(dir), -top, top)
+	# Momentum across the line has to be killed or turned first.
+	var t := (vel - dir * along).length() / rate * 0.5
+	if along < 0.0:
+		dist += along * along / (2.0 * rate)
+		t += -along / rate
+		along = 0.0
+	var run_up := (top * top - along * along) / (2.0 * rate)
+	if dist <= run_up:
+		return t + (sqrt(along * along + 2.0 * rate * dist) - along) / rate
+	return t + (top - along) / rate + (dist - run_up) / top
+
+
 func forward() -> Vector3:
 	return Vector3(-sin(heading), 0.0, -cos(heading))
 
@@ -123,11 +164,20 @@ func reset_for_play(pos: Vector3, face: float, p_stance: String) -> void:
 	move_t = 0.0
 	move_cd = 0.0
 	tackle_cd = 0.0
+	move_dir = Vector3.ZERO
 	lunge_t = 0.0
 	lunge_cd = 0.0
+	wrap_t = 0.0
+	wrap_cd = 0.0
+	hit_on_catch = false
+	jump_t = 0.0
+	jump_cd = 0.0
+	strafing = false
+	ball_play = FC.PLAY_NONE
 	timed_anim = ""
 	timed_left = 0.0
 	celebrate = false
+	look_dir = Vector3.ZERO
 	selected = false
 
 
@@ -147,6 +197,8 @@ func stun(t: float) -> void:
 	act = Act.STUNNED
 	stun_t = t
 	lunge_t = 0.0
+	wrap_t = 0.0
+	jump_t = 0.0
 
 
 func knock_down(t: float, style: String) -> void:
@@ -156,6 +208,8 @@ func knock_down(t: float, style: String) -> void:
 	down_style = style
 	move = Move.NONE
 	lunge_t = 0.0
+	wrap_t = 0.0
+	jump_t = 0.0
 	want_vel = Vector3.ZERO
 
 
@@ -165,16 +219,22 @@ func play_timed(anim_name: String, t: float) -> void:
 	timed_total = t
 
 
-func start_move(mv: int) -> void:
+## `dir` is only for a sidestep: which way to hop.
+func start_move(mv: int, dir: Vector3 = Vector3.ZERO) -> void:
 	if mv == Move.NONE or move_cd > 0.0 or move != Move.NONE:
 		return
+	if mv == Move.SIDESTEP:
+		var d := Vector3(dir.x, 0.0, dir.z)
+		if d.length() < 0.1:
+			return
+		move_dir = d.normalized()
 	move = mv
 	move_t = MOVE_TIME[mv]
 	move_cd = MOVE_COOLDOWN[mv]
 	match mv:
 		Move.DIVE:
-			var dir := vel.normalized() if vel.length() > 1.0 else forward()
-			vel = dir * maxf(vel.length(), 6.5)
+			var go := vel.normalized() if vel.length() > 1.0 else forward()
+			vel = go * maxf(vel.length(), 6.5)
 
 
 ## A defender leaving his feet for a tackle. He covers ground and reaches
@@ -184,6 +244,8 @@ func start_lunge(dir: Vector3) -> void:
 		return
 	lunge_t = 0.36
 	lunge_cd = 1.6
+	wrap_t = 0.0            # a dive takes over from a wrap-up
+	hit_on_catch = false
 	var d := Vector3(dir.x, 0.0, dir.z)
 	if d.length() < 0.1:
 		d = forward()
@@ -191,10 +253,66 @@ func start_lunge(dir: Vector3) -> void:
 	play_timed("dive", 0.36)
 
 
-## True while a juke or spin can still make a tackler miss.
+## A defender squaring up to wrap the runner: a short, sure tackle. If he
+## does not get there he is only off balance, not on the ground.
+func start_wrap() -> void:
+	if wrap_cd > 0.0 or wrap_t > 0.0 or lunge_t > 0.0 or act != Act.FREE or engaged_with != null:
+		return
+	wrap_t = WRAP_TIME
+	wrap_cd = 0.9
+	hit_on_catch = false
+	play_timed("wrap", WRAP_TIME)
+
+
+## Going up for the ball. He can reach higher while he is in the air, and
+## cannot change direction until he lands.
+func start_jump(anim_name: String) -> void:
+	if jump_cd > 0.0 or jump_t > 0.0 or act != Act.FREE or engaged_with != null:
+		return
+	jump_t = JUMP_TIME
+	jump_cd = 1.2
+	play_timed(anim_name, JUMP_TIME)
+
+
+## Which hand he plays a ball at `at` with, and how high. Only for show.
+func _aim_hands(at: Vector3) -> void:
+	var right := Vector3(cos(heading), 0.0, -sin(heading))
+	play_side = -1.0 if (at - position).dot(right) < 0.0 else 1.0
+	play_height = clampf((at.y - 1.1) / 1.2, 0.0, 1.0)
+
+
+## Getting his hands up for a ball that is nearly on him.
+func reach_for(at: Vector3) -> void:
+	if timed_left > 0.0 and timed_anim != "reach":
+		return
+	_aim_hands(at)
+	play_timed("reach", 0.2)
+
+
+## Knocking a pass away. `from` is the way the ball was travelling. Returns
+## the way his hand sends it.
+func break_up_pass(at: Vector3, from: Vector3) -> Vector3:
+	var back := Vector3(-from.x, 0.0, -from.z)
+	if back.length() > 0.1:
+		look_dir = back.normalized()
+		heading = atan2(-look_dir.x, -look_dir.z)
+	_aim_hands(at)
+	play_timed("break_up", 0.6)
+	# Across his body and down, a little back the way it came.
+	var right := Vector3(cos(heading), 0.0, -sin(heading))
+	return right * -play_side * 4.5 + look_dir * 1.5 + Vector3(0.0, lerpf(1.2, -2.0, play_height), 0.0)
+
+
+func reach_height() -> float:
+	return JUMP_REACH if jump_t > 0.0 else STAND_REACH
+
+
+## True while a juke, spin or sidestep can still make a tackler miss.
 func evading() -> bool:
 	if move == Move.JUKE_L or move == Move.JUKE_R:
 		return move_t > 0.06
+	if move == Move.SIDESTEP:
+		return move_t > 0.03
 	return move == Move.SPIN
 
 
@@ -203,6 +321,10 @@ func integrate(dt: float) -> void:
 	tackle_cd = maxf(0.0, tackle_cd - dt)
 	block_cd = maxf(0.0, block_cd - dt)
 	lunge_cd = maxf(0.0, lunge_cd - dt)
+	wrap_cd = maxf(0.0, wrap_cd - dt)
+	wrap_t = maxf(0.0, wrap_t - dt)
+	jump_cd = maxf(0.0, jump_cd - dt)
+	jump_t = maxf(0.0, jump_t - dt)
 	timed_left = maxf(0.0, timed_left - dt)
 	if move != Move.NONE and move != Move.DIVE:
 		move_t -= dt
@@ -239,8 +361,10 @@ func integrate(dt: float) -> void:
 
 func _integrate_free(dt: float) -> void:
 	var target := want_vel
-	if move == Move.DIVE or lunge_t > 0.0:
+	if move == Move.DIVE or lunge_t > 0.0 or jump_t > 0.0:
 		target = vel
+	elif move == Move.SIDESTEP:
+		target *= 0.6
 	elif move == Move.SPIN:
 		target *= 0.86
 	elif move == Move.TRUCK:
@@ -256,7 +380,10 @@ func _integrate_free(dt: float) -> void:
 	var rate := accel_rate()
 	var sp := vel.length()
 	var tl := target.length()
-	if sp < 1.5 or tl < 0.3:
+	if strafing and engaged_with == null and lunge_t <= 0.0 and jump_t <= 0.0:
+		# Square to the play, weight on both feet: no turn to make.
+		vel = vel.move_toward(target, rate * STRAFE_QUICK * dt)
+	elif sp < 1.5 or tl < 0.3:
 		if tl < 0.1:
 			rate *= 1.7
 		vel = vel.move_toward(target, rate * dt)
@@ -279,8 +406,11 @@ func _integrate_free(dt: float) -> void:
 		var side := -1.0 if move == Move.JUKE_L else 1.0
 		var total: float = MOVE_TIME[move]
 		position.x += side * (4.5 + data.agility * 0.03) * clampf(move_t / total, 0.0, 1.0) * dt
+	elif move == Move.SIDESTEP:
+		var hop: float = MOVE_TIME[move]
+		position += move_dir * (10.5 + data.agility * 0.03) * clampf(move_t / hop, 0.0, 1.0) * dt
 
-	var fd := face_dir
+	var fd := look_dir if timed_anim == "break_up" and timed_left > 0.0 else face_dir
 	if fd.length_squared() < 0.01 and vel.length() > 0.7:
 		fd = vel
 	if fd.length_squared() >= 0.01:
@@ -305,12 +435,16 @@ func current_anim() -> String:
 			return "truck"
 		Move.DIVE:
 			return "dive"
+		Move.SIDESTEP:
+			return "sidestep"
 	if timed_left > 0.0:
 		return timed_anim
 	if act == Act.STANCE:
 		return stance
 	if engaged_with != null:
 		return "block"
+	if strafing:
+		return "strafe"
 	return "run"
 
 

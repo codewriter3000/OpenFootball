@@ -7,7 +7,8 @@ const RUSH := "rush"
 const MAN_PREFIX := "man_"
 const MAN_TARGETS := ["X", "H", "Z", "Y", "RB"]
 
-## Zone id -> [label, landmark in play space, deep?, radius in yards].
+## Zone id -> [label, landmark in play space, deep?, radius in yards, and for a
+## deep zone that has a floor, the furthest downfield he will carry a receiver].
 const ZONES := {
 	"deep_third_left": ["Deep third left", Vector2(-17.5, 15.0), true, 9.0],
 	"deep_third_mid": ["Deep third middle", Vector2(0.0, 16.0), true, 9.0],
@@ -19,6 +20,8 @@ const ZONES := {
 	"hook_left": ["Hook left", Vector2(-7.0, 7.5), false, 6.0],
 	"hook_right": ["Hook right", Vector2(7.0, 7.5), false, 6.0],
 	"hook_mid": ["Middle hook", Vector2(0.0, 9.5), false, 6.0],
+	"hook_mid_short": ["Short middle", Vector2(0.0, 5.5), false, 6.0],
+	"deep_mid_hole": ["Deep middle hole", Vector2(0.0, 14.0), true, 9.5, 20.0],
 }
 
 
@@ -62,7 +65,10 @@ static func build(id: String) -> Dictionary:
 		return {"type": "man", "target": t}
 	if ZONES.has(id):
 		var z: Array = ZONES[id]
-		return {"type": "zone", "at": z[1], "deep": z[2], "radius": z[3]}
+		var a := {"type": "zone", "at": z[1], "deep": z[2], "radius": z[3]}
+		if z.size() > 4:
+			a["max_depth"] = z[4]
+		return a
 	return {"type": "rush"}
 
 

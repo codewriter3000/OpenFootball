@@ -3,6 +3,15 @@ extends Control
 ## Floating button icons above each eligible receiver, shown before the snap
 ## and while the quarterback still has the ball. They show the passer's own
 ## buttons: keys, Xbox letters, or PlayStation shapes.
+##
+## While a receiver's button is held a ring fills round his icon, through lob
+## and touch to bullet. Once the ball is away, the man it is going to shows
+## what was thrown and the three ways he can be told to catch it.
+
+const PASS_NAMES := ["LOB", "TOUCH", "BULLET"]
+const PASS_COLORS := [Color(0.55, 0.85, 1.0), Color(1.0, 0.86, 0.3), Color(1.0, 0.42, 0.32)]
+## The catch buttons, as [receiver-button index, word, FC.CATCH_*].
+const CATCHES := [[3, "HIGH", FC.CATCH_AGGRESSIVE], [0, "RAC", FC.CATCH_RAC], [1, "SAFE", FC.CATCH_POSSESSION]]
 
 var game: FootballMatch
 var camera: Camera3D
@@ -31,15 +40,25 @@ func _showing() -> bool:
 	return game.phase in [FootballMatch.Phase.SNAP, FootballMatch.Phase.MESH, FootballMatch.Phase.QB]
 
 
+## True while a pass thrown by a person is on its way to somebody.
+func _in_the_air() -> bool:
+	if game == null or game.state != FootballMatch.State.LIVE or game.phase != FootballMatch.Phase.AIR:
+		return false
+	return game.is_human(game.input) and not game.returning and game.ball.target != null
+
+
 func _draw() -> void:
-	if not _showing() or camera == null:
+	if camera == null:
 		return
 	var style := Glyphs.Style.KEYBOARD
-	var human := game.input as HumanInput
+	var human := game.input as HumanInput if game != null else null
 	if human != null:
 		style = human.style()
-	var font := ThemeDB.fallback_font
-	var ink := Color(0.05, 0.05, 0.08)
+	if _in_the_air():
+		_draw_catch(style)
+		return
+	if not _showing():
+		return
 	for i in game.receivers.size():
 		var r: Player = game.receivers[i]
 		if r == null:
@@ -48,23 +67,63 @@ func _draw() -> void:
 		if camera.is_position_behind(world):
 			continue
 		var p := camera.unproject_position(world)
-		var col: Color = FC.BUTTON_COLORS[i]
-		var radius := 15.0
-		draw_circle(p, radius + 2.5, Color(0, 0, 0, 0.75))
-		draw_circle(p, radius, col)
-		if style == Glyphs.Style.PLAYSTATION and i < 4:
-			_shape(i, p, ink)
-			continue
-		var text := Glyphs.receiver(i, style)
-		var fs := 18 if text.length() == 1 else 14
-		var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
-		draw_string(font, p + Vector2(-ts.x * 0.5, fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+		_button(i, p, 15.0, style, 1.0)
+		var held := human.hold_fraction(i) if human != null else -1.0
+		if held >= 0.0:
+			# How long the button has been down, and what letting go now throws.
+			var kind := PassTuning.style_for_hold(held * PassTuning.bullet_from)
+			draw_arc(p, 22.0, -PI * 0.5, -PI * 0.5 + TAU * held, 32, PASS_COLORS[kind], 5.0, true)
+			_word(PASS_NAMES[kind], p + Vector2(0, -30), 13, PASS_COLORS[kind])
+
+
+## One receiver button: a coloured disc with the key, letter or shape on it.
+func _button(index: int, p: Vector2, radius: float, style: int, alpha: float) -> void:
+	var ink := Color(0.05, 0.05, 0.08, alpha)
+	var col: Color = FC.BUTTON_COLORS[index]
+	draw_circle(p, radius + 2.5, Color(0, 0, 0, 0.75 * alpha))
+	draw_circle(p, radius, Color(col.r, col.g, col.b, alpha))
+	if style == Glyphs.Style.PLAYSTATION and index < 4:
+		_shape(index, p, ink, radius / 15.0)
+		return
+	var font := ThemeDB.fallback_font
+	var text := Glyphs.receiver(index, style)
+	var fs := int((18 if text.length() == 1 else 14) * radius / 15.0)
+	var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
+	draw_string(font, p + Vector2(-ts.x * 0.5, fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+
+
+func _word(text: String, centre: Vector2, fs: int, col: Color) -> void:
+	var font := ThemeDB.fallback_font
+	var ts := font.get_string_size(text, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
+	var at := centre + Vector2(-ts.x * 0.5, fs * 0.36)
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, 5, Color(0, 0, 0, 0.85))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
+
+
+## Over the man the ball is going to: what was thrown, and the three catches.
+## The one that has been called stays lit; the others fade.
+func _draw_catch(style: int) -> void:
+	var r := game.ball.target
+	var world := r.global_position + Vector3(0, 2.9, 0)
+	if camera.is_position_behind(world):
+		return
+	var p := camera.unproject_position(world)
+	_word(PASS_NAMES[game.pass_style], p + Vector2(0, -44), 13, PASS_COLORS[game.pass_style])
+	for n in CATCHES.size():
+		var c: Array = CATCHES[n]
+		var at := p + Vector2((n - 1) * 46.0, 0)
+		var chosen: bool = game.catch_style == c[2]
+		var alpha := 1.0 if chosen or game.catch_style == FC.CATCH_NONE else 0.35
+		if chosen:
+			draw_arc(at, 17.0, 0.0, TAU, 28, Color(1, 1, 1), 3.0, true)
+		_button(c[0], at, 12.0, style, alpha)
+		_word(c[1], at + Vector2(0, -22), 11, Color(1, 1, 1, alpha))
 
 
 ## The PlayStation face buttons, drawn rather than typed so they do not
 ## depend on the font having them. Index order: square, cross, circle, triangle.
-func _shape(index: int, p: Vector2, ink: Color) -> void:
-	var s := 7.0
+func _shape(index: int, p: Vector2, ink: Color, scale: float = 1.0) -> void:
+	var s := 7.0 * scale
 	match index:
 		0:
 			draw_rect(Rect2(p - Vector2(s, s), Vector2(s, s) * 2.0), ink, false, 2.5)

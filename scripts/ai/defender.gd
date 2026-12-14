@@ -5,17 +5,25 @@ extends Brain
 
 enum Kind { RUSH, MAN, ZONE }
 
+## Yards beyond what he can cover before the ball lands that a deep zone
+## defender still breaks from: if he cannot play the ball he is there to tackle.
+const DEEP_BREAK := 8.0
+
 var kind: int = Kind.RUSH
 var man: Player = null
 var landmark := Vector3.ZERO
 var deep := false
 var radius := 6.0
+var max_depth := 0.0         # deep zone only: how far downfield he will go (0 = no limit)
 var rush_side := 0.0
+var zone_empty := false      # short zone only: nobody is in it to cover
+var contain_delay := 0.4     # seconds to see that the quarterback is loose
 
 var read_delay := 0.4        # seconds to recognise a real run
 var bite_until := -1.0       # play action: fooled until this time
 var seen_vel := Vector3.ZERO
 var air_t := 0.0
+var breaking := false        # deep zone only: he has committed to this pass
 
 
 func tick(p: Player, g: FootballMatch, dt: float) -> void:
@@ -37,15 +45,33 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 		if kind == Kind.RUSH:
 			p.want_vel = Steering.arrive(p.position, ball.land_point, p.top_speed() * 0.7)
 			return
+		if air_t < react and kind == Kind.ZONE and CatchResolver.passes_near(p, ball):
+			# He is looking right at a throw coming his way: he holds his
+			# ground while he reads it, rather than run out of its path.
+			p.want_vel = Vector3.ZERO
+			p.face_dir = Steering.flat(ball.position - p.position)
+			return
 		if air_t >= react:
+			# Get in front of it if he can; otherwise go where it is coming down.
+			var cut := CatchResolver.cut_off(p, ball)
+			if not cut.is_empty():
+				breaking = kind == Kind.ZONE and deep
+				p.want_vel = CatchResolver.cut_velocity(p, cut)
+				p.face_dir = Steering.flat(ball.position - p.position)
+				return
 			var mine := kind == Kind.MAN and man == ball.target
 			var reach := 3.0 + p.top_speed() * ball.time_left()
-			if mine or FieldGeo.hdist(p.position, ball.land_point) < reach:
+			var deep_zone := kind == Kind.ZONE and deep
+			if deep_zone:
+				reach += DEEP_BREAK
+			if mine or breaking or FieldGeo.hdist(p.position, ball.land_point) < reach:
+				breaking = deep_zone
 				var to := Steering.flat(ball.land_point - p.position)
 				p.want_vel = to.normalized() * p.top_speed() if to.length() > 0.3 else Vector3.ZERO
 				return
 	else:
 		air_t = 0.0
+		breaking = false
 
 	# 2. Somebody is running with it.
 	if holder != null and holder.is_offense and g.run_declared_at >= 0.0:
@@ -69,6 +95,26 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 			_man(p, g, dt)
 		Kind.ZONE:
 			_zone(p, g)
+
+
+## True for a short-zone defender with nobody in his zone: he is free to come
+## up on a quarterback who has broken the pocket.
+func can_contain() -> bool:
+	return kind == Kind.ZONE and not deep and zone_empty
+
+
+## The quarterback is loose and this man has nobody to cover: creep up to the
+## line on his side of it and mirror him, so there is nowhere to run. The
+## nearest man squares him up; the rest squeeze the space either side.
+func _contain(p: Player, g: FootballMatch) -> void:
+	var q := g.qb
+	var spy := g.contain_spy == p
+	var x := q.position.x + q.vel.x * 0.3
+	if not spy:
+		x = lerpf(landmark.x, q.position.x, 0.55)
+	var tgt := FieldGeo.clamp_to_field(Vector3(x, 0.0, g.los_z - (1.5 if spy else 3.5)), 1.0)
+	p.want_vel = Steering.arrive(p.position, tgt, p.top_speed() * (0.8 if spy else 0.6), 3.0)
+	p.face_dir = Steering.flat(q.position - p.position)
 
 
 func _pursue(p: Player, tgt: Player) -> void:
@@ -132,6 +178,9 @@ func _zone(p: Player, g: FootballMatch) -> void:
 			var lim := radius * 0.5
 			tgt.x = clampf(lerpf(landmark.x, deepest.position.x, 0.5), landmark.x - lim, landmark.x + lim)
 			tgt.z = minf(landmark.z, deepest.position.z + deepest.vel.z * 0.3 - 3.0)
+			if max_depth > 0.0:
+				# He carries him so far and hands him on to the safeties.
+				tgt.z = maxf(tgt.z, g.los_z - max_depth)
 	else:
 		# Sit underneath whichever route is heading into this zone, without
 		# being dragged out of it by a receiver who is only passing through.
@@ -144,11 +193,15 @@ func _zone(p: Player, g: FootballMatch) -> void:
 			if d < bd:
 				bd = d
 				best = r
+		zone_empty = best == null
 		if best != null:
 			var to_qb := Steering.flat(g.qb.position - best.position).normalized()
 			var cover := best.position + best.vel * 0.3 + to_qb * 1.4
 			var off := Steering.flat(cover - landmark)
 			tgt = landmark + (off * 0.9).limit_length(radius * 0.75)
+		elif g.qb_scrambling() and g.time >= g.scramble_t + contain_delay:
+			_contain(p, g)
+			return
 	tgt = FieldGeo.clamp_to_field(tgt, 1.0)
 	p.want_vel = Steering.arrive(p.position, tgt, p.top_speed() * 0.93, 3.0)
 	p.face_dir = Steering.flat(g.qb.position - p.position)

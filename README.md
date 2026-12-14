@@ -13,11 +13,14 @@ Everything here is original. The teams, players and art are fictional, and nothi
 - Full games: four quarters with a running clock, score, changes of possession, halftime, and sudden-death overtime.
 - Offense and defense are both playable. On defense you call the play, pick a defender, and chase, dive, shed blocks and play the ball yourself.
 - Keyboard, Xbox controllers and PlayStation controllers, with the right button names on screen for each. In a two-player game each person has their own device.
-- A play-call screen with play diagrams. Six offensive plays from two formations, and seven defensive calls from a 4-3 front (Cover 2, Cover 3, Cover 1 Man, Man Blitz, Cover 4, Cover 2 Man, Goal Line).
+- A play-call screen with play diagrams. Six offensive plays from two formations, and eight defensive calls from a 4-3 front (Cover 2, Tampa 2, Cover 3, Cover 1 Man, Man Blitz, Cover 4, Cover 2 Man, Goal Line).
 - A play designer for both sides of the ball: make your own formations, dropback passes and defensive calls, save them, and call them in the game.
 - Passing with a button per receiver: tap to lob, hold for a bullet. The ball is led to where the receiver will be.
+- Three ways to catch it (aggressive, on the run, possession) and three ways to defend it (intercept, swat, hit the receiver). Whoever gets his hands to the ball first makes the play on it.
+- Pocket movement on the right stick, with a sidestep to make a rusher miss.
 - Ball-carrier moves: sprint, juke, spin, truck, dive.
-- Blocking, pass rush, man and zone coverage, pursuit and tackling, all driven by player ratings.
+- On defense: strafe, a big hit or a sure wrap-up tackle.
+- Blocking, pass rush, man and zone coverage, pursuit and tackling, all driven by player ratings. Zone defenders with nobody to cover come up on a quarterback who leaves the pocket.
 - Punts, field goals and extra points, decided by the kicker's ratings. Interceptions are run back live.
 - Players built and animated entirely in code. No art files.
 
@@ -68,7 +71,12 @@ A PlayStation controller uses the same positions with its own names: Cross for A
 | Snap | Space | A | Cross |
 | Show play art before the snap | Tab (hold) | LT | L2 |
 | Throw to a receiver | J K L I O | X A B Y RB | Square Cross Circle Triangle R1 |
+| Step around the pocket | | Right stick (hold) | Right stick (hold) |
+| Sidestep a rusher | Q / E | Right stick (flick) | Right stick (flick) |
 | Throw the ball away | R | Click right stick | R3 |
+| Ball in the air: aggressive catch | I | Y | Triangle |
+| Ball in the air: catch on the run (RAC) | J | X | Square |
+| Ball in the air: possession catch | K | A | Cross |
 | Juke left / right | Q / E | Right stick | Right stick |
 | Spin | L | B | Circle |
 | Truck | K | A | Cross |
@@ -82,15 +90,43 @@ A PlayStation controller uses the same positions with its own names: Cross for A
 | Move / sprint | WASD / Shift | Left stick / RT | Left stick / R2 |
 | Pick your defender before the snap | Q / E | LB / RB | L1 / R1 |
 | Switch to the defender nearest the ball | L | B | Circle |
-| Dive tackle | J | X | Square |
-| Fight off a block (tap) | K | A | Cross |
-| Run to where the pass is coming down (hold) | I | Y | Triangle |
+| Strafe (hold); with sprint, a fast shuffle | Space | LT | L2 |
+| Aggressive tackle | J | X, or flick the right stick | Square, or flick the right stick |
+| Conservative tackle; fight off a block (tap) | K | A | Cross |
+| Ball in the air (hold): go for the interception | I | Y | Triangle |
+| Ball in the air (hold): swat it down | J | X | Square |
+| Ball in the air (hold): let him catch it and hit him | K | A | Cross |
 
 In a two-player game the keyboard player moves with WASD or the arrows and everything else is the same.
 
-**Defense.** Your defender has a ring under him. He plays his assignment by himself until you move the stick; from then on he is yours until you switch to someone else. Tackles happen on contact. A dive reaches further but leaves him on the ground if it misses. If you intercept a pass you run it back yourself, toward the camera.
+**Defense.** Your defender has a ring under him. He plays his assignment by himself until you move the stick or press one of his buttons; from then on he is yours until you switch to someone else. Running into the ball carrier tackles him. The two tackle buttons are a choice:
 
-**Passing.** Each receiver has a coloured icon over his head showing his button. A quick tap throws a lob, a short press throws a touch pass, and holding the button about a quarter of a second throws a bullet. The quarterback cannot throw once he crosses the line of scrimmage. If you leave the stick alone after the snap he takes his drop on his own.
+- An **aggressive** tackle leaves his feet, in the direction of the stick or the flick. If it lands the runner is stopped where he stands and driven back, and a receiver who has only just caught the ball may lose it. Jukes and spins work better against it, and a miss leaves the defender on the ground.
+- A **conservative** tackle breaks down and wraps up. It reaches a little further than a plain tackle, is surer, and is hard to juke, but the runner falls forward for an extra yard. A miss only leaves the defender off balance.
+
+Holding **strafe** keeps him square to the ball and shuffling: slower, but he changes direction at once. Add sprint for a faster shuffle.
+
+With the ball in the air the same three buttons play the pass, for as long as one is held. Holding one also runs him there unless you steer him yourself.
+
+- **Intercept**: he goes up for it. The best chance of a pick, few deflections, and if he comes down with nothing he stumbles.
+- **Swat**: he goes up to knock it away. If he gets to the ball first it usually works, and it never catches it.
+- **Hit the receiver**: he leaves the ball alone and tackles the receiver the moment he catches it, with a chance of jarring it loose.
+
+If you intercept a pass you run it back yourself, toward the camera.
+
+**Passing.** Each receiver has a coloured icon over his head showing his button. A quick tap throws a lob, a short press throws a touch pass, and holding the button about a third of a second throws a bullet. A ring fills round the icon while the button is down and names the pass you would throw by letting go. The quarterback cannot throw once he crosses the line of scrimmage. If you leave the sticks alone after the snap he takes his drop on his own.
+
+The left stick runs with him. The right stick is for the pocket: held, he walks that way with his eyes downfield, and a throw from there is more accurate than one on the run. Flicked, he sidesteps. A sidestep away from a rusher roughly halves the chance of a sack; one toward him does nothing.
+
+**Catching.** Once the ball is away, the receiver it is going to shows three buttons. Press one before it arrives to tell him how to catch it; press nothing and he makes an ordinary catch.
+
+- **Aggressive**: he jumps and meets the ball early. Much the best in a crowd and against a defender in front of him, slightly worse when he is open, and he lands flat-footed.
+- **Run after catch**: he takes it in stride and keeps his speed. Costs nothing in space; in a crowd it is the likeliest to be dropped or knocked loose.
+- **Possession**: the surest hands, and the best when he has to stretch. He goes to ground with the ball, so the play ends where he caught it.
+
+**Tuning the passes.** The ball speed for each kind of pass, and how long a button has to be held for each, are in [scripts/core/pass_tuning.gd](scripts/core/pass_tuning.gd). Change the numbers there and the next run uses them.
+
+**Who gets the ball.** Whoever's hands the ball reaches first makes the play on it. A defender standing in front of the receiver on the ball's path gets it first; one behind him does not. Defenders in coverage work out whether they can beat the ball to a point on its path and step in front of it if they can; otherwise they break on where it is coming down. A ball coming down over a man's head is out of his reach unless he has gone up for it, which is what the aggressive catch, the interception and the swat do. A defender who gets there first with the receiver fighting him for it makes fewer plays than one with a clean look. If he misses, the receiver still has his chance, and a ball the receiver drops can still be picked off by a defender who has not had his go.
 
 **Running.** A juke only fools a tackler if you juke away from him just before contact. A dive gains an extra yard or two and ends the play.
 
@@ -117,7 +153,7 @@ The routes on offer depend on where a player lines up:
 
 | Player | Routes |
 |---|---|
-| Every receiver | 5- and 10-yard in, 5- and 10-yard out, slant, curl, go, crosser, drag, corner, skinny post, fat post, spot curl |
+| Every receiver | 5- and 10-yard in, 5- and 10-yard out, slant, curl, go, crosser, drag, corner, skinny post, fat post, hitch, snag |
 | Wideout (widest on his side) also gets | comeback, goalline fade |
 | Slot or tight end also gets | wheel, flat |
 | Running back | swing left/right, flat left/right, go, corner, angle, bump and release, curl, wheel |
@@ -136,7 +172,8 @@ When the ball is on or inside the opponent's 5, every wideout's go route becomes
 | Rush | Goes after the quarterback |
 | Man on X, H, Z, Y or RB | Covers that player. He lines up across from him, at the depth you gave him, wherever the offense puts him |
 | Deep third (left, middle, right), deep half (left, right) | Drops into a deep zone |
-| Flat (left, right), hook (left, right), middle hook | Drops into a short zone |
+| Deep middle hole | Runs back down the middle to 20 yards, under the safeties (the Tampa 2 linebacker) |
+| Flat (left, right), hook (left, right), middle hook, short middle | Drops into a short zone |
 
 A play can be saved once all eleven have a job. The diagram shows rushers in red, man coverage in purple, deep zones in blue and short zones in yellow.
 

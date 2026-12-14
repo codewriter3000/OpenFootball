@@ -16,12 +16,15 @@ var _away := false
 var _decide_t := 0.0
 var _move_t := 0.0
 var _scramble := 0.0        # 0 = in the pocket, otherwise the side to run to
+var _catch: int = FC.CATCH_NONE
+var _catch_called := false
 
 
 func reset() -> void:
 	_scramble = 0.0
 	_decide_t = 0.0
 	_move_t = 0.0
+	_catch_called = false
 
 
 func tick(g: FootballMatch, dt: float) -> void:
@@ -31,10 +34,13 @@ func tick(g: FootballMatch, dt: float) -> void:
 	_move = Player.Move.NONE
 	_snap = false
 	_away = false
+	_catch = FC.CATCH_NONE
 	match g.state:
 		FootballMatch.State.PRE_SNAP:
 			_snap = g.input == self and g.state_t > 0.7 + think
 		FootballMatch.State.LIVE:
+			if g.phase == FootballMatch.Phase.AIR and g.input == self:
+				_call_catch(g)
 			if g.user == null or g.ball_provider() != self:
 				return
 			if g.phase == FootballMatch.Phase.QB:
@@ -63,6 +69,9 @@ func throw_away_pressed() -> bool:
 
 func carrier_move() -> int:
 	return _move
+
+func catch_pressed() -> int:
+	return _catch
 
 func pick_play(g: FootballMatch) -> PlayData:
 	if g.state_t < think:
@@ -155,6 +164,30 @@ func _qb(g: FootballMatch, dt: float) -> void:
 		_away = true
 
 
+## Just before the ball gets there, tells the receiver how to go for it: up
+## for a deep ball in a crowd, down with it if that is enough for the first
+## down, in stride when there is room to run.
+func _call_catch(g: FootballMatch) -> void:
+	var ball := g.ball
+	if _catch_called or ball.state != Ball.S.PASS or ball.target == null or ball.time_left() > 0.45:
+		return
+	_catch_called = true
+	var spot := ball.land_point
+	var near := 99.0
+	for d: Player in g.defense:
+		if d.act != Player.Act.FREE or d.engaged_with != null:
+			continue
+		near = minf(near, FieldGeo.hdist(d.position + d.vel * ball.time_left() * 0.5, spot))
+	var gain := g.los_z - spot.z
+	if near < 1.6:
+		if gain > 15.0:
+			_catch = FC.CATCH_AGGRESSIVE
+		elif spot.z <= -FC.GOAL_Z or (not g.drive.goal_to_go() and gain >= g.drive.to_go() + 0.5):
+			_catch = FC.CATCH_POSSESSION
+	elif near > 3.5:
+		_catch = FC.CATCH_RAC
+
+
 ## Yards of separation the receiver should have when the ball arrives,
 ## reduced if a defender is sitting in the throwing lane.
 func _openness(g: FootballMatch, from: Vector3, pt: Vector3, ft: float) -> float:
@@ -170,7 +203,11 @@ func _openness(g: FootballMatch, from: Vector3, pt: Vector3, ft: float) -> float
 		var rel := Steering.flat(d.position - from)
 		var along := rel.dot(lane_dir)
 		if along > 3.0 and along < lane_len - 1.0:
+			# He will step in front of it: allow for the ground he can make
+			# up once he has seen it, before the ball is past him.
+			var sees := maxf(ft * along / lane_len - 0.2, 0.0)
 			var off := (rel - lane_dir * along).length()
+			off -= minf(0.5 * d.accel_rate() * sees * sees, d.top_speed() * sees)
 			open = minf(open, off * 1.6)
 	return open
 

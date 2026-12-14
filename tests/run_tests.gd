@@ -29,6 +29,12 @@ func _initialize() -> void:
 		"test_defender_control", "test_person_runs_it_back", "test_both_sides_must_call",
 		"test_defense_designer_rules", "test_defense_round_trip", "test_old_playbook_still_loads",
 		"test_every_defensive_call_can_be_played", "test_button_names", "test_teams_are_complete",
+		"test_first_contact", "test_catch_and_ball_play_odds", "test_catch_types",
+		"test_pocket_steps_and_sidestep", "test_tackle_styles", "test_strafe",
+		"test_defender_plays_the_ball", "test_scramble_contain", "test_tampa_2",
+		"test_hitch_and_snag", "test_pass_hold_and_flick",
+		"test_deep_zone_breaks_on_the_ball",
+		"test_defender_cuts_off_the_ball", "test_break_up_animation",
 	]:
 		_current = t
 		call(t)
@@ -91,9 +97,13 @@ class Scripted extends InputProvider:
 	var confirm := false
 	var cycle := 0
 	var switch := false
-	var dive := false
+	var tackle: int = FC.TACKLE_NONE
 	var shed := false
-	var hawk := false
+	var on_ball: int = FC.PLAY_NONE
+	var strafe := false
+	var flicked := Vector2.ZERO
+	var pocket := Vector2.ZERO
+	var catch_as: int = FC.CATCH_NONE
 	var call_off: PlayData = null
 	var call_def: DefPlayData = null
 
@@ -122,16 +132,32 @@ class Scripted extends InputProvider:
 		switch = false
 		return out
 
-	func dive_pressed() -> bool:
-		var out := dive
-		dive = false
+	func tackle_pressed() -> int:
+		var out := tackle
+		tackle = FC.TACKLE_NONE
 		return out
 
 	func shed_pressed() -> bool:
 		return shed
 
-	func ball_hawk_held() -> bool:
-		return hawk
+	func ball_play_held() -> int:
+		return on_ball
+
+	func strafe_held() -> bool:
+		return strafe
+
+	func flick() -> Vector2:
+		var out := flicked
+		flicked = Vector2.ZERO
+		return out
+
+	func pocket_vector() -> Vector2:
+		return pocket
+
+	func catch_pressed() -> int:
+		var out := catch_as
+		catch_as = FC.CATCH_NONE
+		return out
 
 	func throw_request(_g: FootballMatch) -> Dictionary:
 		var out := throw
@@ -262,7 +288,7 @@ func test_playbooks_are_legal() -> void:
 		var errs := p.validate()
 		_ok(errs.is_empty(), "%s is legal %s" % [p.name, errs])
 	var def := DefensePlaybook.all()
-	_ok(def.size() == 4, "four defensive calls")
+	_ok(def.size() == 5 and def[0].name == "Cover 2", "five defensive calls, Cover 2 first")
 	for d: DefPlayData in def:
 		var errs := d.validate()
 		_ok(errs.is_empty(), "%s is valid %s" % [d.name, errs])
@@ -554,7 +580,7 @@ func test_cannot_throw_past_the_line() -> void:
 
 const COMMON_ROUTES := [
 	"in_5", "in_10", "out_5", "out_10", "slant", "curl", "go", "crosser", "drag",
-	"corner", "skinny_post", "fat_post", "spot_curl",
+	"corner", "skinny_post", "fat_post", "hitch", "snag",
 ]
 const BACK_ROUTES := [
 	"swing_left", "swing_right", "flat_left", "flat_right", "go", "corner",
@@ -1411,7 +1437,7 @@ func test_defender_control() -> void:
 	me.mv = Vector2.ZERO
 	_run(g, 0.3)
 	_ok(fs.vel.length() < 2.0, "letting go stops him rather than handing him back")
-	me.dive = true
+	me.tackle = FC.TACKLE_AGGRESSIVE
 	g.step(1.0 / 60.0)
 	_ok(fs.lunge_t > 0.0, "the dive button makes him leave his feet")
 
@@ -1682,3 +1708,823 @@ func test_teams_are_complete() -> void:
 	a.seed = 9
 	var two := Teams.offense_team(a)
 	_ok(one.roster["QB"].full_name == two.roster["QB"].full_name and one.roster[FC.KICKER].full_name == two.roster[FC.KICKER].full_name and after == a.randi(), "the same seed gives the same team")
+
+
+# ------------------------------------------------------------------ catch point
+
+func _pair(seed_value: int) -> Array[Player]:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	var team := Teams.offense_team(rng)
+	var dteam := Teams.defense_team(rng)
+	var r := Player.new()
+	r.setup(team.roster["X"], "X", true, team, false)
+	r.act = Player.Act.FREE
+	var cb := Player.new()
+	cb.setup(dteam.roster["CB1"], "CB1", false, dteam, false)
+	cb.act = Player.Act.FREE
+	var out: Array[Player] = [r, cb]
+	return out
+
+
+func test_first_contact() -> void:
+	var pair := _pair(3)
+	var r := pair[0]
+	var cb := pair[1]
+	var way := Vector3(0, 0, -1)         # the ball is flying toward -Z
+	var h_r := CatchResolver.hands(r, true)
+	var h_d := CatchResolver.hands(cb, false)
+	_ok(h_d < h_r, "the man it was thrown to reaches further than a defender")
+
+	# A defender standing in front of the receiver, on the ball's path.
+	r.position = Vector3(0, 0, -0.5)
+	cb.position = Vector3(0, 0, 0.5)
+	var ball := Vector3(0, 1.6, 1.0)
+	_ok(CatchResolver.can_touch(cb, ball, h_d) and not CatchResolver.can_touch(r, ball, h_r), "the ball reaches the man in front first")
+	cb.position = Vector3(0, 0, -1.6)
+	_ok(not CatchResolver.can_touch(cb, ball, h_d), "and a man behind the receiver cannot reach it yet")
+	ball = Vector3(0, 1.6, 0.35)
+	_ok(CatchResolver.can_touch(r, ball, h_r) and not CatchResolver.can_touch(cb, ball, h_d), "so the receiver gets to it before the man behind him")
+
+	# Both within reach on the same tick: the one further up its path was first.
+	r.position = Vector3(0, 0, -0.5)
+	cb.position = Vector3(0, 0, -0.2)
+	ball = Vector3(0, 1.6, 0.3)
+	_ok(CatchResolver.can_touch(r, ball, h_r) and CatchResolver.can_touch(cb, ball, h_d), "both can reach it")
+	_ok(CatchResolver.arrival_key(cb, ball, way, h_d) < CatchResolver.arrival_key(r, ball, way, h_r), "the nearer man up the path touched it first")
+	# A receiver going up for it meets the ball before that same defender.
+	var h_a := CatchResolver.hands(r, true, true)
+	_ok(CatchResolver.arrival_key(r, ball, way, h_a) < CatchResolver.arrival_key(cb, ball, way, h_d), "unless the receiver attacks the ball")
+
+	# Height: a ball over his head is out of reach until he jumps.
+	cb.position = Vector3(0, 0, 0.5)
+	ball = Vector3(0, 2.9, 0.6)
+	_ok(not CatchResolver.can_touch(cb, ball, h_d), "a ball at 2.9 yards is over a standing man")
+	cb.jump_t = 0.3
+	_ok(CatchResolver.can_touch(cb, ball, CatchResolver.hands(cb, false)), "and within reach of one who has jumped")
+	cb.jump_t = 0.0
+
+	# Coming down untouched: whoever is clearly nearer plays it first.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var spot := Vector3(0, 1.45, 0)
+	var covered: Array[Player] = [cb]
+	r.position = Vector3(1.2, 0, 0)
+	cb.position = Vector3(0.2, 0, 0)
+	var n := 1500
+	var first_def := 0
+	var picks := 0
+	var catches := 0
+	for i in n:
+		var out := CatchResolver.at_arrival(r, spot, covered, rng)
+		if out["first"] == cb:
+			first_def += 1
+		if out["result"] == "interception":
+			picks += 1
+		elif out["result"] == "catch":
+			catches += 1
+	_ok(first_def == n, "a defender nearer the ball has the first play on it")
+	_ok(picks > catches * 0.3, "and comes up with it often (%d picks, %d catches)" % [picks, catches])
+	var swapped := 0
+	var swapped_picks := 0
+	r.position = Vector3(0.2, 0, 0)
+	cb.position = Vector3(1.2, 0, 0)
+	for i in n:
+		var out := CatchResolver.at_arrival(r, spot, covered, rng)
+		if out["first"] == r:
+			swapped += 1
+		if out["result"] == "interception":
+			swapped_picks += 1
+	_ok(swapped == n and swapped_picks < picks * 0.5, "the other way round the receiver plays it first, and is rarely picked (%d vs %d)" % [swapped_picks, picks])
+	r.position = Vector3(1.2, 0, 0)
+	cb.position = Vector3(0.2, 0, 0)
+	_ok(CatchResolver.at_arrival(r, spot, covered, rng, FC.CATCH_NONE, {}, true)["first"] == r, "a receiver who got his hands to it first keeps the first play")
+	var played := {cb: true}
+	_ok(CatchResolver.at_arrival(r, spot, covered, rng, FC.CATCH_NONE, played)["first"] == r, "a defender who has had his go does not get another")
+	r.free()
+	cb.free()
+
+
+func test_catch_and_ball_play_odds() -> void:
+	var pair := _pair(6)
+	var r := pair[0]
+	var cb := pair[1]
+	var none := CatchResolver.receiver_chance(r, 0.3, 0.0)
+	var crowd := CatchResolver.receiver_chance(r, 0.3, 0.4)
+	_ok(crowd < none, "a crowd makes any catch harder")
+	_ok(CatchResolver.receiver_chance(r, 0.3, 0.4, FC.CATCH_AGGRESSIVE) > crowd, "going up for it is better in a crowd")
+	_ok(CatchResolver.receiver_chance(r, 0.3, 0.0, FC.CATCH_AGGRESSIVE) < none, "and worse than a plain catch when open")
+	_ok(CatchResolver.receiver_chance(r, 0.3, 0.4, FC.CATCH_RAC) < crowd, "catching on the run is worse in a crowd")
+	_near(CatchResolver.receiver_chance(r, 0.3, 0.0, FC.CATCH_RAC), none, "and costs nothing in space")
+	_ok(CatchResolver.receiver_chance(r, 0.3, 0.4, FC.CATCH_POSSESSION) > crowd, "a possession catch is the surest in a crowd")
+	_ok(CatchResolver.receiver_chance(r, 1.5, 0.0, FC.CATCH_POSSESSION) > CatchResolver.receiver_chance(r, 1.5, 0.0), "and when he has to stretch")
+
+	# What a defender does with a ball that reaches him.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 8
+	var n := 3000
+	var tally := func(style: int, contested: bool) -> Dictionary:
+		cb.ball_play = style
+		var t := {"interception": 0, "deflect": 0, "": 0}
+		for i in n:
+			t[CatchResolver.in_flight(cb, rng, contested)] += 1
+		return t
+	var plain: Dictionary = tally.call(FC.PLAY_NONE, false)
+	var going: Dictionary = tally.call(FC.PLAY_INT, false)
+	var swat: Dictionary = tally.call(FC.PLAY_SWAT, false)
+	var man: Dictionary = tally.call(FC.PLAY_RECEIVER, false)
+	var fought: Dictionary = tally.call(FC.PLAY_NONE, true)
+	_ok(going["interception"] > plain["interception"] * 1.3, "going for the interception gets more of them (%d vs %d)" % [going["interception"], plain["interception"]])
+	_ok(going["deflect"] < plain["deflect"], "and knocks fewer down")
+	_ok(swat["interception"] == 0 and swat["deflect"] > plain["deflect"] * 1.4, "a swat never catches it but nearly always knocks it down (%d)" % swat["deflect"])
+	_ok(man[""] == n, "playing the receiver leaves the ball alone")
+	_ok(fought["interception"] < plain["interception"] and fought["deflect"] < plain["deflect"], "with the receiver fighting for it the defender makes fewer plays")
+
+	# Pressure: a man waiting to hit the receiver is not contesting the catch.
+	var spot := Vector3(0, 1.45, 0)
+	var covered: Array[Player] = [cb]
+	cb.position = Vector3(0.6, 0, 0)
+	cb.ball_play = FC.PLAY_NONE
+	var base := CatchResolver.pressure(spot, covered)
+	cb.ball_play = FC.PLAY_SWAT
+	_ok(CatchResolver.pressure(spot, covered) > base and base > 0.0, "a swat puts more in the receiver's way")
+	cb.ball_play = FC.PLAY_INT
+	_ok(CatchResolver.pressure(spot, covered) < base, "going for the ball puts less")
+	cb.ball_play = FC.PLAY_RECEIVER
+	_near(CatchResolver.pressure(spot, covered), 0.0, "and waiting for the hit puts none")
+	r.free()
+	cb.free()
+
+
+## A pass on its way to an uncovered receiver, with the catch type called.
+## Tries a few seeds, since even an open man drops one now and then.
+func _thrown_and_caught(style: int, power: float) -> FootballMatch:
+	for s in 6:
+		var g := _scripted(60 + s, "Four Verticals")
+		var inp := g.input as Scripted
+		_freeze_defense(g)
+		_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+		_run(g, 1.2)
+		inp.throw = {"index": 0, "power": power}
+		_run(g, 0.2, func() -> bool: return g.phase == FootballMatch.Phase.AIR)
+		inp.catch_as = style
+		g.set_meta("jumped", false)
+		g.set_meta("speed_in", 0.0)
+		_run(g, 8.0, func() -> bool:
+			var r: Player = g.receivers[0]
+			if r.jump_t > 0.0:
+				g.set_meta("jumped", true)
+			if g.phase == FootballMatch.Phase.AIR:
+				g.set_meta("speed_in", r.vel.length())
+			return g.pass_caught or g.state != FootballMatch.State.LIVE)
+		if g.pass_caught:
+			return g
+		g.queue_free()
+	return null
+
+
+func test_catch_types() -> void:
+	var g := _thrown_and_caught(FC.CATCH_NONE, 0.7)
+	_ok(g != null, "an open receiver catches a touch pass")
+	if g == null:
+		return
+	var r: Player = g.receivers[0]
+	var plain_kept: float = r.vel.length() / maxf(g.get_meta("speed_in"), 0.1)
+	_ok(g.pass_style == FC.TOUCH and g.catch_style == FC.CATCH_NONE, "with no button it is a plain catch")
+	_ok(g.phase == FootballMatch.Phase.CARRIER and g.user == r and plain_kept < 0.85, "which costs him a step (kept %.2f of his speed)" % plain_kept)
+	g.queue_free()
+
+	g = _thrown_and_caught(FC.CATCH_RAC, 0.7)
+	r = g.receivers[0]
+	var rac_kept: float = r.vel.length() / maxf(g.get_meta("speed_in"), 0.1)
+	_ok(g.catch_style == FC.CATCH_RAC and rac_kept > 0.95 and rac_kept > plain_kept, "a catch on the run keeps his speed (%.2f)" % rac_kept)
+	_ok(g.catch_grace <= 0.0 and g.phase == FootballMatch.Phase.CARRIER, "and he can make a move at once")
+	g.queue_free()
+
+	g = _thrown_and_caught(FC.CATCH_AGGRESSIVE, 0.2)
+	r = g.receivers[0]
+	var high_kept: float = r.vel.length() / maxf(g.get_meta("speed_in"), 0.1)
+	_ok(g.pass_style == FC.LOB and g.get_meta("jumped"), "an aggressive catch sends him up for the ball")
+	_ok(high_kept < 0.4 and g.catch_grace > 0.3 and g.state == FootballMatch.State.LIVE, "and he comes down flat-footed, but still on his feet (%.2f)" % high_kept)
+	g.queue_free()
+
+	g = _thrown_and_caught(FC.CATCH_POSSESSION, 0.7)
+	r = g.receivers[0]
+	_ok(g.state != FootballMatch.State.LIVE and r.act == Player.Act.DOWN, "a possession catch puts him on the ground with it")
+	_ok(g.last_result.type == "complete" and g.last_result.gain > 5.0, "for a completion where he caught it (%.1f)" % g.last_result.gain)
+	g.queue_free()
+
+
+# ------------------------------------------------------------------ the pocket
+
+func test_pocket_steps_and_sidestep() -> void:
+	var g := _scripted(71, "Slants")
+	var inp := g.input as Scripted
+	_freeze_defense(g)
+	_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+	_run(g, 0.6)
+	var qb := g.qb
+	var from := qb.position
+	inp.pocket = Vector2(1.0, 0.0)
+	_run(g, 0.6)
+	_ok(qb.position.x > from.x + 0.8 and g.qb_moved, "the right stick walks him across the pocket (%.1f yards)" % (qb.position.x - from.x))
+	_ok(qb.vel.length() < qb.top_speed() * 0.5, "at a walk (%.1f of %.1f)" % [qb.vel.length(), qb.top_speed()])
+	_ok(qb.forward().z < -0.9, "still facing downfield")
+	inp.throw = {"index": 0, "power": 1.0}
+	g.trace = true
+	_run(g, 0.1)
+	var walked_sigma := _sigma(g)
+	_ok(g.pass_thrown, "he can throw from there")
+	g.queue_free()
+
+	# The same throw on the run with the left stick is wilder.
+	g = _scripted(71, "Slants")
+	inp = g.input as Scripted
+	_freeze_defense(g)
+	_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+	_run(g, 0.6)
+	inp.mv = Vector2(1.0, 0.0)
+	_run(g, 0.6)
+	inp.throw = {"index": 0, "power": 1.0}
+	g.trace = true
+	_run(g, 0.1)
+	_ok(_sigma(g) > walked_sigma * 1.15, "a throw from pocket steps is truer than one on the run (%.2f vs %.2f)" % [walked_sigma, _sigma(g)])
+	g.queue_free()
+
+	g = _scripted(72, "Slants")
+	inp = g.input as Scripted
+	_freeze_defense(g)
+	_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+	_run(g, 0.6)
+	qb = g.qb
+	from = qb.position
+	inp.flicked = Vector2(-1.0, 0.0)
+	g.step(1.0 / 60.0)
+	_ok(qb.move == Player.Move.SIDESTEP and qb.move_dir.x < -0.9, "a flick starts a sidestep that way")
+	_run(g, 0.3)
+	_ok(qb.position.x < from.x - 1.0 and qb.move == Player.Move.NONE, "a quick hop of a yard or more (%.1f)" % (from.x - qb.position.x))
+	_ok(g.phase == FootballMatch.Phase.QB and g.ball.holder == qb, "and he still has the ball to throw")
+	inp.flicked = Vector2(1.0, 0.0)
+	g.step(1.0 / 60.0)
+	_ok(qb.move == Player.Move.NONE, "he cannot do it again straight away")
+
+	# What it does to a sack: only a sidestep away from the rusher helps.
+	var de: Player = g.def_by_role["DE1"]
+	de.position = qb.position + Vector3(-1.0, 0, 0)
+	var sack := TackleResolver.chance(qb, de, true, false)
+	qb.move = Player.Move.SIDESTEP
+	qb.move_t = 0.2
+	qb.move_dir = Vector3(1, 0, 0)
+	var dodged := TackleResolver.chance(qb, de, true, false)
+	qb.move_dir = Vector3(-1, 0, 0)
+	var into := TackleResolver.chance(qb, de, true, false)
+	_ok(dodged < sack * 0.8, "stepping away from the rusher makes him miss more (%.2f vs %.2f)" % [dodged, sack])
+	_near(into, sack, "stepping into him does not")
+	g.queue_free()
+
+
+## The spread of the last throw, read back from the play's trace.
+func _sigma(g: FootballMatch) -> float:
+	for e: String in g.events:
+		var at := e.find("sigma ")
+		if at >= 0:
+			return float(e.substr(at + 6))
+	return -1.0
+
+
+# ------------------------------------------------------------------ user defender
+
+func test_tackle_styles() -> void:
+	var pair := _pair(9)
+	var c := pair[0]
+	var d := pair[1]
+	c.position = Vector3.ZERO
+	c.vel = Vector3(0, 0, -9)
+	d.position = Vector3(0.3, 0, -1.0)
+	var plain := TackleResolver.chance(c, d, false, false)
+	var big := TackleResolver.chance(c, d, false, false, FC.TACKLE_AGGRESSIVE)
+	var wrap := TackleResolver.chance(c, d, false, false, FC.TACKLE_CONSERVATIVE)
+	_ok(wrap > plain and plain > big, "wrapping up is surer than a plain tackle, a big hit less sure (%.2f, %.2f, %.2f)" % [wrap, plain, big])
+	c.move = Player.Move.JUKE_L
+	c.move_t = 0.3
+	var j_plain := TackleResolver.chance(c, d, false, false)
+	var j_big := TackleResolver.chance(c, d, false, false, FC.TACKLE_AGGRESSIVE)
+	var j_wrap := TackleResolver.chance(c, d, false, false, FC.TACKLE_CONSERVATIVE)
+	_ok(j_big < j_plain and j_plain < j_wrap, "a juke fools a man who has left his feet most, one breaking down least")
+	_ok(plain - j_big > plain - j_wrap + 0.1, "by a wide margin")
+	c.move = Player.Move.NONE
+
+	# The states a tackler goes through.
+	d.reset_for_play(Vector3.ZERO, 0.0, "idle")
+	d.act = Player.Act.FREE
+	d.start_wrap()
+	_ok(d.wrap_t > 0.0 and d.lunge_t <= 0.0, "a wrap-up keeps him on his feet")
+	for i in 60:
+		d.integrate(1.0 / 60.0)
+	_ok(d.wrap_t <= 0.0 and d.act == Player.Act.FREE, "it passes and he is still standing")
+	d.start_wrap()
+	_ok(d.wrap_t > 0.0, "he can do it again after a moment")
+	d.start_lunge(Vector3(1, 0, 0))
+	_ok(d.lunge_t > 0.0 and d.wrap_t <= 0.0, "and a dive takes over from it")
+	c.free()
+	d.free()
+
+	# In a game: the buttons, the flick, and what a made tackle of each kind does.
+	var spots := {}
+	for style: int in [FC.TACKLE_CONSERVATIVE, FC.TACKLE_AGGRESSIVE]:
+		for s in 12:
+			var me := Scripted.new()
+			me.manual = true
+			var g := _game(80 + s, null, me)
+			me.call_def = g.user_def_plays[0]
+			g.call_play(_play_named(g, "Inside Zone"))
+			_run(g, 6.0, func() -> bool: return g.state == FootballMatch.State.LIVE and g.phase == FootballMatch.Phase.CARRIER)
+			me.call_def = null
+			if g.state != FootballMatch.State.LIVE:
+				g.queue_free()
+				continue
+			# Clear everyone else out and put one free defender in front of the runner.
+			var rb := g.carrier
+			for x: Player in g.defense:
+				x.release_block()
+				x.brain = Brain.new()
+				x.position = Vector3(x.position.x, 0, -45.0)
+			var fs: Player = g.def_by_role["FS"]
+			g.chaser = fs
+			g.chaser_manual = true
+			rb.vel = Vector3(0, 0, -7.0)
+			fs.position = rb.position + Vector3(0, 0, -1.3)
+			fs.vel = Vector3.ZERO
+			g.trace = true
+			me.tackle = style
+			if style == FC.TACKLE_AGGRESSIVE:
+				me.flicked = Vector2(0, -1)      # stick pulled back: toward the runner coming at him
+			for i in 40:
+				g.step(1.0 / 60.0)
+				if i == 0 and s == 0 and style == FC.TACKLE_CONSERVATIVE:
+					_ok(fs.wrap_t > 0.0 or g.state != FootballMatch.State.LIVE, "the conservative button starts a wrap-up")
+				if g.state != FootballMatch.State.LIVE or fs.act != Player.Act.FREE:
+					break
+			var tried := false
+			for e: String in g.events:
+				if e.contains("FS tackle attempt") and e.contains("style %d" % style):
+					tried = true
+			if s == 0:
+				_ok(tried, "and the attempt is made in that style %s" % [g.events])
+			if g.state != FootballMatch.State.LIVE and g.last_result.how == "tackle" and not spots.has(style):
+				spots[style] = g.last_result.end_yards - FieldGeo.yards_from_z(rb.position.z)
+			elif g.state == FootballMatch.State.LIVE and tried and style == FC.TACKLE_CONSERVATIVE and not spots.has("missed"):
+				spots["missed"] = fs.act
+			g.queue_free()
+	_ok(spots.has(FC.TACKLE_CONSERVATIVE) and spots.has(FC.TACKLE_AGGRESSIVE), "both kinds bring him down some of the time")
+	if spots.has(FC.TACKLE_CONSERVATIVE) and spots.has(FC.TACKLE_AGGRESSIVE):
+		_ok(spots[FC.TACKLE_CONSERVATIVE] > 0.5, "a wrapped-up runner falls forward (%.1f)" % spots[FC.TACKLE_CONSERVATIVE])
+		_ok(spots[FC.TACKLE_AGGRESSIVE] < -0.2, "a big hit drives him back (%.1f)" % spots[FC.TACKLE_AGGRESSIVE])
+	if spots.has("missed"):
+		_ok(spots["missed"] == Player.Act.STUNNED, "a missed wrap-up leaves him off balance, not on the ground")
+
+	# The flick aims the dive, whichever way he was running.
+	var me2 := Scripted.new()
+	me2.manual = true
+	var g2 := _game(95, null, me2)
+	me2.call_def = g2.user_def_plays[0]
+	_live_pass(g2)
+	me2.call_def = null
+	g2.chaser = g2.def_by_role["FS"]
+	var fs2 := g2.chaser
+	me2.tackle = FC.TACKLE_AGGRESSIVE
+	me2.flicked = Vector2(1, 0)
+	g2.step(1.0 / 60.0)
+	_ok(fs2.lunge_t > 0.0 and fs2.vel.x > 3.0 and absf(fs2.vel.z) < 1.5, "a flick throws him the way it points (%.1f, %.1f)" % [fs2.vel.x, fs2.vel.z])
+	g2.queue_free()
+
+
+func test_strafe() -> void:
+	# Two of the same man at full speed, told to go back the other way.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var data := Teams.make_player("MLB", rng)
+	var men: Array[Player] = []
+	for i in 2:
+		var p := Player.new()
+		p.setup(data, "MLB", false, null, false)
+		root.add_child(p)
+		p.reset_for_play(Vector3.ZERO, 0.0, "idle")
+		p.act = Player.Act.FREE
+		p.vel = Vector3(5.0, 0, 0)
+		p.want_vel = Vector3(-5.0, 0, 0)
+		men.append(p)
+	men[1].strafing = true
+	for i in 12:
+		for p: Player in men:
+			p.integrate(1.0 / 60.0)
+	_ok(men[1].vel.x < men[0].vel.x - 1.5, "a strafing defender changes direction much sooner (%.1f vs %.1f)" % [men[1].vel.x, men[0].vel.x])
+	_ok(men[1].current_anim() == "strafe" and men[0].current_anim() == "run", "and shuffles rather than runs")
+	for p: Player in men:
+		p.queue_free()
+
+	var me := Scripted.new()
+	me.manual = true
+	var g := _game(13, null, me)
+	me.call_def = g.user_def_plays[0]
+	_live_pass(g)
+	me.call_def = null
+	g.chaser = g.def_by_role["FS"]
+	var fs := g.chaser
+	me.mv = Vector2(1.0, 0.0)
+	me.strafe = true
+	_run(g, 0.7)
+	var slow := fs.vel.length()
+	_ok(g.chaser_manual and fs.strafing, "holding strafe takes him over")
+	_ok(slow < fs.top_speed() * (Player.STRAFE_SPEED + 0.03) and slow > 2.0, "at a shuffle (%.1f of %.1f)" % [slow, fs.top_speed()])
+	var to_qb := Steering.flat(g.qb.position - fs.position).normalized()
+	_ok(fs.forward().dot(to_qb) > 0.8, "square to the quarterback, not to where he is going")
+	me.sprint = true
+	_run(g, 0.5)
+	_ok(fs.vel.length() > slow + 0.8 and fs.vel.length() < fs.top_speed() * (Player.STRAFE_SPRINT + 0.03), "sprint makes it a fast shuffle (%.1f)" % fs.vel.length())
+	me.strafe = false
+	_run(g, 0.1)
+	_ok(not fs.strafing, "letting go turns him back into a runner")
+	g.queue_free()
+
+
+func test_defender_plays_the_ball() -> void:
+	var me := Scripted.new()
+	me.manual = true
+	var g := _game(14, null, me)
+	me.call_def = g.user_def_plays[0]
+	_live_pass(g)
+	me.call_def = null
+	# Hold the rush off, so nothing ends the play first.
+	for role: String in FC.DL_ROLES:
+		g.def_by_role[role].brain = Brain.new()
+	g.throw_to(0, 0.2)
+	_ok(g.phase == FootballMatch.Phase.AIR, "a lob is in the air")
+	g.chaser = g.def_by_role["FS"]
+	var fs := g.chaser
+	me.on_ball = FC.PLAY_SWAT
+	g.step(1.0 / 60.0)
+	_ok(g.chaser_manual and fs.ball_play == FC.PLAY_SWAT, "holding swat makes him a ball player")
+	var to := Steering.flat(g.ball.land_point - fs.position).normalized()
+	_ok(fs.want_vel.normalized().dot(to) > 0.95, "and sends him to where it is coming down")
+	me.on_ball = FC.PLAY_RECEIVER
+	g.step(1.0 / 60.0)
+	var to_r := Steering.flat(g.ball.target.position - fs.position).normalized()
+	_ok(fs.ball_play == FC.PLAY_RECEIVER and fs.want_vel.normalized().dot(to_r) > 0.9, "holding the other button sends him to the receiver instead")
+	# The catch is made with him waiting: he is already wrapping up.
+	var recv := g.ball.target
+	fs.position = recv.position + Vector3(0, 0, -1.2)
+	g._complete_catch(recv)
+	_ok(fs.wrap_t > 0.0 and fs.hit_on_catch, "a man playing the receiver hits him as he catches it")
+	me.on_ball = FC.PLAY_NONE
+	g.step(1.0 / 60.0)
+	_ok(fs.ball_play == FC.PLAY_NONE, "and it ends when the button is let go")
+	g.queue_free()
+
+	# Going up for it: the jump comes as the ball gets to him.
+	me = Scripted.new()
+	me.manual = true
+	g = _game(15, null, me)
+	me.call_def = g.user_def_plays[0]
+	_live_pass(g)
+	me.call_def = null
+	for role: String in FC.DL_ROLES:
+		g.def_by_role[role].brain = Brain.new()
+	g.throw_to(0, 0.2)
+	g.chaser = g.def_by_role["FS"]
+	fs = g.chaser
+	me.on_ball = FC.PLAY_INT
+	g.step(1.0 / 60.0)
+	_ok(fs.jump_t <= 0.0, "he does not jump while the ball is still a long way off")
+	g.set_meta("jumped", false)
+	_run(g, 6.0, func() -> bool:
+		if g.ball.state == Ball.S.PASS:
+			fs.position = g.ball.land_point + Vector3(0.3, 0, 0)
+		if fs.jump_t > 0.0:
+			g.set_meta("jumped", true)
+		return g.ball.state != Ball.S.PASS)
+	_ok(g.get_meta("jumped"), "but goes up as it arrives")
+	g.queue_free()
+
+
+func _force_def(g: FootballMatch, call_name: String) -> void:
+	for dp: DefPlayData in g.def_plays:
+		if dp.name == call_name:
+			g.def_play = dp
+	g._setup_play()
+	# No pass rush: these tests are about the men in coverage.
+	for role: String in FC.DL_ROLES:
+		var d: Player = g.def_by_role[role]
+		d.brain = Brain.new()
+		d.position = Vector3(d.position.x, 0, -45.0)
+
+
+func test_scramble_contain() -> void:
+	var g := _scripted(91, "Four Verticals")
+	var inp := g.input as Scripted
+	_force_def(g, "Cover 2")
+	_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+	_run(g, 1.6)
+	_ok(not g.qb_scrambling() and g.contain_spy == null, "a quarterback in the pocket is not scrambling")
+	var before := {}
+	for d: Player in g.defense:
+		before[d] = d.position.z
+	inp.mv = Vector2(1.0, 0.0)
+	_run(g, 1.4)
+	inp.mv = Vector2.ZERO
+	_ok(g.qb_scrambling() and absf(g.qb.position.x - g.ball_x) > 5.0, "rolling out of the pocket is a scramble")
+	_run(g, 1.2)
+	_ok(g.phase == FootballMatch.Phase.QB, "he still has the ball behind the line")
+	var spy := g.contain_spy
+	_ok(spy != null, "one defender squares him up")
+	if spy != null:
+		var b := spy.brain as DefenderBrain
+		_ok(b.kind == DefenderBrain.Kind.ZONE and not b.deep and b.zone_empty, "a short-zone man with nobody to cover (%s)" % spy.role)
+		_ok(spy.position.z > g.los_z - 4.5 and spy.position.z > float(before[spy]) + 1.0, "who has come up to the line (%.1f yards off it)" % (g.los_z - spy.position.z))
+		_ok(absf(spy.position.x - g.qb.position.x) < 4.0, "in front of him")
+		_ok(spy.position.z < g.los_z, "without crossing it")
+	for role: String in ["FS", "SS"]:
+		var s: Player = g.def_by_role[role]
+		_ok(s.position.z < g.los_z - 10.0, "the deep safety %s stays deep (%.1f)" % [role, g.los_z - s.position.z])
+	# Back in the pocket, they go back to their zones.
+	g.qb.position.x = g.ball_x
+	g.qb.vel = Vector3.ZERO
+	g.step(1.0 / 60.0)
+	_ok(not g.qb_scrambling() and g.contain_spy == null, "and it ends when he is back in the pocket")
+	g.queue_free()
+
+	# Man coverage does not leave its men.
+	g = _scripted(92, "Four Verticals")
+	inp = g.input as Scripted
+	_force_def(g, "Cover 1 Man")
+	_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+	_run(g, 1.0)
+	inp.mv = Vector2(1.0, 0.0)
+	_run(g, 1.4)
+	inp.mv = Vector2.ZERO
+	_run(g, 0.6)
+	var cb: Player = g.def_by_role["CB1"]
+	_ok(g.qb_scrambling() and FieldGeo.hdist(cb.position, g.off_by_role["X"].position) < 5.0, "a man-to-man corner stays with his receiver")
+	g.queue_free()
+
+
+func test_tampa_2() -> void:
+	var depth := {}
+	for call_name: String in ["Cover 2", "Tampa 2"]:
+		var g := _scripted(93, "Four Verticals")
+		_force_def(g, call_name)
+		_ok(g.def_play.name == call_name, "%s is in the playbook" % call_name)
+		var mike: Player = g.def_by_role["MLB"]
+		var lined_up := g.los_z - mike.position.z
+		_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+		_run(g, 2.2)
+		depth[call_name] = [lined_up, g.los_z - mike.position.z]
+		if call_name == "Tampa 2":
+			_run(g, 2.0)
+			_ok(g.los_z - mike.position.z <= 20.5, "the Tampa Mike stops at twenty yards (%.1f)" % (g.los_z - mike.position.z))
+			_ok(g.los_z - g.def_by_role["FS"].position.z > g.los_z - mike.position.z, "underneath the safeties")
+		g.queue_free()
+	_ok(depth["Cover 2"][0] < depth["Tampa 2"][0], "the Cover 2 Mike lines up nearer the line (%.1f vs %.1f)" % [depth["Cover 2"][0], depth["Tampa 2"][0]])
+	_ok(depth["Cover 2"][1] < 9.0, "and stays in the short middle (%.1f)" % depth["Cover 2"][1])
+	_ok(depth["Tampa 2"][1] > depth["Cover 2"][1] + 5.0 and depth["Tampa 2"][1] > 12.0, "the Tampa Mike runs back down the middle (%.1f)" % depth["Tampa 2"][1])
+	var hole := DefAssign.build("deep_mid_hole")
+	_ok(hole["deep"] and float(hole.get("max_depth", 0.0)) > 0.0, "the deep middle hole is a deep zone with a floor")
+	_ok(not DefAssign.build("hook_mid_short")["deep"] and not DefAssign.build("hook_mid").has("max_depth"), "the short middle is an ordinary short zone")
+	_ok(DefAssign.label("deep_mid_hole") != "deep_mid_hole" and DefAssign.ids().has("hook_mid_short"), "both can be picked in the designer")
+
+
+func test_hitch_and_snag() -> void:
+	_ok(RouteLibrary.label("hitch") == "Hitch" and RouteLibrary.label("snag") == "Snag", "the hitch and the snag have names")
+	var f := Formations.shotgun()
+	var routes := RouteLibrary.allowed("X", f)
+	_ok(routes.has("hitch") and routes.has("snag") and not routes.has("spot_curl"), "a receiver can run both, and there is no spot curl")
+	_ok(RouteLibrary.current_id("spot_curl") == "hitch" and RouteLibrary.current_id("slant") == "slant", "the old name maps to the new one")
+	var x: Vector2 = f["X"]
+	var inside := 1.0 if x.x <= 0.0 else -1.0
+	var hitch: Array[Vector2] = RouteLibrary.build("hitch", "X", f, 0)["points"]
+	_ok(RouteLibrary.build("hitch", "X", f, 0)["settle"] and absf(hitch[hitch.size() - 1].x - x.x) < 1.5, "a hitch stops and turns round where he lined up")
+	var a := RouteLibrary.build("snag", "X", f, 0)
+	var snag: Array[Vector2] = a["points"]
+	var last := snag[snag.size() - 1]
+	_ok(a["settle"] and (last.x - x.x) * inside > 4.0 and last.y > 4.0 and last.y < 7.0, "a snag works inside and sits down about five yards deep %s" % [snag])
+
+	# A playbook saved when it was still called a spot curl.
+	var path := _temp_playbook()
+	var trips := {}
+	for role: String in _trips():
+		var v: Vector2 = _trips()[role]
+		trips[role] = [v.x, v.y]
+	var saved := _routes()
+	saved["X"] = "spot_curl"
+	var old := {"version": 2, "formations": [], "def_formations": [], "def_plays": [],
+		"plays": [{"name": "Old Spot", "formation": "Trips", "positions": trips, "routes": saved}]}
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(old))
+	file.close()
+	var book := CustomPlaybook.new(path)
+	book.load_file()
+	_ok(book.problems.is_empty() and book.plays.size() == 1, "an old playbook with a spot curl still loads %s" % [book.problems])
+	if book.plays.size() == 1:
+		_ok(book.plays[0]["routes"]["X"] == "hitch", "as a hitch")
+		_ok(book.play_data()[0].assign["X"]["route"] == "hitch", "and is drawn up as one")
+	_remove_playbook(path)
+
+
+func test_pass_hold_and_flick() -> void:
+	_ok(PassTuning.style_for_hold(0.05) == FC.LOB and PassTuning.style_for_hold(0.12) == FC.LOB, "a tap is a lob")
+	_ok(PassTuning.style_for_hold(0.18) == FC.TOUCH and PassTuning.style_for_hold(0.28) == FC.TOUCH, "a short press is a touch pass")
+	_ok(PassTuning.style_for_hold(PassTuning.bullet_from) == FC.BULLET, "a hold is a bullet")
+	# The tuning file really drives the thresholds and the speeds.
+	var saved_lob := PassTuning.lob_until
+	var saved_bullet := PassTuning.bullet_from
+	var saved_speed: float = PassTuning.speed_base[FC.TOUCH]
+	PassTuning.lob_until = 0.4
+	PassTuning.bullet_from = 0.6
+	_ok(PassTuning.style_for_hold(0.3) == FC.LOB and PassTuning.style_for_hold(0.5) == FC.TOUCH and PassTuning.style_for_hold(0.6) == FC.BULLET, "the thresholds can be moved, and the hold meter follows")
+	PassTuning.speed_base[FC.TOUCH] = 30.0
+	_ok(is_equal_approx(PassSolver.speed(FC.TOUCH, 0), 30.0), "a pass style's speed can be changed")
+	PassTuning.lob_until = saved_lob
+	PassTuning.bullet_from = saved_bullet
+	PassTuning.speed_base[FC.TOUCH] = saved_speed
+	_ok(PassTuning.style_for_hold(PassTuning.bullet_from) == FC.BULLET and is_equal_approx(PassSolver.speed(FC.TOUCH, 0), saved_speed), "and put back")
+	var h := HumanInput.new()
+	_ok(h.hold_fraction(0) < 0.0, "nothing is held to begin with")
+	var dt := 1.0 / 60.0
+	# Centre, then thrown hard over: a flick.
+	_ok(h._read_flick(Vector2.ZERO, dt) == Vector2.ZERO, "a stick at rest is not a flick")
+	_ok(h._read_flick(Vector2(0.5, 0.0), dt) == Vector2.ZERO, "nor is one part of the way over")
+	var got := h._read_flick(Vector2(-1.0, 0.0), dt)
+	_ok(got.x < -0.9, "rest to full inside a few frames is a flick, in that direction")
+	_ok(h._read_flick(Vector2(-1.0, 0.0), dt) == Vector2.ZERO, "held there it does not flick again")
+	# Eased over slowly: a push, for walking.
+	h._read_flick(Vector2.ZERO, dt)
+	var any := false
+	for i in 30:
+		if h._read_flick(Vector2(0.3 + 0.7 * i / 29.0, 0.0), dt) != Vector2.ZERO:
+			any = true
+	_ok(not any, "a slow push is not a flick")
+	h.free()
+
+
+## Cover 3 with a pass just thrown to nobody, so only the coverage reacts.
+## `who` starts at `depth` yards moving at `vel`; the ball lands `off` from him.
+func _ball_thrown_near(who: String, depth: float, vel: Vector3, off: Vector3, flight: float) -> FootballMatch:
+	var g := _scripted(94, "Four Verticals")
+	_force_def(g, "Cover 3")
+	_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+	var d: Player = g.def_by_role[who]
+	d.position = Vector3(g.ball_x, 0.0, g.los_z - depth)
+	d.vel = vel
+	var spot := d.position + off
+	spot.y = PassSolver.CATCH_HEIGHT
+	g.ball.throw_pass(g.qb.position + Vector3(0, PassSolver.RELEASE_HEIGHT, 0), spot, flight, null, g.qb)
+	for x: Player in g.defense:
+		g.ball.checked[x] = true        # nobody gets a hand to it on the way
+	g.qb.brain = Brain.new()
+	g.user = null
+	g.phase = FootballMatch.Phase.AIR
+	return g
+
+
+func test_deep_zone_breaks_on_the_ball() -> void:
+	var dt := 1.0 / 60.0
+	# Too far to get there in time, in front of him and behind him.
+	for off: Vector3 in [Vector3(9, 0, 6), Vector3(-12, 0, -9)]:
+		var flight := 0.55 if off.z > 0.0 else 1.1
+		var g := _ball_thrown_near("FS", 16.0, Vector3.ZERO, off, flight)
+		var fs: Player = g.def_by_role["FS"]
+		var gap := FieldGeo.hdist(fs.position, g.ball.land_point)
+		_ok(gap > 3.0 + fs.top_speed() * flight, "the ball lands out of his reach")
+		_run(g, flight - 2.0 * dt)
+		_ok(g.ball.state == Ball.S.PASS, "the ball is still in the air")
+		var left := FieldGeo.hdist(fs.position, g.ball.land_point)
+		_ok(left < gap - 0.5, "the deep safety breaks on it anyway (%.1f to %.1f)" % [gap, left])
+		g.queue_free()
+
+	# Backpedalling when it is thrown in front of him: he keeps coming.
+	var g := _ball_thrown_near("FS", 16.0, Vector3(0, 0, -8), Vector3(6, 0, 12), 0.9)
+	var fs: Player = g.def_by_role["FS"]
+	_run(g, 0.3)
+	var steady := true
+	while g.ball.state == Ball.S.PASS and g.ball.time_left() > 2.0 * dt:
+		g.step(dt)
+		var to := Steering.flat(g.ball.land_point - fs.position).normalized()
+		steady = steady and fs.want_vel.normalized().dot(to) > 0.99
+	_ok(steady, "once he has broken he does not go back to his zone")
+	_ok(fs.vel.z > 3.0, "and he is driving downhill when it lands (%.1f)" % fs.vel.z)
+	g.queue_free()
+
+	# A quick throw to the far flat is somebody else's.
+	g = _ball_thrown_near("FS", 16.0, Vector3.ZERO, Vector3(16, 0, 14), 0.4)
+	fs = g.def_by_role["FS"]
+	_run(g, 0.4 - 2.0 * dt)
+	_ok(g.los_z - fs.position.z > 15.0, "he stays deep on a quick throw to the flat")
+	g.queue_free()
+
+	# The extra range is only for the deep zones.
+	g = _ball_thrown_near("MLB", 8.0, Vector3.ZERO, Vector3(0, 0, -14), 0.5)
+	var mike: Player = g.def_by_role["MLB"]
+	_ok(not (mike.brain as DefenderBrain).deep, "the Cover 3 Mike has a short zone")
+	_run(g, 0.5 - 2.0 * dt)
+	_ok(not (mike.brain as DefenderBrain).breaking and g.los_z - mike.position.z < 10.0, "he does not chase a ball over his head")
+	g.queue_free()
+
+
+func test_defender_cuts_off_the_ball() -> void:
+	var dt := 1.0 / 60.0
+	var ball := Ball.new()
+	var from := Vector3(0, PassSolver.RELEASE_HEIGHT, 5)
+	var to := Vector3(0, PassSolver.CATCH_HEIGHT, -20)
+	var pair := _pair(7)
+	var cb := pair[1]
+	cb.vel = Vector3.ZERO
+
+	ball.throw_pass(from, to, 0.8, null, null)
+	var ahead := ball.point_in(0.5)
+	for i in 30:
+		ball.step(dt)
+	_ok(ahead.distance_to(ball.position) < 0.1, "the ball goes where it was expected to")
+
+	# A yard and a half off a bullet's path, well short of where it lands.
+	ball.throw_pass(from, to, 0.8, null, null)
+	cb.position = Vector3(1.5, 0, -10)
+	var cut := CatchResolver.cut_off(cb, ball)
+	_ok(not cut.is_empty() and cut["point"].z > -18.0, "a defender near the path can get in front of it")
+	ball.checked[cb] = true
+	_ok(CatchResolver.cut_off(cb, ball).is_empty(), "but gets only one go at it")
+	ball.checked.clear()
+	cb.position = Vector3(12, 0, -10)
+	_ok(CatchResolver.cut_off(cb, ball).is_empty(), "one a long way off it cannot")
+	cb.position = Vector3(1.5, 0, -10)
+	cb.vel = Vector3(8, 0, 0)
+	_ok(CatchResolver.cut_off(cb, ball).is_empty(), "nor one running away from it who could have got there standing")
+	cb.vel = Vector3.ZERO
+
+	# A lob goes over his head until it comes down.
+	ball.throw_pass(from, to, 1.8, null, null)
+	cb.position = Vector3(0, 0, -8)
+	cut = CatchResolver.cut_off(cb, ball)
+	_ok(cut.is_empty() or cut["point"].z < -17.0, "a lob cannot be cut off on its way over him")
+	ball.free()
+	pair[0].free()
+	cb.free()
+
+	# In a game: he leaves his zone, gets to the path and gets a hand to it.
+	var touched := 0
+	var picked := 0
+	for i in 20:
+		var g := _ball_thrown_near("MLB", 8.0, Vector3.ZERO, Vector3(1.0, 0, -8.0), 0.75)
+		var mike: Player = g.def_by_role["MLB"]
+		g.rng.seed = 100 + i
+		g.ball.checked.erase(mike)
+		g.ball.from.x = g.ball_x + 1.0
+		g.ball.throw_pass(g.ball.from, g.ball.land_point, 0.75, null, g.qb)
+		for x: Player in g.defense:
+			if x != mike:
+				g.ball.checked[x] = true
+		_run(g, 1.0, func() -> bool: return g.ball.state != Ball.S.PASS)
+		if g.ball.checked.has(mike):
+			touched += 1
+		if g.ball.holder == mike:
+			picked += 1
+		g.queue_free()
+	_ok(touched == 20, "a linebacker a yard off the throw gets to it every time (%d of 20)" % touched)
+	_ok(picked >= 4, "and picks off a good share of them (%d of 20)" % picked)
+
+
+func test_break_up_animation() -> void:
+	var dt := 1.0 / 60.0
+	for side: float in [-1.0, 1.0]:
+		for high: bool in [false, true]:
+			var g := _ball_thrown_near("FS", 16.0, Vector3.ZERO, Vector3.ZERO, 0.5)
+			var fs: Player = g.def_by_role["FS"]
+			fs.heading = PI         # square to the quarterback
+			g.post_time = 2.0
+			# His right is toward -x when he faces +z.
+			g.ball.position = fs.position + Vector3(-0.5 * side, 2.3 if high else 1.2, 0.2)
+			g.ball.vel = Vector3(0, 0, -25)
+			g._break_up(fs)
+			_ok(fs.current_anim() == "break_up", "he swats at it")
+			_ok(fs.play_side == side and (fs.play_height > 0.9) == high, "with the hand it came to, high or low")
+			_ok(g.ball.vel.x * side > 2.0, "and it comes off across his body")
+			_ok(g.ball.state == Ball.S.LOOSE and g.last_result.type == "incomplete", "the pass is incomplete")
+			g.step(dt)
+			_ok(fs.current_anim() == "break_up", "the swat carries on after the whistle")
+			_run(g, 0.7)
+			_ok(fs.current_anim() != "break_up", "and then ends")
+			g.queue_free()
+
+	var g := _ball_thrown_near("FS", 16.0, Vector3.ZERO, Vector3.ZERO, 0.6)
+	var fs: Player = g.def_by_role["FS"]
+	g.ball.checked.erase(fs)
+	g.step(dt)
+	_ok(fs.current_anim() != "reach", "his hands are down while the ball is on its way")
+	_run(g, 0.6, func() -> bool: return fs.current_anim() == "reach" or g.ball.state != Ball.S.PASS)
+	_ok(fs.current_anim() == "reach" and g.ball.state == Ball.S.PASS, "and come up just before it gets there")
+	g.queue_free()
+
+	g = _ball_thrown_near("FS", 16.0, Vector3.ZERO, Vector3.ZERO, 0.5)
+	fs = g.def_by_role["FS"]
+	g._break_up()
+	_ok(fs.current_anim() != "break_up", "a pass that is only dropped gets no swat")
+	g.queue_free()

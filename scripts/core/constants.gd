@@ -35,3 +35,19 @@ const BUTTON_COLORS := [
 const LOB := 0
 const TOUCH := 1
 const BULLET := 2
+
+# How a receiver goes for the ball
+const CATCH_NONE := 0
+const CATCH_AGGRESSIVE := 1      # goes up for it: wins in a crowd, lands flat-footed
+const CATCH_RAC := 2             # takes it in stride: keeps his speed, weak in a crowd
+const CATCH_POSSESSION := 3      # secures it and goes down where he is
+
+# What a defender does about a pass in the air
+const PLAY_NONE := 0
+const PLAY_INT := 1              # goes up for the interception
+const PLAY_SWAT := 2             # knocks it down
+const PLAY_RECEIVER := 3         # lets him catch it and hits him as he does
+
+const TACKLE_NONE := 0
+const TACKLE_CONSERVATIVE := 1   # wraps up: sure, but the runner falls forward
+const TACKLE_AGGRESSIVE := 2     # leaves his feet: a big hit or a big miss

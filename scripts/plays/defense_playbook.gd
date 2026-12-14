@@ -4,7 +4,7 @@ extends RefCounted
 ## calls made in the play designer.
 
 static func all() -> Array[DefPlayData]:
-	var out: Array[DefPlayData] = [cover_2(), cover_3(), cover_1(), man_blitz()]
+	var out: Array[DefPlayData] = [cover_2(), tampa_2(), cover_3(), cover_1(), man_blitz()]
 	return out
 
 
@@ -26,8 +26,11 @@ static func _base(name: String) -> DefPlayData:
 	return p
 
 
-static func _zone(at: Vector2, deep: bool, radius: float) -> Dictionary:
-	return {"type": "zone", "at": at, "deep": deep, "radius": radius}
+static func _zone(at: Vector2, deep: bool, radius: float, max_depth: float = 0.0) -> Dictionary:
+	var a := {"type": "zone", "at": at, "deep": deep, "radius": radius}
+	if max_depth > 0.0:
+		a["max_depth"] = max_depth
+	return a
 
 
 static func _man(target: String) -> Dictionary:
@@ -45,9 +48,25 @@ static func cover_2() -> DefPlayData:
 	p.assign["FS"] = _zone(Vector2(-12.5, 16.0), true, 13.0)
 	p.assign["SS"] = _zone(Vector2(12.5, 16.0), true, 13.0)
 	p.assign["WLB"] = _zone(Vector2(-7.0, 7.5), false, 6.0)
-	p.assign["MLB"] = _zone(Vector2(0.0, 9.5), false, 6.0)
+	# The middle linebacker stays up near the line: he owns the short middle
+	# and the run, and leaves the deep middle to nobody.
+	p.positions["MLB"] = Vector2(0.0, 4.3)
+	p.assign["MLB"] = _zone(Vector2(0.0, 5.5), false, 6.0)
 	p.assign["SLB"] = _zone(Vector2(7.0, 7.5), false, 6.0)
 	p.blurb = "Two deep safeties, five underneath. Sits on short throws."
+	return p
+
+
+## Cover 2 with the middle linebacker running back down the middle of the
+## field, to close the hole between the two safeties.
+static func tampa_2() -> DefPlayData:
+	var p := cover_2()
+	p.name = "Tampa 2"
+	p.positions["MLB"] = Vector2(0.0, 5.6)
+	p.assign["WLB"] = _zone(Vector2(-6.0, 7.5), false, 6.0)
+	p.assign["MLB"] = _zone(Vector2(0.0, 14.0), true, 9.5, 20.0)
+	p.assign["SLB"] = _zone(Vector2(6.0, 7.5), false, 6.0)
+	p.blurb = "Cover 2 with the middle linebacker dropping deep down the middle. Soft underneath him."
 	return p
 
 

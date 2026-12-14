@@ -6,15 +6,9 @@ const RELEASE_HEIGHT := 2.0
 const CATCH_HEIGHT := 1.45
 
 
-## Horizontal ball speed in yards per second for a pass style.
+## Horizontal ball speed in yards per second for a pass style (see PassTuning).
 static func speed(style: int, throw_power: int) -> float:
-	var bullet := 19.5 + throw_power * 0.07
-	match style:
-		FC.LOB:
-			return bullet * 0.62
-		FC.TOUCH:
-			return bullet * 0.8
-	return bullet
+	return PassTuning.speed(style, throw_power)
 
 
 static func max_range(throw_power: int) -> float:

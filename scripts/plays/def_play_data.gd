@@ -7,7 +7,8 @@ extends RefCounted
 ## Assignment dictionaries, by "type":
 ##   rush   -
 ##   man    target: offensive role
-##   zone   at: Vector2 landmark, deep: bool, radius: float
+##   zone   at: Vector2 landmark, deep: bool, radius: float,
+##          max_depth: float (optional; a deep zone that stops this far downfield)
 
 var name := ""
 var formation := ""

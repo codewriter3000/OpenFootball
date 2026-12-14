@@ -45,6 +45,21 @@ func throw_away_pressed() -> bool:
 func carrier_move() -> int:
 	return Player.Move.NONE
 
+## The passer's small steps in the pocket (the right stick). x = right,
+## y = upfield, length 0..1. He keeps his eyes downfield and his feet set.
+func pocket_vector() -> Vector2:
+	return Vector2.ZERO
+
+## A flick of the right stick this tick, as a direction, else zero. A passer
+## sidesteps that way; a defender throws himself that way at the runner.
+func flick() -> Vector2:
+	return Vector2.ZERO
+
+## With the ball in the air: how the receiver should go for it (FC.CATCH_*),
+## or FC.CATCH_NONE to leave it to him.
+func catch_pressed() -> int:
+	return FC.CATCH_NONE
+
 ## A play to call, or null to leave the choice to the play-call screen.
 func pick_play(_g: FootballMatch) -> PlayData:
 	return null
@@ -69,14 +84,20 @@ func switch_pressed() -> bool:
 func cycle_defender() -> int:
 	return 0
 
-## Leave his feet for a tackle.
-func dive_pressed() -> bool:
-	return false
-
 ## Fight off the blocker he is tied up with.
 func shed_pressed() -> bool:
 	return false
 
-## Run to where the pass is coming down.
-func ball_hawk_held() -> bool:
+## Stay square to the ball and shuffle: slower, but he changes direction at once.
+func strafe_held() -> bool:
 	return false
+
+## With the ball in the air: what he does about it (FC.PLAY_*), for as long
+## as it is held.
+func ball_play_held() -> int:
+	return FC.PLAY_NONE
+
+## With a runner to bring down: FC.TACKLE_AGGRESSIVE or FC.TACKLE_CONSERVATIVE
+## on the tick it is asked for, else FC.TACKLE_NONE.
+func tackle_pressed() -> int:
+	return FC.TACKLE_NONE

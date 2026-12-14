@@ -302,7 +302,7 @@ func _load_play(e: Variant) -> void:
 	var routes := {}
 	for role: String in Formations.ELIGIBLE:
 		var id: Variant = e["routes"].get(role)
-		routes[role] = id if id is String else ""
+		routes[role] = RouteLibrary.current_id(id) if id is String else ""
 	var taken: Array = OffensePlaybook.all().map(func(p: PlayData) -> String: return p.name)
 	var err := _name_error(plays, name, "", taken)
 	if err == "":

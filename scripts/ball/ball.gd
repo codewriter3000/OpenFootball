@@ -121,6 +121,11 @@ func time_left() -> float:
 	return maxf(T - t, 0.0)
 
 
+## Where a pass will be `ahead` seconds from now.
+func point_in(ahead: float) -> Vector3:
+	return position + vel * ahead + Vector3(0.0, -0.5 * FC.GRAVITY * ahead * ahead, 0.0)
+
+
 func step(dt: float) -> void:
 	match state:
 		S.HELD:

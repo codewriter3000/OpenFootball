@@ -443,12 +443,18 @@ func _hint_text(who: InputProvider) -> String:
 				return "%s%s: Pick your defender   ·   %s: Pause" % [tag, _g(human, "bumpers"), _g(human, "pause")]
 		FootballMatch.State.LIVE:
 			if on_ball and game.phase == FootballMatch.Phase.QB:
-				return "%sThrow: receiver's button (tap lob, hold bullet)   ·   %s: Sprint   ·   %s: Throw away" % [
-					tag, _g(human, "sprint"), _g(human, "away")]
+				return "%sThrow: tap lob / press touch / hold bullet   ·   %s: Sidestep   ·   %s: Sprint   ·   %s: Throw away" % [
+					tag, _g(human, "pocket"), _g(human, "sprint"), _g(human, "away")]
+			if game.input == who and game.phase == FootballMatch.Phase.AIR and not game.returning:
+				return "%sCatch   ·   %s: Aggressive   ·   %s: Run after catch   ·   %s: Possession" % [
+					tag, _g(human, "north"), _g(human, "west"), _g(human, "south")]
 			if on_ball and game.phase in [FootballMatch.Phase.CARRIER, FootballMatch.Phase.RETURN] and game.user != null:
 				return "%s%s: Sprint   ·   %s: Juke   ·   %s: Spin   ·   %s: Truck   ·   %s: Dive" % [
 					tag, _g(human, "sprint"), _g(human, "juke"), _g(human, "east"), _g(human, "south"), _g(human, "west")]
+			if chasing and game.ball.state == Ball.S.PASS:
+				return "%sHold   ·   %s: Intercept   ·   %s: Swat   ·   %s: Hit the receiver   ·   %s: Switch" % [
+					tag, _g(human, "north"), _g(human, "west"), _g(human, "south"), _g(human, "east")]
 			if chasing:
-				return "%s%s: Switch   ·   %s: Dive tackle   ·   %s: Shed block   ·   %s: Play the ball   ·   %s: Sprint" % [
-					tag, _g(human, "east"), _g(human, "west"), _g(human, "south"), _g(human, "north"), _g(human, "sprint")]
+				return "%s%s: Switch   ·   %s: Big hit   ·   %s: Wrap up / shed   ·   %s: Strafe   ·   %s: Sprint" % [
+					tag, _g(human, "east"), _g(human, "hitstick"), _g(human, "south"), _g(human, "strafe"), _g(human, "sprint")]
 	return ""
