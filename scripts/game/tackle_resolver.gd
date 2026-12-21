@@ -16,6 +16,8 @@ static func chance(c: Player, d: Player, in_pocket: bool, recent_break: bool, st
 		if c.move == Player.Move.SIDESTEP and c.evading():
 			if rel.length() > 0.01 and rel.normalized().dot(c.move_dir) < 0.25:
 				p *= clampf(1.0 - c.data.agility * 0.006, 0.4, 0.75)
+				if c.reading:
+					p *= 0.8       # set and looking, he feels it coming
 	else:
 		var cdir := c.vel.normalized() if c.vel.length() > 0.5 else Vector3(0, 0, -1)
 		if rel.length() > 0.01 and rel.normalized().dot(cdir) < -0.2:

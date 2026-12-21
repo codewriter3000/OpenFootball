@@ -4,6 +4,12 @@ extends Brain
 ## reactions (break on a thrown ball, come up against the run, pursue).
 
 enum Kind { RUSH, MAN, ZONE }
+## Pass-rush moves: through him, around him, over him, under him.
+enum Rush { BULL, SPEED, SWIM, RIP }
+
+const RUSH_NAMES := ["bull rush", "speed rush", "swim move", "rip move"]
+## How hard each move drives a blocker back while he is tied up with him.
+const DRIVE := {Rush.BULL: 1.35, Rush.SPEED: 0.9, Rush.SWIM: 0.85, Rush.RIP: 1.05}
 
 ## Yards beyond what he can cover before the ball lands that a deep zone
 ## defender still breaks from: if he cannot play the ball he is there to tackle.
@@ -15,7 +21,11 @@ var landmark := Vector3.ZERO
 var deep := false
 var radius := 6.0
 var max_depth := 0.0         # deep zone only: how far downfield he will go (0 = no limit)
-var rush_side := 0.0
+var gap := 0                 # rush only: the gap he is responsible for (RushFront)
+var tech := ""               # rush only: where he lines up on the line
+var rush: int = Rush.BULL    # rush only: the move he is using
+var countered := false       # he has already gone to a second move
+var through := false         # he is past the line
 var zone_empty := false      # short zone only: nobody is in it to cover
 var contain_delay := 0.4     # seconds to see that the quarterback is loose
 
@@ -34,6 +44,8 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 	if p.engaged_with != null:
 		# Fight through the block toward the ball.
 		var tgt := g.protect_point()
+		if kind == Kind.RUSH and gap != 0 and not g.is_run_context():
+			tgt += _lane(p, g)
 		p.want_vel = Steering.flat(tgt - p.position).normalized() * p.top_speed()
 		p.face_dir = p.want_vel
 		return
@@ -81,6 +93,11 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 			return
 
 	# 3. Play-action: step up as if it were a run.
+	if g.time < bite_until and kind == Kind.RUSH:
+		# He squeezes down the line after the back he thinks has it.
+		var at := Vector3(lerpf(p.start_pos.x, g.ball_x, 0.5), 0.0, g.los_z + 0.5)
+		p.want_vel = Steering.arrive(p.position, at, p.top_speed() * 0.7)
+		return
 	if g.time < bite_until:
 		var up := Vector3(p.position.x * 0.8 + g.ball_x * 0.2, 0.0, g.los_z - 1.5)
 		p.want_vel = Steering.arrive(p.position, up, p.top_speed() * 0.6)
@@ -125,15 +142,88 @@ func _pursue(p: Player, tgt: Player) -> void:
 	p.want_vel = to.normalized() * p.top_speed()
 
 
+## Through his gap first, then to the quarterback.
 func _rush(p: Player, g: FootballMatch) -> void:
 	var holder := g.ball.holder
 	var tgt := g.qb.position
 	if holder != null and holder.is_offense:
 		tgt = holder.position
-	if g.time < 0.45 and rush_side != 0.0:
-		# Edge rushers take a wider first step.
-		tgt = Vector3(p.start_pos.x + rush_side * 1.6, 0.0, g.los_z + 3.0)
-	p.want_vel = Steering.flat(tgt - p.position).normalized() * p.top_speed()
+	if g.play.kind != "pass":
+		# The line is coming at him, not setting back: he plays the run, with
+		# a wider first step from the edge.
+		if g.time < 0.45 and tech != "" and absi(gap) >= RushFront.EDGE_GAP:
+			tgt = Vector3(p.start_pos.x + signf(gap) * 1.6, 0.0, g.los_z + 3.0)
+		p.want_vel = Steering.flat(tgt - p.position).normalized() * p.top_speed()
+		return
+	var top := p.top_speed() * (0.45 if p.chipped_t > 0.0 else 1.0)
+	if p.position.z > g.los_z + 0.6:
+		through = true
+	if gap != 0 and not through and not g.qb_scrambling():
+		var gate := Vector3(g.ball_x + RushFront.gap_x(gap), 0.0, g.los_z + 1.2)
+		if absi(gap) >= RushFront.EDGE_GAP:
+			gate.x += signf(gap) * 0.8       # around the corner, not into the tackle
+			gate.z += 0.8
+		p.want_vel = Steering.flat(gate - p.position).normalized() * top
+		return
+	p.want_vel = Steering.flat(tgt + _lane(p, g) - p.position).normalized() * top
+
+
+## Which shoulder of the quarterback he is aiming at. An edge rusher keeps
+## outside him so he cannot get round the corner; a bull rush goes straight
+## through the middle.
+func _lane(p: Player, g: FootballMatch) -> Vector3:
+	if g.qb_scrambling() or FieldGeo.hdist(p.position, g.qb.position) < 2.5:
+		return Vector3.ZERO
+	var off := 0.0
+	if absi(gap) >= RushFront.EDGE_GAP:
+		off = 0.9
+	elif rush != Rush.BULL:
+		off = 0.4
+	return Vector3(signf(gap) * off, 0.0, 0.0)
+
+
+## His rating for a move.
+static func rush_skill(p: Player, move: int) -> float:
+	var d := p.data
+	match move:
+		Rush.BULL:
+			return d.strength
+		Rush.SPEED:
+			return (d.speed + d.accel) * 0.5
+		Rush.SWIM:
+			return (d.agility + d.pass_rush) * 0.5
+	return (d.strength + d.pass_rush) * 0.5
+
+
+## Picks the move he starts with: what he is good at, given where he lines up.
+func choose_rush(p: Player, rng: RandomNumberGenerator) -> void:
+	var edge := absi(gap) >= RushFront.EDGE_GAP
+	var best := -INF
+	for move: int in [Rush.BULL, Rush.SPEED, Rush.SWIM, Rush.RIP]:
+		var s := rush_skill(p, move) + rng.randf() * 18.0
+		if move == Rush.SPEED:
+			s += 4.0 if edge else -25.0
+		elif move == Rush.BULL and edge:
+			s -= 6.0
+		elif move == Rush.SWIM and tech in ["1", "3", "5", "9"]:
+			s += 4.0             # he already has a shoulder to get over
+		if s > best:
+			best = s
+			rush = move
+
+
+## His move has stalled: the one that suits this blocker best of the others.
+func counter(p: Player, blocker: Player) -> void:
+	countered = true
+	var was := rush
+	var best := INF
+	for move: int in [Rush.BULL, Rush.SPEED, Rush.SWIM, Rush.RIP]:
+		if move == was or (move == Rush.SPEED and absi(gap) < RushFront.EDGE_GAP):
+			continue
+		var f := BlockSystem.move_factor(blocker, p, move)
+		if f < best:
+			best = f
+			rush = move
 
 
 func _man(p: Player, g: FootballMatch, dt: float) -> void:

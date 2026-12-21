@@ -3,11 +3,12 @@ extends Brain
 ## Moves a blocker to his man and keeps him between that man and whoever he
 ## is protecting. Engaging, the push contest and shedding live in BlockSystem.
 
-enum Mode { PASS, RUN, STALK }
+enum Mode { PASS, RUN, STALK, CHIP }
 
 var mode: int = Mode.PASS
 var set_point := Vector3.ZERO
 var search_t := 0.0
+var pulling := false         # boot: the guard who gets out in front of the quarterback
 
 
 func tick(p: Player, g: FootballMatch, dt: float) -> void:
@@ -41,8 +42,14 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 			p.face_dir = Vector3.ZERO
 		return
 
-	# Pass protection. BlockSystem hands out the rushers.
+	# Pass protection. PassProtection hands out the rushers.
 	var qb_pos := g.qb.position
+	if pulling and tgt != null and absf(tgt.position.x - p.position.x) > 2.0:
+		# Down the line behind his teammates before he turns on his man.
+		var lane := Vector3(tgt.position.x, 0.0, maxf(tgt.position.z, g.los_z + 2.2))
+		p.want_vel = Steering.flat(lane - p.position).normalized() * p.top_speed()
+		p.face_dir = Vector3.ZERO
+		return
 	if tgt != null:
 		var to_qb := Steering.flat(qb_pos - tgt.position)
 		var aim := tgt.position + to_qb.normalized() * 1.0

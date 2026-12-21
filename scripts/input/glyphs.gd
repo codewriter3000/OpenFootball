@@ -19,6 +19,7 @@ const NAMES := {
 	"north": ["I", "Y", "Triangle"],
 	"rb": ["O", "RB", "R1"],
 	"lb": ["Q", "LB", "L1"],
+	"rb_line": ["E", "RB", "R1"],          # RB before the snap is a different key from the throw button
 	"bumpers": ["Q / E", "LB / RB", "L1 / R1"],
 	"sprint": ["Shift", "RT", "R2"],
 	"art": ["Tab", "LT", "L2"],

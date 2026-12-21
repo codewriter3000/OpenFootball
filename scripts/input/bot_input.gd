@@ -4,6 +4,8 @@ extends InputProvider
 ## field roughly the way a competent person would, so headless simulations
 ## produce football-like numbers and the game can demo itself.
 
+const HANG := 0.5           # seconds in the air before a defender can run under it
+
 var rng := RandomNumberGenerator.new()
 var think := 0.0            # seconds to linger in menus (0 for headless runs)
 
@@ -18,6 +20,7 @@ var _move_t := 0.0
 var _scramble := 0.0        # 0 = in the pocket, otherwise the side to run to
 var _catch: int = FC.CATCH_NONE
 var _catch_called := false
+var _line_called := false
 
 
 func reset() -> void:
@@ -25,6 +28,7 @@ func reset() -> void:
 	_decide_t = 0.0
 	_move_t = 0.0
 	_catch_called = false
+	_line_called = false
 
 
 func tick(g: FootballMatch, dt: float) -> void:
@@ -73,6 +77,39 @@ func carrier_move() -> int:
 func catch_pressed() -> int:
 	return _catch
 
+## Somebody split out is running something short, to throw to against a blitz.
+func _has_outlet(g: FootballMatch) -> bool:
+	for role: String in RouteLibrary.RECEIVERS:
+		var a: Dictionary = g.play.assign[role]
+		if a["type"] == "route" and not RouteLibrary.is_attached(role, g.play.positions):
+			var pts: Array = a["points"]
+			if (pts[pts.size() - 1] as Vector2).y < 7.0:
+				return true
+	return false
+
+
+## Once, after a look at the front: keep people in against a crowd when there is
+## nobody to throw to quickly, or slide to the side with more of them. He goes by where they stand, not what they do.
+func line_call(g: FootballMatch) -> Dictionary:
+	if _line_called or g.state_t < 0.4 or not g.can_call():
+		return {}
+	_line_called = true
+	var up := 0
+	var lean := 0
+	for d: Player in g.defense:
+		var x := d.position.x - g.ball_x
+		if g.los_z - d.position.z > PassProtection.SHOWN_DEPTH or absf(x) > 6.5:
+			continue
+		up += 1
+		if absf(x) > 0.5:
+			lean += int(signf(x))
+	if up >= 6 and not _has_outlet(g):
+		return {"kind": "protection", "id": "stay"}
+	if absi(lean) >= 2 and g.protection.roll == 0.0:
+		return {"kind": "protection", "id": "slide_left" if lean < 0 else "slide_right"}
+	return {}
+
+
 func pick_play(g: FootballMatch) -> PlayData:
 	if g.state_t < think:
 		return null
@@ -113,7 +150,7 @@ func _qb(g: FootballMatch, dt: float) -> void:
 
 	var need := 2.8
 	if pressure or t > 3.2 or _scramble != 0.0:
-		need = 1.8
+		need = 2.6
 	var best := -1
 	var best_score := -INF
 	var best_depth := 0.0
@@ -199,7 +236,10 @@ func _openness(g: FootballMatch, from: Vector3, pt: Vector3, ft: float) -> float
 		if d.act == Player.Act.DOWN or d.engaged_with != null:
 			continue
 		var dp := d.position + d.vel * ft * 0.5
-		open = minf(open, FieldGeo.hdist(dp, pt))
+		# On a ball that hangs he has time to see it and run to where it is
+		# coming down, so a man who looks far away may not be.
+		var gains := maxf(ft - HANG, 0.0) * d.top_speed() * 0.8
+		open = minf(open, FieldGeo.hdist(dp, pt) - gains)
 		var rel := Steering.flat(d.position - from)
 		var along := rel.dot(lane_dir)
 		if along > 3.0 and along < lane_len - 1.0:

@@ -14,6 +14,9 @@ extends InputProvider
 ## The right stick is for small, quick things: held, the passer walks about
 ## the pocket; flicked, he sidesteps, or on defense throws himself at the
 ## runner. Q and E stand in for a flick left and right on the keyboard.
+##
+## Before the snap the bumpers (Q and E) open the two quick menus for calls at
+## the line; see LineMenu. The ball cannot be snapped while one is open.
 
 const FLICK_REST := 0.3          # the stick counts as at rest inside this
 const FLICK_FULL := 0.8          # and as thrown over outside this
@@ -24,6 +27,8 @@ var device := InputSetup.DEV_ANY     # see InputSetup; decides whose events coun
 var label := ""                      # "P1" / "P2" in a two-player game
 var using_gamepad := false
 var last_pad := 0                    # the pad most recently used, for button names
+var menu := LineMenu.new()           # the quick menus at the line
+var _menu_press := false             # a menu has used this tick's button press
 var _hold: Array[float] = [-1.0, -1.0, -1.0, -1.0, -1.0]
 var _flick := Vector2.ZERO
 var _rs_moving := 99.0               # seconds since the right stick left centre
@@ -58,7 +63,10 @@ func style() -> int:
 	return Glyphs.pad_style(last_pad)
 
 
-func tick(_g: FootballMatch, dt: float) -> void:
+func tick(g: FootballMatch, dt: float) -> void:
+	_menu_press = false
+	if g.state != FootballMatch.State.PRE_SNAP:
+		menu.close()
 	for i in _hold.size():
 		if _hold[i] >= 0.0:
 			_hold[i] += dt
@@ -68,6 +76,7 @@ func tick(_g: FootballMatch, dt: float) -> void:
 
 
 func reset() -> void:
+	menu.close()
 	for i in _hold.size():
 		_hold[i] = -1.0
 	_flick = Vector2.ZERO
@@ -116,7 +125,58 @@ func sprint_held() -> bool:
 
 
 func snap_pressed() -> bool:
-	return Input.is_action_just_pressed(prefix + "snap")
+	return not _menu_press and menu.open == LineMenu.Open.NONE and _pressed("snap")
+
+
+func _pressed(action: String) -> bool:
+	return Input.is_action_just_pressed(prefix + action)
+
+
+func eyeing() -> int:
+	for i in _hold.size():
+		if _hold[i] >= 0.0:
+			return i
+	return -1
+
+
+func line_call(g: FootballMatch) -> Dictionary:
+	if not g.can_call():
+		return {}
+	if menu.open == LineMenu.Open.NONE:
+		if _pressed("designer_prev"):
+			menu.show_protection()
+			_menu_press = true
+		elif _pressed("designer_next"):
+			menu.show_hot()
+			_menu_press = true
+		elif _pressed("throw_away"):
+			return {"kind": "joker"}
+		return {}
+	# Whatever is pressed now is for the menu: the same button may snap the ball.
+	_menu_press = true
+	if menu.open == LineMenu.Open.PROTECTION:
+		if _pressed("btn_east") or _pressed("designer_prev"):
+			menu.close()
+			return {}
+		if _pressed("designer_next"):
+			menu.show_hot()
+			return {}
+	else:
+		if _pressed("designer_prev"):
+			menu.close()
+			return {}
+		if menu.receiver < 0:
+			for i in FC.BUTTON_ACTIONS.size():
+				if _pressed(FC.BUTTON_ACTIONS[i]):
+					menu.receiver = i
+					break
+			return {}
+		if _pressed("btn_south"):
+			return menu.press("south", g.play.play_action)
+	for way: String in ["left", "right", "up", "down"]:
+		if _pressed("move_" + way):
+			return menu.press(way, g.play.play_action)
+	return {}
 
 
 func confirm_pressed() -> bool:

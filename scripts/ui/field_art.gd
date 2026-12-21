@@ -34,7 +34,8 @@ func _process(_dt: float) -> void:
 		# The offense sees its own play for a moment as it comes to the line.
 		# Not when the computer has the ball and a person is defending: that
 		# would hand him the play.
-		if game.state_t < SHOW_TIME and (game.is_human(game.input) or not game.is_human(game.def_input)):
+		# And again for a moment whenever he changes something.
+		if minf(game.state_t, game.state_t - game.line_note_at) < SHOW_TIME and (game.is_human(game.input) or not game.is_human(game.def_input)):
 			show = true
 		var at := Vector2(game.ball_x, game.los_z)
 		if show and (_built_for != game.play or _built_at != at):

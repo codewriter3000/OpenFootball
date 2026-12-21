@@ -110,7 +110,7 @@ func save_formation(name: String, positions: Dictionary, replacing: String = "")
 
 func save_play(name: String, formation: String, positions: Dictionary, routes: Dictionary, replacing: String = "") -> String:
 	name = name.strip_edges()
-	var taken: Array = OffensePlaybook.all().map(func(p: PlayData) -> String: return p.name)
+	var taken: Array = OffensePlaybook.for_people().map(func(p: PlayData) -> String: return p.name)
 	var err := _name_error(plays, name, replacing, taken)
 	if err == "":
 		err = _first(check_play(positions, routes))
@@ -303,6 +303,7 @@ func _load_play(e: Variant) -> void:
 	for role: String in Formations.ELIGIBLE:
 		var id: Variant = e["routes"].get(role)
 		routes[role] = RouteLibrary.current_id(id) if id is String else ""
+	# A play saved before a built-in one took its name is still theirs.
 	var taken: Array = OffensePlaybook.all().map(func(p: PlayData) -> String: return p.name)
 	var err := _name_error(plays, name, "", taken)
 	if err == "":

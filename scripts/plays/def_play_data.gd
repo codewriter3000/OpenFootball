@@ -5,7 +5,8 @@ extends RefCounted
 ## defenders have positive y).
 ##
 ## Assignment dictionaries, by "type":
-##   rush   -
+##   rush   gap: int (optional; see RushFront, otherwise worked out from where
+##          he lines up), move: DefenderBrain.Rush (optional)
 ##   man    target: offensive role
 ##   zone   at: Vector2 landmark, deep: bool, radius: float,
 ##          max_depth: float (optional; a deep zone that stops this far downfield)

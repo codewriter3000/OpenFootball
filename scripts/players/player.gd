@@ -21,6 +21,7 @@ const JUMP_TIME := 0.5
 const WRAP_TIME := 0.5
 const STRAFE_SPEED := 0.62        # share of top speed while shuffling
 const STRAFE_SPRINT := 0.82
+const READ_QUICK := 0.55          # how slowly a reading passer gets moving
 const STRAFE_QUICK := 2.2         # how much faster he changes direction when square
 
 var data: PlayerData
@@ -48,6 +49,7 @@ var shed_time := 3.0
 var shed_prog := 0.0
 var block_target: Player = null
 var block_cd := 0.0
+var chipped_t := 0.0              # rusher: knocked off his path by a chip
 
 var brain: Brain = null
 var has_ball := false
@@ -64,6 +66,7 @@ var hit_on_catch := false         # this wrap was timed for the catch
 var jump_t := 0.0                 # off the ground, going up for the ball
 var jump_cd := 0.0
 var strafing := false             # square to the ball, shuffling
+var reading := false              # a passer set in the pocket, going through his reads
 var ball_play: int = FC.PLAY_NONE # what a user has told him to do about a pass
 
 # Presentation
@@ -76,6 +79,7 @@ var celebrate := false
 var play_side := 1.0              # the hand he plays a pass with: -1 left, 1 right
 var play_height := 0.0            # how high he plays it: 0 at the waist, 1 overhead
 var look_dir := Vector3.ZERO      # where he keeps facing while he knocks it away
+var look_yaw := 0.0               # a reading passer: how far his head is turned
 var selected := false
 var figure: PlayerFigure = null
 
@@ -159,6 +163,9 @@ func reset_for_play(pos: Vector3, face: float, p_stance: String) -> void:
 	eng_push = Vector3.ZERO
 	block_target = null
 	block_cd = 0.0
+	chipped_t = 0.0
+	reading = false
+	look_yaw = 0.0
 	has_ball = false
 	move = Move.NONE
 	move_t = 0.0
@@ -204,6 +211,7 @@ func stun(t: float) -> void:
 func knock_down(t: float, style: String) -> void:
 	release_block()
 	act = Act.DOWN
+	reading = false
 	stun_t = t
 	down_style = style
 	move = Move.NONE
@@ -320,6 +328,7 @@ func integrate(dt: float) -> void:
 	move_cd = maxf(0.0, move_cd - dt)
 	tackle_cd = maxf(0.0, tackle_cd - dt)
 	block_cd = maxf(0.0, block_cd - dt)
+	chipped_t = maxf(0.0, chipped_t - dt)
 	lunge_cd = maxf(0.0, lunge_cd - dt)
 	wrap_cd = maxf(0.0, wrap_cd - dt)
 	wrap_t = maxf(0.0, wrap_t - dt)
@@ -378,6 +387,8 @@ func _integrate_free(dt: float) -> void:
 	# to go (quicker with agility) and loses pace in the cut. From a crawl,
 	# or when asked to reverse, he simply brakes and accelerates.
 	var rate := accel_rate()
+	if reading:
+		rate *= READ_QUICK
 	var sp := vel.length()
 	var tl := target.length()
 	if strafing and engaged_with == null and lunge_t <= 0.0 and jump_t <= 0.0:
@@ -445,6 +456,8 @@ func current_anim() -> String:
 		return "block"
 	if strafing:
 		return "strafe"
+	if reading:
+		return "read"
 	return "run"
 
 

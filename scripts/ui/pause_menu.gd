@@ -12,6 +12,9 @@ const OFFENSE := [
 	["Sprint", "sprint"],
 	["Snap", "snap"],
 	["Show play art (hold)", "art"],
+	["At the line: change the protection", "lb"],
+	["  change a receiver's route", "rb_line"],
+	["  joker: flip the slide", "away"],
 	["Throw to a receiver", ["J  K  L  I  O", "X  A  B  Y  RB", "Square  Cross  Circle  Triangle  R1"]],
 	["  lob / touch / bullet", ["tap / press / hold", "tap / press / hold", "tap / press / hold"]],
 	["Step in the pocket, flick to sidestep", ["Q / E to sidestep", "Right stick", "Right stick"]],
@@ -62,17 +65,17 @@ func build() -> void:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.05, 0.07, 0.11, 0.97)
 	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(22)
+	sb.set_content_margin_all(14)
 	panel.add_theme_stylebox_override("panel", sb)
 	centre.add_child(panel)
 
 	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
+	vb.add_theme_constant_override("separation", 6)
 	panel.add_child(vb)
 
 	var head := Label.new()
 	head.text = "PAUSED"
-	head.add_theme_font_size_override("font_size", 30)
+	head.add_theme_font_size_override("font_size", 22)
 	vb.add_child(head)
 	_notice = Label.new()
 	_notice.add_theme_font_size_override("font_size", 16)
@@ -83,17 +86,17 @@ func build() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 26)
-	grid.add_theme_constant_override("v_separation", 2)
+	grid.add_theme_constant_override("v_separation", 0)
 	vb.add_child(grid)
 	for section: Array in [["OFFENSE", OFFENSE], ["DEFENSE", DEFENSE], ["", GENERAL]]:
 		var heads: Array = [section[0], "Keyboard", "Xbox", "PlayStation"] if section[0] == "OFFENSE" else [section[0], "", "", ""]
 		for h: String in heads:
-			_cell(grid, h, 13, Color(0.65, 0.70, 0.80))
+			_cell(grid, h, 12, Color(0.65, 0.70, 0.80))
 		for row: Array in section[1]:
-			_cell(grid, row[0], 15, Color.WHITE)
+			_cell(grid, row[0], 13, Color.WHITE)
 			for style in 3:
 				var text: String = row[1][style] if row[1] is Array else Glyphs.label(row[1], style)
-				_cell(grid, text, 15, Color.WHITE)
+				_cell(grid, text, 13, Color.WHITE)
 
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 10)
@@ -123,7 +126,7 @@ func _cell(grid: GridContainer, text: String, fs: int, col: Color) -> void:
 func _button(text: String, parent: Control) -> Button:
 	var b := Button.new()
 	b.text = text
-	b.custom_minimum_size = Vector2(150, 40)
+	b.custom_minimum_size = Vector2(150, 34)
 	parent.add_child(b)
 	return b
 

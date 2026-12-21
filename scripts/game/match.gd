@@ -29,6 +29,10 @@ const LUNGE_RANGE := 2.3
 const CARRY_GRACE := 0.45
 const POCKET_WALK := 0.45      # share of top speed for right-stick steps in the pocket
 const POCKET_HALF := 5.0       # yards either side of the ball that count as the pocket
+const READ_WALK := 0.52        # share of top speed while he is going through his reads
+const READ_ESCAPE := 0.85      # and while sprinting to get out of the pocket
+const ROLL_PACE := 0.85        # a naked or boot: how fast he rolls by himself
+const ROLL_WIDE := 10.0        # and how far from the ball he goes
 const HIT_WINDOW := 0.4        # seconds after a catch in which a big hit can jar it loose
 const JAR_LOOSE := {FC.CATCH_NONE: 0.18, FC.CATCH_AGGRESSIVE: 0.22, FC.CATCH_RAC: 0.32, FC.CATCH_POSSESSION: 0.05}
 
@@ -96,6 +100,11 @@ var pass_caught := false
 var catch_grace := 0.0
 var last_broken_t := -10.0
 var pass_assign_t := 0.0
+var protection := PassProtection.new()
+var called: PlayData           # the play as it was called, before any change at the line
+var line_calls := {}           # role -> the assignment the quarterback has given him instead
+var line_note := ""            # what the last call at the line did, for the person who made it
+var line_note_at := -10.0      # and when, in seconds since the teams lined up
 var pass_style: int = FC.TOUCH         # the last pass thrown: FC.LOB, TOUCH or BULLET
 var catch_style: int = FC.CATCH_NONE   # how the receiver has been told to go for it
 var caught_at := -10.0
@@ -135,7 +144,7 @@ func setup() -> void:
 	if def_team == null:
 		def_team = Teams.defense_team(rng)
 	teams = [off_team, def_team]
-	plays = OffensePlaybook.all()
+	plays = OffensePlaybook.for_people()
 	cpu_plays = OffensePlaybook.all()
 	def_plays = DefensePlaybook.all()
 	user_def_plays = DefensePlaybook.for_people()
@@ -366,6 +375,7 @@ func step(dt: float) -> void:
 					call_defense(d)
 		State.PRE_SNAP:
 			_pre_snap_defense()
+			_make_line_calls()
 			if state_t > 0.6 and input.snap_pressed():
 				snap()
 		State.LIVE:
@@ -487,7 +497,14 @@ func _setup_play() -> void:
 		var pl: Player = off_by_role[role]
 		pl.brain = _make_off_brain(pl, play.assign[role])
 
+	called = play
+	line_calls.clear()
+	line_note = ""
+	line_note_at = -10.0
+	protection = PassProtection.new(play.protection, play.roll_side())
+
 	var dpos := def_play.resolve(play)
+	var front := RushFront.assign(dpos, def_play.assign, play.positions)
 	for role: String in dpos:
 		var pl: Player = def_by_role[role]
 		var v: Vector2 = dpos[role]
@@ -497,6 +514,13 @@ func _setup_play() -> void:
 	for role: String in def_play.assign:
 		var pl: Player = def_by_role[role]
 		pl.brain = _make_def_brain(pl, def_play.assign[role])
+		if front.has(role):
+			var db := pl.brain as DefenderBrain
+			db.gap = front[role]["gap"]
+			db.tech = front[role]["tech"]
+			db.choose_rush(pl, rng)
+			if def_play.assign[role].has("move"):
+				db.rush = def_play.assign[role]["move"]
 
 	ball.place(Vector3(ball_x, 0.13, los_z))
 	user = null
@@ -554,6 +578,11 @@ func _make_off_brain(pl: Player, a: Dictionary) -> Brain:
 			if button >= 0:
 				receivers[button] = pl
 			eligible.append(pl)
+			if a.get("tom", false):
+				var tc := EdgeChip.new()
+				tc.route = rr
+				tc.way = signf(pl.position.x - ball_x) if absf(pl.position.x - ball_x) > 0.3 else 1.0
+				return tc
 			var chip: float = a.get("chip", 0.0)
 			if chip > 0.0:
 				var cr := ChipRelease.new()
@@ -607,8 +636,6 @@ func _make_def_brain(pl: Player, a: Dictionary) -> Brain:
 		"rush":
 			b.kind = DefenderBrain.Kind.RUSH
 			b.read_delay = 0.12
-			if pl.role == "DE1" or pl.role == "DE2":
-				b.rush_side = signf(pl.position.x - ball_x)
 		"man":
 			b.kind = DefenderBrain.Kind.MAN
 			b.man = off_by_role[a["target"]]
@@ -636,6 +663,199 @@ func _make_def_brain(pl: Player, a: Dictionary) -> Brain:
 	return b
 
 
+# ---------------------------------------------------------------- calls at the line
+
+func _line_note(text: String) -> void:
+	line_note = text
+	line_note_at = state_t
+
+
+## True while the quarterback may change the protection or a route.
+func can_call() -> bool:
+	return state == State.PRE_SNAP and play != null and play.kind == "pass"
+
+
+## A protection call from PassProtection.LABELS. Returns false, and says why in
+## `line_note`, if it makes no sense for this play.
+func call_protection(id: String) -> bool:
+	if not can_call() or not PassProtection.LABELS.has(id):
+		return false
+	var said: String = PassProtection.LABELS[id]
+	match id:
+		"naked", "boot":
+			if not play.play_action:
+				_line_note("%s needs a play-action pass" % said)
+				return false
+			protection.call_line(id, called.roll_side())
+		"tom":
+			var who := _chipper()
+			if who == "":
+				_line_note("Nobody is next to the line to chip")
+				return false
+			var a := _route_of(who)
+			a.erase("chip")
+			a["tom"] = true
+			_give(who, a)
+			said = "Tom: %s chips the edge" % who
+		"stay":
+			var kept: Array[String] = []
+			for role: String in ["RB", "Y"]:
+				if RouteLibrary.is_attached(role, called.positions):
+					_give(role, {"type": "pass_block"})
+					kept.append(role)
+			if kept.is_empty():
+				_line_note("Nobody is close enough to stay in")
+				return false
+			said = "Stay: %s in to block" % " and ".join(kept)
+		"scan":
+			if not RouteLibrary.is_attached("RB", called.positions):
+				_line_note("The back is split out")
+				return false
+			_give("RB", {"type": "pass_block"})
+			protection.scan = true
+		"free":
+			var a := _route_of("RB")
+			a.erase("chip")
+			a.erase("tom")
+			_give("RB", a)
+			said = "Free release: the back is out"
+		"mike":
+			_next_mike()
+			said = "Mike is %d" % protection.mike.data.number if protection.mike != null else "No linebacker to point out"
+		_:
+			protection.call_line(id)
+	_line_note(said)
+	return true
+
+
+## The joker: flips a slide the other way.
+func joker() -> bool:
+	if not can_call():
+		return false
+	var ok := protection.flip()
+	_line_note("Joker: %s" % PassProtection.LABELS[protection.call_id] if ok else "Joker: no slide to flip")
+	return ok
+
+
+## Sends the receiver on a throw button on a different route (RouteLibrary.HOT).
+func hot_route(index: int, route: String) -> bool:
+	if not can_call() or route not in RouteLibrary.HOT:
+		return false
+	var role: Variant = RouteLibrary.BUTTONS.find_key(index)
+	if role == null:
+		return false
+	_give(role, _new_route(role, route))
+	_line_note("%s: %s" % [role, RouteLibrary.HOT_LABELS[route]])
+	return true
+
+
+func _new_route(role: String, route: String) -> Dictionary:
+	var a := RouteLibrary.build(route, role, called.positions, RouteLibrary.BUTTONS[role])
+	if role == "RB" and play.play_action and called.assign["RB"]["type"] == "route":
+		# He still has to carry out the fake on his way.
+		(a["points"] as Array).push_front(called.assign["RB"]["points"][0])
+	return a
+
+
+## The route a man is on, or one to the flat if he was going to block.
+func _route_of(role: String) -> Dictionary:
+	for p: PlayData in [play, called]:
+		if p.assign[role]["type"] == "route":
+			return (p.assign[role] as Dictionary).duplicate(true)
+	return _new_route(role, "flat")
+
+
+## Who can chip: a tight end on the line, else the back, who cannot be spared
+## from a run fake.
+func _chipper() -> String:
+	if RouteLibrary.is_attached("Y", called.positions):
+		return "Y"
+	if RouteLibrary.is_attached("RB", called.positions) and not play.play_action:
+		return "RB"
+	return ""
+
+
+## Points out the next linebacker along, starting with the one over the ball.
+func _next_mike() -> void:
+	var box: Array[Player] = []
+	for d: Player in defense:
+		var off := los_z - d.position.z
+		if off > RushFront.ON_LINE and off < 8.0 and absf(d.position.x - ball_x) < 7.5:
+			box.append(d)
+	if box.is_empty():
+		protection.mike = null
+		return
+	box.sort_custom(func(a: Player, b: Player) -> bool: return a.position.x < b.position.x)
+	var at := box.find(protection.mike)
+	if at >= 0:
+		protection.mike = box[(at + 1) % box.size()]
+		return
+	for d: Player in box:
+		if protection.mike == null or absf(d.position.x - ball_x) < absf(protection.mike.position.x - ball_x):
+			protection.mike = d
+
+
+## Changes one man's assignment for this snap. The play itself is never
+## altered: what is run is a fresh copy with the calls laid over it.
+func _give(role: String, a: Dictionary) -> void:
+	if role == "RB":
+		protection.scan = false
+	line_calls[role] = a
+	var p := called.copy()
+	for r: String in line_calls:
+		p.assign[r] = line_calls[r]
+	play = GoalLine.adapt(p, drive.ball_on, drive.ball_x)
+	receivers = [null, null, null, null, null]
+	eligible.clear()
+	for r: String in play.assign:
+		if r not in FC.OL_ROLES:
+			var pl: Player = off_by_role[r]
+			pl.brain = _make_off_brain(pl, play.assign[r])
+
+
+func _make_line_calls() -> void:
+	var c := input.line_call(self)
+	match c.get("kind", ""):
+		"protection":
+			call_protection(c["id"])
+		"hot":
+			hot_route(int(c["index"]), c["route"])
+		"joker":
+			joker()
+
+
+## The line takes its first step the way the protection goes.
+func _set_line() -> void:
+	protection.puller = null
+	if play.kind != "pass":
+		return
+	for role: String in FC.OL_ROLES:
+		var pl: Player = off_by_role[role]
+		var b := pl.brain as Blocker
+		if b == null:
+			continue
+		if protection.roll != 0.0:
+			b.set_point.x -= protection.roll * 1.2        # sell the run
+		elif protection.slides(pl, self):
+			b.set_point.x += protection.side * 0.6
+	if not play.play_action:
+		return
+	if protection.call_id == "boot":
+		protection.puller = off_by_role["RG" if protection.roll < 0.0 else "LG"]
+		(protection.puller.brain as Blocker).pulling = true
+	# Nobody on the edge can leave until he has seen who has the ball. The one
+	# a naked or boot comes at may believe the fake altogether.
+	for way: float in [-1.0, 1.0]:
+		var e := PassProtection.edge(self, way)
+		if e == null:
+			continue
+		var b := e.brain as DefenderBrain
+		b.bite_until = play.fake_time + (99 - e.data.awareness) * 0.008
+		if way == protection.roll and rng.randf() < 0.5 + (99 - e.data.awareness) * 0.015:
+			b.bite_until += rng.randf_range(0.3, 0.8)
+			_note("%s bites on the fake" % e.role)
+
+
 func snap() -> void:
 	if state != State.PRE_SNAP:
 		return
@@ -647,6 +867,7 @@ func snap() -> void:
 	var c: Player = off_by_role["C"]
 	var d := FieldGeo.hdist(qb.position, c.position)
 	ball.home_to(qb, c.position + Vector3(0, 0.3, 0), 0.1 + d * 0.06)
+	_set_line()
 	if play.kind == "run":
 		BlockSystem.assign_run(self)
 	input.reset()
@@ -699,6 +920,7 @@ func _step_live(dt: float) -> void:
 		Phase.MESH:
 			_step_mesh()
 		Phase.QB:
+			_read(qb)
 			if qb.position.z < los_z - 0.4:
 				_set_carrier(qb, true)      # he has crossed the line: a scramble
 			else:
@@ -763,7 +985,33 @@ func _step_mesh() -> void:
 			user = qb
 
 
+## The passer sets his feet and goes through his reads while he is in the
+## pocket. Sprinting out of it, rolling out or crossing the line ends that; so
+## does letting go of the ball.
+func _read(q: Player) -> void:
+	var inside := absf(q.position.x - ball_x) <= POCKET_HALF
+	var sprinting := input.sprint_held() and input.move_vector().length() >= 0.15
+	var rolling := protection.roll != 0.0 and not qb_moved
+	if q.reading:
+		if rolling or (sprinting and not inside):
+			q.reading = false
+	elif inside and not sprinting and not rolling:
+		q.reading = true
+	if not q.reading:
+		return
+	# His eyes: on the man he is about to throw to, else from one to the next.
+	var at := input.eyeing()
+	if at < 0 or receivers[at] == null:
+		var men: Array = receivers.filter(func(r: Player) -> bool: return r != null)
+		if men.is_empty():
+			return
+		at = receivers.find(men[int(time / 0.7) % men.size()])
+	var to := Steering.flat((receivers[at] as Player).position - q.position)
+	q.look_yaw = clampf(wrapf(atan2(-to.x, -to.z) - q.heading, -PI, PI), -1.2, 1.2)
+
+
 func _set_carrier(p: Player, fast: bool) -> void:
+	qb.reading = false
 	carrier = p
 	user = p
 	phase = Phase.CARRIER
@@ -784,7 +1032,7 @@ func qb_scrambling() -> bool:
 func _watch_scramble() -> void:
 	var wide := absf(qb.position.x - ball_x) > POCKET_HALF
 	var stepping_up := qb.position.z < los_z + 2.5 and qb.vel.z < -1.5
-	if not (qb_moved and (wide or stepping_up)):
+	if not ((qb_moved or protection.roll != 0.0) and (wide or stepping_up)):
 		scramble_t = -1.0
 		contain_spy = null
 		return
@@ -828,11 +1076,19 @@ func _control_user(_dt: float) -> void:
 		if dir.length() >= 0.15:
 			qb_moved = true
 			running = sprint
-			user.want_vel = dir * top * (1.0 if sprint else 0.62)
+			var pace := 1.0 if sprint else 0.62
+			if user.reading:
+				pace = READ_ESCAPE if sprint else READ_WALK
+			user.want_vel = dir * top * pace
 		elif step.length() >= 0.2:
 			qb_moved = true
 			_pocket_walk = true
 			user.want_vel = step * top * POCKET_WALK
+		elif not qb_moved and protection.roll != 0.0:
+			# A naked or boot: he rolls out by himself, ready to throw.
+			_pocket_walk = true
+			var to := Vector3(ball_x + protection.roll * ROLL_WIDE, 0.0, los_z + 6.0)
+			user.want_vel = Steering.arrive(user.position, FieldGeo.clamp_to_field(to, 3.0), top * ROLL_PACE)
 		elif not qb_moved:
 			# Hands off the sticks: take the drop for him.
 			var drop_z := los_z - play.qb_drop
@@ -1049,6 +1305,7 @@ func throw_to(index: int, power: float, style: int = -1) -> void:
 	var ft := maxf(dist / PassSolver.speed(style, qb.data.throw_power), 0.12)
 	ball.throw_pass(from, target, ft, recv, qb)
 	_note("throw to %s style %d dist %.1f flight %.2fs sigma %.2f" % [recv.role, style, dist, ft, sigma])
+	qb.reading = false
 	qb.play_timed("throw", 0.4)
 	qb.brain = Brain.new()
 	phase = Phase.AIR
@@ -1069,6 +1326,7 @@ func throw_away() -> void:
 	var target := Vector3(side * (FC.HALF_WIDTH + 4.0), 0.5, qb.position.z - 14.0)
 	var dist := FieldGeo.hdist(from, target)
 	ball.throw_pass(from, target, dist / PassSolver.speed(FC.TOUCH, qb.data.throw_power), null, qb)
+	qb.reading = false
 	qb.play_timed("throw", 0.4)
 	qb.brain = Brain.new()
 	phase = Phase.AIR

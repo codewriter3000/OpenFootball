@@ -11,6 +11,13 @@ static func all() -> Array[PlayData]:
 	return out
 
 
+## Everything a person may call. The CPU sticks to `all()` in a full game.
+static func for_people() -> Array[PlayData]:
+	var out := all()
+	out.append_array([pa_naked(), pa_boot()])
+	return out
+
+
 static func _base(name: String, formation: String, kind: String, blurb: String) -> PlayData:
 	var p := PlayData.new()
 	p.name = name
@@ -90,11 +97,44 @@ static func pa_post() -> PlayData:
 	var mesh := Vector2(0.5, -3.8)
 	p.play_action = true
 	p.qb_drop = -7.6
-	p.assign["QB"] = {"type": "qb_pa", "mesh": mesh}
+	p.assign["QB"] = {"type": "qb_pa", "mesh": mesh, "fake": 1.0}
 	p.assign["X"] = Routes.assign(f["X"], Routes.post(), false, 0)
 	p.assign["H"] = Routes.assign(f["H"], Routes.seam(), false, 1)
 	p.assign["Z"] = Routes.assign(f["Z"], Routes.dig(13.0), false, 2)
 	p.assign["Y"] = Routes.assign(f["Y"], Routes.drag(), false, 3)
+	p.assign["RB"] = Routes.absolute([Vector2(0.5, -3.6), Vector2(2.4, -1.3), Vector2(9.0, 2.0)], false, 4)
+	return p
+
+
+## Fake the run one way, roll the other with nobody in front. Quick throws at
+## three depths on the side he rolls to.
+static func pa_naked() -> PlayData:
+	var p := _base("PA Naked", "Singleback", "pass", "Fake right, roll left alone. Throw on the move.")
+	var f := p.positions
+	p.play_action = true
+	p.protection = "naked"
+	p.qb_drop = -7.0
+	p.assign["QB"] = {"type": "qb_pa", "mesh": Vector2(0.5, -3.8), "fake": 1.0}
+	p.assign["X"] = Routes.assign(f["X"], Routes.curl(13.0), true, 0)
+	p.assign["H"] = Routes.assign(f["H"], Routes.flat(), false, 1)
+	p.assign["Z"] = Routes.assign(f["Z"], Routes.post(), false, 2)
+	p.assign["Y"] = Routes.assign(f["Y"], Routes.crosser(), false, 3)
+	p.assign["RB"] = Routes.absolute([Vector2(0.5, -3.6), Vector2(2.4, -1.3), Vector2(9.0, 2.0)], false, 4)
+	return p
+
+
+## The same fake with a guard pulling out in front of him, and time to throw deep.
+static func pa_boot() -> PlayData:
+	var p := _base("PA Boot", "Singleback", "pass", "Fake right, roll left behind a pulling guard.")
+	var f := p.positions
+	p.play_action = true
+	p.protection = "boot"
+	p.qb_drop = -7.0
+	p.assign["QB"] = {"type": "qb_pa", "mesh": Vector2(0.5, -3.8), "fake": 1.0}
+	p.assign["X"] = Routes.assign(f["X"], Routes.corner(), false, 0)
+	p.assign["H"] = Routes.assign(f["H"], Routes.out(6.0), false, 1)
+	p.assign["Z"] = Routes.assign(f["Z"], Routes.post(), false, 2)
+	p.assign["Y"] = Routes.assign(f["Y"], Routes.crosser(), false, 3)
 	p.assign["RB"] = Routes.absolute([Vector2(0.5, -3.6), Vector2(2.4, -1.3), Vector2(9.0, 2.0)], false, 4)
 	return p
 

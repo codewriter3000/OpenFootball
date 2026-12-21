@@ -50,6 +50,11 @@ func _ready() -> void:
 	icons.camera = camera
 	root.add_child(icons)
 
+	var line := LineCallPanel.new()
+	line.game = game
+	line.camera = camera
+	root.add_child(line)
+
 	_build_scorebug(root)
 	_build_banner(root)
 	_build_hints(root)
@@ -438,6 +443,11 @@ func _hint_text(who: InputProvider) -> String:
 	match game.state:
 		FootballMatch.State.PRE_SNAP:
 			if game.input == who:
+				if human.menu.open != LineMenu.Open.NONE:
+					return ""
+				if game.can_call():
+					return "%s%s: Snap   ·   %s: Protection   ·   %s: Hot route   ·   %s: Joker   ·   %s: Play art" % [
+						tag, _g(human, "snap"), _g(human, "lb"), _g(human, "rb_line"), _g(human, "away"), _g(human, "art")]
 				return "%s%s: Snap   ·   %s: Play art   ·   %s: Pause" % [tag, _g(human, "snap"), _g(human, "art"), _g(human, "pause")]
 			if chasing:
 				return "%s%s: Pick your defender   ·   %s: Pause" % [tag, _g(human, "bumpers"), _g(human, "pause")]

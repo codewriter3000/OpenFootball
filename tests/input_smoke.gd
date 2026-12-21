@@ -190,7 +190,7 @@ func _process(dt: float) -> bool:
 					# keys, not whether a blitz happens to get home first.
 					forced_defense = true
 					_force_defense("Cover 2")
-				if game.state_t > 0.9:
+				if game.state_t > 0.9 and _calls_at_the_line([KEY_Q, KEY_A, KEY_R, KEY_E, KEY_J, KEY_K], "keyboard"):
 					_tap(KEY_SPACE)
 					_next("at the line with %s; pressed Space to snap" % game.play.name)
 			elif stage_t > 5.0:
@@ -263,6 +263,9 @@ func _process(dt: float) -> bool:
 			if game.state == FootballMatch.State.PRE_SNAP and game.state_t > 0.9:
 				if game.play.name != "PA Post":
 					_fail("gamepad: expected PA Post, got %s" % game.play.name)
+				if not _calls_at_the_line([[JOY_BUTTON_LEFT_SHOULDER], [JOY_BUTTON_DPAD_LEFT], [JOY_BUTTON_RIGHT_STICK],
+						[JOY_BUTTON_RIGHT_SHOULDER], [JOY_BUTTON_X], [JOY_BUTTON_A]], "gamepad"):
+					return false
 				_force_defense("Cover 3")
 				threw = false
 				_pad_tap(JOY_BUTTON_A)
@@ -386,6 +389,26 @@ func _process(dt: float) -> bool:
 		_fail("timed out in stage %d" % stage)
 		return _finish()
 	return false
+
+
+var _calls_started := false
+
+## At the line: protection menu, slide left, joker, hot route menu, the X
+## receiver, flat. The last press is also the snap button, and must not snap.
+## True once they have all been pressed and checked.
+func _calls_at_the_line(presses: Array, device: String) -> bool:
+	if not _calls_started:
+		_calls_started = true
+		steps = presses
+		return false
+	if not _work_through_steps():
+		return false
+	_calls_started = false
+	_expect(game.state == FootballMatch.State.PRE_SNAP, "%s: picking a flat snapped the ball" % device)
+	_expect(game.protection.call_id == "slide_right", "%s: expected a slide flipped to the right, got %s" % [device, game.protection.call_id])
+	_expect(game.play.assign["X"].get("route", "") == "flat", "%s: X was not sent to the flat" % device)
+	notes.append("%.1fs  %s: %s and a hot route called at the line" % [t, device, game.protection.call_id])
+	return true
 
 
 func _force_defense(def_name: String) -> void:

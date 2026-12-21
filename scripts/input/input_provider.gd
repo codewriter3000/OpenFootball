@@ -28,6 +28,17 @@ func sprint_held() -> bool:
 func snap_pressed() -> bool:
 	return false
 
+## A call at the line this tick, or {}:
+##   {"kind": "protection", "id": a PassProtection call}
+##   {"kind": "hot", "index": receiver button, "route": a RouteLibrary.HOT id}
+##   {"kind": "joker"}
+func line_call(_g: FootballMatch) -> Dictionary:
+	return {}
+
+## The receiver whose button is being held, or -1: where the passer looks.
+func eyeing() -> int:
+	return -1
+
 func confirm_pressed() -> bool:
 	return false
 

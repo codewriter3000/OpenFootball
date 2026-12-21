@@ -16,8 +16,9 @@ const MIN_GAP := 1.0
 ## Four down linemen, three linebackers, two corners, two deep safeties.
 static func base() -> Dictionary:
 	return {
-		"DE1": Vector2(-4.4, 0.9), "DT1": Vector2(-1.3, 0.9),
-		"DT2": Vector2(1.3, 0.9), "DE2": Vector2(5.2, 0.9),
+		# Left to right as the offense sees it: a 5, a 3, a 2i and a 9 technique.
+		"DE1": Vector2(-4.4, 0.9), "DT1": Vector2(-2.0, 0.9),
+		"DT2": Vector2(1.1, 0.9), "DE2": Vector2(5.2, 0.9),
 		"WLB": Vector2(-4.8, 4.6), "MLB": Vector2(0.0, 4.9), "SLB": Vector2(4.8, 4.6),
 		"CB1": Vector2(-18.0, 6.0), "CB2": Vector2(18.0, 6.0),
 		"FS": Vector2(-10.0, 14.0), "SS": Vector2(10.0, 14.0),

@@ -13,7 +13,8 @@ Everything here is original. The teams, players and art are fictional, and nothi
 - Full games: four quarters with a running clock, score, changes of possession, halftime, and sudden-death overtime.
 - Offense and defense are both playable. On defense you call the play, pick a defender, and chase, dive, shed blocks and play the ball yourself.
 - Keyboard, Xbox controllers and PlayStation controllers, with the right button names on screen for each. In a two-player game each person has their own device.
-- A play-call screen with play diagrams. Six offensive plays from two formations, and eight defensive calls from a 4-3 front (Cover 2, Tampa 2, Cover 3, Cover 1 Man, Man Blitz, Cover 4, Cover 2 Man, Goal Line).
+- A play-call screen with play diagrams. Eight offensive plays from two formations, and eight defensive calls from a 4-3 front (Cover 2, Tampa 2, Cover 3, Cover 1 Man, Man Blitz, Cover 4, Cover 2 Man, Goal Line).
+- Pass protection you can change at the line (slides, half-slides, man, fan, naked, boot and more), hot routes, and pass rushers with their own gaps, techniques and moves.
 - A play designer for both sides of the ball: make your own formations, dropback passes and defensive calls, save them, and call them in the game.
 - Passing with a button per receiver: tap to lob, hold for a bullet. The ball is led to where the receiver will be.
 - Three ways to catch it (aggressive, on the run, possession) and three ways to defend it (intercept, swat, hit the receiver). Whoever gets his hands to the ball first makes the play on it.
@@ -70,6 +71,9 @@ A PlayStation controller uses the same positions with its own names: Cross for A
 | Open the play designer (while picking a play) | F | Y | Triangle |
 | Snap | Space | A | Cross |
 | Show play art before the snap | Tab (hold) | LT | L2 |
+| At the line: protection menu | Q | LB | L1 |
+| At the line: hot route menu | E | RB | R1 |
+| At the line: joker (flip the slide) | R | Click right stick | R3 |
 | Throw to a receiver | J K L I O | X A B Y RB | Square Cross Circle Triangle R1 |
 | Step around the pocket | | Right stick (hold) | Right stick (hold) |
 | Sidestep a rusher | Q / E | Right stick (flick) | Right stick (flick) |
@@ -117,6 +121,34 @@ If you intercept a pass you run it back yourself, toward the camera.
 **Passing.** Each receiver has a coloured icon over his head showing his button. A quick tap throws a lob, a short press throws a touch pass, and holding the button about a third of a second throws a bullet. A ring fills round the icon while the button is down and names the pass you would throw by letting go. The quarterback cannot throw once he crosses the line of scrimmage. If you leave the sticks alone after the snap he takes his drop on his own.
 
 The left stick runs with him. The right stick is for the pocket: held, he walks that way with his eyes downfield, and a throw from there is more accurate than one on the run. Flicked, he sidesteps. A sidestep away from a rusher roughly halves the chance of a sack; one toward him does nothing.
+
+While he stands in the pocket he is going through his reads: ball up in both hands, head turning from one receiver to the next. He is slow to get moving like that, so the right stick is how he avoids a rusher. Sprinting out of the pocket or crossing the line ends it.
+
+**Calls at the line.** Before the snap on any pass play the quarterback can change the protection and the routes. Left and right are always the offense's. The ball cannot be snapped while a menu is open, and everything goes back to normal for the next play.
+
+In the protection menu, left, up and right make the calls on a page and down turns to the next one.
+
+| Call | What it does |
+|---|---|
+| 5-0 Man | Each lineman takes a man and stays with him. The usual call |
+| Slide Left / Right | All five linemen take the next gap that way. Strong on that side, weak behind it |
+| Half-Slide Left / Right | The center and that side slide; the other guard and tackle block man, and a back who stays in helps them |
+| Big on Big | Linemen take linemen, the back takes a blitzing linebacker |
+| Fan | Guards and tackles block out. Strong on the edges, weaker inside |
+| Tom | The tight end, or the back if there is none next to the line, bumps the edge rusher and then goes out |
+| Stay | The back and tight end stay in to block |
+| Scan | The back stays in and looks from the inside out on both sides |
+| Free Release | The back goes straight out instead of blocking |
+| Mike | Points out a linebacker, so the line is not late to him if he blitzes. Press again for the next one |
+| Naked (play action) | The quarterback rolls away from the fake with nobody in front of him |
+| Boot (play action) | The same with a guard pulling out to lead him |
+| Joker (its own button) | Flips a slide or half-slide to the other side |
+
+In the hot route menu, press a receiver's throw button, then left for a slant, right for an out, up for a go, down for a hitch, or K / A / Cross for a flat.
+
+When there are more rushers than blockers, the one left free is always the one furthest from the ball. On a naked it is the edge rusher on the side the quarterback rolls to.
+
+**Pass rush.** Every rusher has a gap (A to D, from the center out) and a technique, worked out from where he lines up. He goes through his gap with a bull rush, a speed rush, a swim or a rip, whichever suits him, and tries another if the first one stalls. How long a block lasts depends on both men's ratings, the move, the protection, and whether the blocker got square in front of him.
 
 **Catching.** Once the ball is away, the receiver it is going to shows three buttons. Press one before it arrives to tell him how to catch it; press nothing and he makes an ordinary catch.
 
@@ -230,7 +262,7 @@ godot --headless -s tests/trace_play.gd -- --play="PA Post" --defense="Cover 3" 
 
 ## Roadmap
 
-Roughly in order: live kickoff and punt returns, penalties and fumbles, timeouts and clock management, audibles and hot routes, a bigger playbook (and running plays in the designer), a season mode, real models and animation, sound.
+Roughly in order: live kickoff and punt returns, penalties and fumbles, timeouts and clock management, changing the play at the line, line stunts, a bigger playbook (and running plays in the designer), a season mode, real models and animation, sound.
 
 ## Contributing
 

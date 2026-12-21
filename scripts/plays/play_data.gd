@@ -8,14 +8,16 @@ extends RefCounted
 ## Assignment dictionaries, by "type":
 ##   route       points: Array[Vector2], settle: bool, button: int (-1 = none),
 ##               optional route: RouteLibrary id, optional chip: seconds he
-##               pass-blocks before releasing
+##               pass-blocks before releasing, optional tom: true if he
+##               chips the edge rusher on his side first
 ##   pass_block  -
 ##   run_block   -
 ##   stalk       receiver blocking a defensive back on a run
 ##   qb_pass     user controls the QB from the snap
 ##   qb_handoff  mesh: Vector2
 ##   qb_toss     to: Vector2 (where the QB steps after the pitch)
-##   qb_pa       mesh: Vector2 (fake handoff, then the user gets the QB)
+##   qb_pa       mesh: Vector2 (fake handoff, then the user gets the QB),
+##               fake: which way the fake goes, -1 left or 1 right
 ##   run         path: Array[Vector2] (followed until the exchange)
 ##   kick        the kicker: takes the snap and kicks (punt, field goal, extra point)
 
@@ -29,6 +31,7 @@ var assign := {}            # role -> Dictionary
 var qb_drop := -7.0         # play-space y the QB drops to when left alone
 var fake_time := 0.95       # play action: seconds until the user gets the QB
 var aim_x := 0.0            # run plays: x of the point of attack
+var protection := "man"     # pass plays: a PassProtection line call
 
 
 ## Returns a list of problems; empty means the play is legal.
@@ -76,7 +79,19 @@ func copy() -> PlayData:
 	p.qb_drop = qb_drop
 	p.fake_time = fake_time
 	p.aim_x = aim_x
+	p.protection = protection
 	return p
+
+
+## Play action: the side the quarterback rolls to on a naked or boot, away
+## from the run he has just faked.
+func roll_side() -> float:
+	var back: Dictionary = assign.get("RB", {})
+	var pts: Array = back.get("points", [])
+	var x: float = (pts[pts.size() - 1] as Vector2).x if not pts.is_empty() else 1.0
+	if assign.get("QB", {}).has("fake"):
+		x = assign["QB"]["fake"]
+	return -1.0 if x >= 0.0 else 1.0
 
 
 func is_kick() -> bool:

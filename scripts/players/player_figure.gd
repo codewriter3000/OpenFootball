@@ -12,7 +12,7 @@ const SKIN := [
 ]
 const KEYS := [
 	"hips_y", "hips_pitch", "hips_roll", "torso",
-	"lh", "rh", "lk", "rk", "ls", "rs", "lsz", "rsz", "le", "re",
+	"lh", "rh", "lk", "rk", "ls", "rs", "lsz", "rsz", "le", "re", "head", "hands_in",
 ]
 
 static var _meshes := {}
@@ -20,6 +20,7 @@ static var _mats := {}
 
 var hips: Node3D
 var torso: Node3D
+var head: Node3D
 var l_hip: Node3D
 var r_hip: Node3D
 var l_knee: Node3D
@@ -103,9 +104,10 @@ func build(team: TeamData, number: int, bulk: float, skin_idx: int) -> void:
 	_part(torso, _box(Vector3(0.44 * w, 0.52, 0.26 * w)), jersey, Vector3(0, 0.28, 0))
 	_part(torso, _box(Vector3(0.66 * w, 0.17, 0.33 * w)), jersey, Vector3(0, 0.50, 0))
 	_part(torso, _box(Vector3(0.12, 0.10, 0.12)), skin, Vector3(0, 0.62, 0))
-	_part(torso, _sphere(0.165), helmet, Vector3(0, 0.78, -0.01))
-	_part(torso, _box(Vector3(0.045, 0.03, 0.30)), accent, Vector3(0, 0.935, -0.01))
-	_part(torso, _box(Vector3(0.20, 0.11, 0.05)), dark, Vector3(0, 0.74, -0.165))
+	head = _pivot(torso, Vector3(0, 0.62, 0))
+	_part(head, _sphere(0.165), helmet, Vector3(0, 0.16, -0.01))
+	_part(head, _box(Vector3(0.045, 0.03, 0.30)), accent, Vector3(0, 0.315, -0.01))
+	_part(head, _box(Vector3(0.20, 0.11, 0.05)), dark, Vector3(0, 0.12, -0.165))
 
 	for side: float in [-1.0, 1.0]:
 		var sh := _pivot(torso, Vector3(0.37 * w * side, 0.50, 0))
@@ -248,6 +250,25 @@ func tick(dt: float, p: Player) -> void:
 			t["rs"] = 1.35
 			t["le"] = 0.35
 			t["re"] = 0.35
+		"read":
+			# Going through his reads: ball up by his chest in both hands, knees
+			# bent, feet never still, head turning from one man to the next.
+			_run_cycle(t, p, dt, 0.5)
+			var bounce := sin(clock * 11.0)
+			var still := 1.0 - clampf(p.vel.length() / 2.0, 0.0, 1.0)
+			t["hips_y"] = 0.90 + 0.015 * absf(bounce)
+			t["lh"] += 0.28 + 0.16 * maxf(0.0, bounce) * still
+			t["rh"] += 0.28 + 0.16 * maxf(0.0, -bounce) * still
+			t["lk"] += -0.5 - 0.35 * maxf(0.0, bounce) * still
+			t["rk"] += -0.5 - 0.35 * maxf(0.0, -bounce) * still
+			t["torso"] = -0.1
+			t["ls"] = 0.5
+			t["rs"] = 0.5
+			t["rsz"] = 0.0
+			t["le"] = 1.5
+			t["re"] = 1.5
+			t["hands_in"] = 0.85     # both hands meet on the ball
+			t["head"] = p.look_yaw
 		"throw":
 			_run_cycle(t, p, dt, 0.5)
 			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
@@ -478,11 +499,12 @@ func _apply(spin_yaw: float) -> void:
 	hips.position.y = cur["hips_y"]
 	hips.rotation = Vector3(cur["hips_pitch"], spin_yaw, cur["hips_roll"])
 	torso.rotation.x = cur["torso"]
+	head.rotation.y = cur["head"]
 	l_hip.rotation.x = cur["lh"]
 	r_hip.rotation.x = cur["rh"]
 	l_knee.rotation.x = cur["lk"]
 	r_knee.rotation.x = cur["rk"]
-	l_sh.rotation = Vector3(cur["ls"], 0.0, -cur["lsz"])
-	r_sh.rotation = Vector3(cur["rs"], 0.0, cur["rsz"])
+	l_sh.rotation = Vector3(cur["ls"], -cur["hands_in"], -cur["lsz"])
+	r_sh.rotation = Vector3(cur["rs"], cur["hands_in"], cur["rsz"])
 	l_el.rotation.x = cur["le"]
 	r_el.rotation.x = cur["re"]

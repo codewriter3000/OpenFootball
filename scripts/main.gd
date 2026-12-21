@@ -155,7 +155,7 @@ func start(config: Dictionary) -> void:
 		push_warning(problem)
 	var g := game
 	var use_book := func() -> void:
-		g.plays = OffensePlaybook.all() + book.play_data()
+		g.plays = OffensePlaybook.for_people() + book.play_data()
 		g.user_def_plays = DefensePlaybook.for_people() + book.def_play_data()
 	use_book.call()
 	book.changed.connect(use_book)

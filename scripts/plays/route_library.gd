@@ -33,6 +33,9 @@ const BACK := [
 	"swing_left", "swing_right", "flat_left", "flat_right", "go",
 	"corner", "angle", "bump", "curl", "wheel",
 ]
+## What a quarterback can change a route to at the line.
+const HOT := ["go", "slant", "out_5", "flat", "hitch"]
+const HOT_LABELS := {"go": "Go", "slant": "Slant", "out_5": "Out", "flat": "Flat", "hitch": "Hitch"}
 const SETTLES := ["curl", "hitch", "snag", "comeback", "bump"]
 ## Routes that have changed their name: what a saved playbook may still call them.
 const RENAMED := {"spot_curl": "hitch"}
@@ -169,6 +172,11 @@ static func _back_points(id: String, pos: Vector2, s: float) -> Array:
 			if absf(pos.x) > Formations.ATTACHED_X:
 				return [Vector2(pos.x, 5.0), Vector2(pos.x - s, 4.0)]
 			return [Vector2(s * 5.0, -1.8), Vector2(s * 5.5, 4.0)]
+		# Hot routes only: not on the designer's list for a back.
+		"flat": return _back_flat(pos, s)
+		"slant": return [Vector2(s * 5.0, -1.8), Vector2(s * 5.5, 1.5), Vector2(-s * 1.0, 7.0)]
+		"out_5": return [Vector2(s * 5.0, -1.8), Vector2(s * 5.5, 5.0), Vector2(s * 13.5, 5.3)]
+		"hitch": return [Vector2(s * 5.0, -1.8), Vector2(s * 5.5, 5.8), Vector2(s * 4.9, 4.7)]
 	return [Vector2(s * 5.0, -2.0), Vector2(s * 6.0, 3.0), Vector2(s * 6.0, 45.0)]
 
 
