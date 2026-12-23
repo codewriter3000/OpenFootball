@@ -53,6 +53,10 @@ func _initialize() -> void:
 		"test_double_teams", "test_pullers_arrive", "test_handoff_options", "test_pitch_options", "test_rpos",
 		"test_reading_the_end", "test_keep_button", "test_motion_rules", "test_motion_at_the_line", "test_defense_answers_motion",
 		"test_runs_round_trip", "test_version_two_playbook", "test_run_editor", "test_computer_calls_options",
+		"test_v3_fixture_loads", "test_clash_fixture_loads_today", "test_legacy_resolve_is_unchanged",
+		"test_v3_franchise_fixture_loads", "test_fixture_tests_need_their_files",
+		"test_checker_sees_what_is_left_out", "test_fixtures_are_never_written_to_the_saves",
+		"test_play_telemetry", "test_contact_and_the_box", "test_sim_report",
 	]:
 		_current = t
 		call(t)
@@ -5415,3 +5419,690 @@ func test_computer_calls_options() -> void:
 	_ok(n["option"] > n["run"] * 0.15 and n["option"] < n["run"] * 0.6, "options are about a quarter of its runs %s" % n)
 	_ok(n["rpo"] > n["pass"] * 0.06 and n["rpo"] < n["pass"] * 0.3, "RPOs are about an eighth of its passes %s" % n)
 	g.queue_free()
+
+
+# ------------------------------------------------------------------ saved files from older builds
+
+const Maker := preload("res://tools/make_fixtures.gd")
+const Checker := preload("res://tools/check_playbook.gd")
+const SimReport := preload("res://tests/sim_report.gd")
+const FIXTURE_TESTS := [
+	"test_v3_fixture_loads", "test_clash_fixture_loads_today", "test_legacy_resolve_is_unchanged",
+	"test_v3_franchise_fixture_loads",
+]
+const FIXTURE_FILES := [
+	"playbook_v3_under.json", "playbook_v3_clash.json", "legacy_resolve.json",
+	"franchise_v3.json", "franchise_v3_overalls.json",
+]
+
+## Where the saved files are kept. Only test_fixture_tests_need_their_files
+## ever points this anywhere else.
+var _fixtures := "res://tests/fixtures/"
+
+
+## What is in a file kept in tests/fixtures. One that is not there, or has
+## nothing in it, is a failure and comes back as "".
+func _fixture_text(file: String) -> String:
+	var text := FileAccess.get_file_as_string(_fixtures + file) if FileAccess.file_exists(_fixtures + file) else ""
+	_ok(text != "", "%s is in tests/fixtures" % file)
+	return text
+
+
+## A file kept in tests/fixtures, read as JSON. One that is missing or cannot
+## be read is a failure and comes back empty, so a test can stop there.
+func _fixture_json(file: String) -> Dictionary:
+	var text := _fixture_text(file)
+	if text == "":
+		return {}
+	var json := JSON.new()
+	var data: Variant = json.data if json.parse(text) == OK else null
+	var good := data is Dictionary and not (data as Dictionary).is_empty()
+	_ok(good, "%s can be read" % file)
+	return data if good else {}
+
+
+## A copy, in the cache folder, of a file kept in tests/fixtures. The files
+## there were saved by an older build and are never opened for writing.
+## Returns "", with a failure counted, when no copy could be made.
+func _fixture_copy(file: String) -> String:
+	var text := _fixture_text(file)
+	if text == "":
+		return ""
+	var path := OS.get_cache_dir().path_join("%s%s" % [_fixture_copy_prefix(), file])
+	_remove_playbook(path)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	_ok(f != null, "a copy of %s can be made to work on" % file)
+	if f == null:
+		return ""
+	f.store_string(text)
+	f.close()
+	return path
+
+
+func _fixture_copy_prefix() -> String:
+	return "open_football_fixture_%d_" % OS.get_process_id()
+
+
+## "name [formation]" for everything in one list of a playbook, in order.
+func _book_names(list: Array) -> Array[String]:
+	var out: Array[String] = []
+	for e: Variant in list:
+		if not e is Dictionary or not e.get("name") is String:
+			out.append("(not an entry)")
+		else:
+			out.append("%s [%s]" % [e["name"], e["formation"]] if (e as Dictionary).has("formation") else String(e["name"]))
+	return out
+
+
+## Loads a copy of a saved playbook and checks that everything in it is there
+## and usable, then saves something new to it and checks nothing was lost.
+## `want` is what the file is known to hold: list -> its names. Returns false
+## when the file is not there to be loaded or does not hold what it should,
+## which has by then been counted as a failure.
+func _book_fixture_loads(file: String, want: Dictionary) -> bool:
+	var raw := _fixture_json(file)
+	var path := _fixture_copy(file)
+	if raw.is_empty() or path == "":
+		_remove_playbook(path)
+		return false
+	var text := _fixture_text(file)
+	_ok(raw.get("version") is float and int(raw["version"]) == 3, "%s is a version 3 file" % file)
+	var book := CustomPlaybook.new(path)
+	book.load_file()
+	_ok(book.problems.is_empty(), "%s loads without complaint %s" % [file, book.problems])
+	_ok(FileAccess.get_file_as_string(path) == text, "%s: loading does not touch the file" % file)
+	var lists := func(b: CustomPlaybook) -> Dictionary:
+		return {"formations": b.formations, "plays": b.plays, "schemes": b.schemes, "def_formations": b.def_formations, "def_plays": b.def_plays}
+	var loaded: Dictionary = lists.call(book)
+	var whole := true
+	for key: String in want:
+		var had: Array = raw[key] if raw.get(key) is Array else []
+		var in_order := _book_names(loaded[key]) == _book_names(had)
+		var as_saved := _same_set(_book_names(loaded[key]), want[key])
+		whole = whole and in_order and as_saved
+		_ok(in_order, "%s: every one of the %s in the file is loaded, in order %s" % [file, key, _book_names(loaded[key])])
+		_ok(as_saved, "%s: and they are the %s it was saved with %s" % [file, key, _book_names(loaded[key])])
+	# Not only by name: every spot, route, block and job in the file is in what loaded.
+	var left_out := Checker.findings(raw, book)
+	_ok(left_out.is_empty(), "%s: nothing in the file is left out of what loads %s" % [file, left_out])
+	for p: PlayData in book.play_data():
+		_ok(p.validate().is_empty(), "%s: %s is a legal play %s" % [file, p.name, p.validate()])
+	for d: DefPlayData in book.def_play_data():
+		_ok(d.validate().is_empty() and d.assign.size() == 11, "%s: %s is a legal call %s" % [file, d.name, d.validate()])
+		_ok(d.resolve(OffensePlaybook.slants()).size() == 11, "%s: %s lines up against a play" % [file, d.name])
+
+	# Saving to it keeps all of it, just as it was.
+	var before := JSON.stringify(_book_parts(book))
+	var spare := _moved(Formations.shotgun(), {"RB": Vector2(-1.8, -5.0)})
+	_ok(book.save_formation("Spare Set", spare) == "", "%s: something new can be saved to it" % file)
+	var again := CustomPlaybook.new(path)
+	again.load_file()
+	_ok(again.problems.is_empty(), "%s: it loads again after that %s" % [file, again.problems])
+	_ok(CustomPlaybook.find(again.formations, "Spare Set") >= 0, "%s: with the new formation" % file)
+	_ok(again.remove(again.formations, "Spare Set") == "", "%s: which can be taken out again" % file)
+	_ok(JSON.stringify(_book_parts(again)) == before, "%s: and everything else exactly as it was" % file)
+	_remove_playbook(path)
+	return whole
+
+
+## What a playbook holds, reduced to what was saved: names, formations, spots,
+## routes, runs, blocks and jobs.
+func _book_parts(book: CustomPlaybook) -> Dictionary:
+	var out := {}
+	var lists := {"formations": book.formations, "plays": book.plays, "schemes": book.schemes, "def_formations": book.def_formations, "def_plays": book.def_plays}
+	for key: String in lists:
+		var rows: Array = []
+		for e: Dictionary in lists[key]:
+			var row := {}
+			for field: String in ["name", "formation", "routes", "motion", "spec", "blocks", "toward", "assigns"]:
+				if e.has(field):
+					row[field] = e[field]
+			if e.has("positions"):
+				var roles: Array = e["positions"].keys()
+				roles.sort()
+				var spots: Array[String] = []
+				for role: String in roles:
+					spots.append("%s %.2f %.2f" % [role, e["positions"][role].x, e["positions"][role].y])
+				row["positions"] = spots
+			rows.append(row)
+		out[key] = rows
+	return out
+
+
+func test_v3_fixture_loads() -> void:
+	var file := "playbook_v3_under.json"
+	var whole := _book_fixture_loads(file, {
+		"formations": ["Trips Right"],
+		"plays": [
+			"Trips Flood [Trips Right]", "Trips Counter [Trips Right]", "Trips Read [Trips Right]", "Trips RPO [Trips Right]",
+			"Gun Mesh [Shotgun]", "Gun Keeper [Shotgun]", "Single Iso [Singleback]", "Drive [Shotgun]",
+		],
+		"schemes": ["My Blocks"],
+		"def_formations": ["4-3 Under", "Big Nickel"],
+		"def_plays": [
+			"4-3 Under Cover 2 [4-3 Under]", "4-3 Under Tampa 2 [4-3 Under]", "4-3 Under Cover 3 [4-3 Under]",
+			"Big Nickel Fire [Big Nickel]",
+		],
+	})
+
+	if not whole:
+		return          # counted above: there is nothing here to look inside
+
+	# And what was saved is what comes back.
+	var path := _fixture_copy(file)
+	if path == "":
+		return
+	var book := CustomPlaybook.new(path)
+	book.load_file()
+	var plays := {}
+	for p: PlayData in book.play_data():
+		plays[p.name] = p
+	var calls := {}
+	for d: DefPlayData in book.def_play_data():
+		calls[d.name] = d
+	var there := plays.has_all(["Trips Flood", "Trips Counter", "Trips Read", "Trips RPO", "Gun Keeper", "Drive", "Single Iso"]) \
+		and calls.has_all(["4-3 Under Cover 2", "4-3 Under Cover 3", "4-3 Under Tampa 2", "Big Nickel Fire"]) \
+		and book.schemes.size() == 1 and CustomPlaybook.find(book.def_formations, "4-3 Under") >= 0
+	_ok(there, "every play, call, scheme and front it was saved with can be looked up %s %s" % [plays.keys(), calls.keys()])
+	if not there:
+		_remove_playbook(path)
+		return
+	var flood: PlayData = plays["Trips Flood"]
+	_ok(flood.kind == "pass" and flood.motion.get("role", "") == "H" and flood.assign["X"]["route"] == "comeback", "the pass keeps its motion and its routes")
+	_near((flood.at_snap()["H"] as Vector2).x, 9.0, "and where the motion ends")
+	var counter: PlayData = plays["Trips Counter"]
+	_ok(counter.kind == "run" and counter.guided and counter.option.is_empty() and counter.aim_x < 0.0, "the run is a drawn-up run to the left")
+	var read: PlayData = plays["Trips Read"]
+	_ok(read.kind == "run" and read.option.get("kind", "") == "handoff" and read.option.get("read", "") == "edge_right", "the option play still reads the right end")
+	var rpo: PlayData = plays["Trips RPO"]
+	_ok(rpo.kind == "rpo" and rpo.assign["Z"]["route"] == "slant" and rpo.assign["H"]["route"] == "bubble", "the RPO keeps its routes")
+	var keeper: PlayData = plays["Gun Keeper"]
+	_ok(keeper.kind == "rpo" and keeper.option.get("kind", "") == "rpo_keep" and keeper.motion.get("role", "") == "H", "the keeper is still one, with its motion")
+	_ok((plays["Drive"] as PlayData).formation == "Shotgun" and (plays["Drive"] as PlayData).assign["X"]["route"] == "comeback", "their own Drive is still theirs")
+	_ok((plays["Single Iso"] as PlayData).formation == "Singleback", "a run saved under a built-in formation stays there")
+	_ok(book.schemes[0]["blocks"].size() >= 5 and int(book.schemes[0]["toward"]) == -1, "the blocking scheme has its blocks and its side")
+
+	var under: Dictionary = book.def_formations[CustomPlaybook.find(book.def_formations, "4-3 Under")]["positions"]
+	_ok((under["SLB"] as Vector2).is_equal_approx(Vector2(5.0, 1.0)) and (under["DT2"] as Vector2).is_equal_approx(Vector2(0.8, 0.9)), "the 4-3 Under is where it was drawn")
+	var c2: DefPlayData = calls["4-3 Under Cover 2"]
+	_ok(c2.formation == "4-3 Under" and c2.assign["SLB"] == {"type": "man", "target": "Y"} and c2.align["SLB"]["over"] == "Y", "a man job in it lines up over his man")
+	_ok(c2.assign["WLB"]["type"] == "man" and not c2.align.has("WLB") and c2.assign["CB1"]["type"] == "zone", "beside a back's man and the zones")
+	var c3: DefPlayData = calls["4-3 Under Cover 3"]
+	_ok(c3.align.keys() == ["SS"] and (c3.positions["FS"] as Vector2).is_equal_approx(Vector2(0.0, 14.5)), "Cover 3 has its safeties where they were put")
+	var spots := c3.resolve(OffensePlaybook.slants())
+	_near((spots["SS"] as Vector2).x, (OffensePlaybook.slants().positions["Y"] as Vector2).x - 0.5, "and its strong safety goes out over the tight end")
+	_near((spots["SLB"] as Vector2).x, 5.0, "while the Sam stays on the line")
+	var tampa: DefPlayData = calls["4-3 Under Tampa 2"]
+	_ok(tampa.align.is_empty() and tampa.assign["WLB"].get("carry", false) and tampa.assign["MLB"]["deep"], "Tampa 2 is all zone, with its vertical hooks")
+	var fire: DefPlayData = calls["Big Nickel Fire"]
+	_ok(fire.assign["MLB"]["type"] == "rush" and fire.align.size() == 4 and fire.formation == "Big Nickel", "the nickel blitz sends its linebacker")
+	_ok(OffensePlaybook.with_saved(book.play_data()).filter(func(p: PlayData) -> bool: return p.name == "Drive").size() == 1, "and they are offered Drive once")
+	_remove_playbook(path)
+
+
+## A playbook whose names a later build may want for plays and formations of
+## its own. Everything in it is the person's, and stays.
+func test_clash_fixture_loads_today() -> void:
+	_book_fixture_loads("playbook_v3_clash.json", {
+		"formations": ["Heavy Wing"],
+		"plays": ["Counter [Heavy Wing]", "Trap [Heavy Wing]", "Power [Singleback]", "Draw [Shotgun]", "RB Screen [Shotgun]"],
+		"schemes": ["My Trap"],
+		"def_formations": ["4-3 Over", "Nickel 4-2-5", "Bear 46", "Under Front"],
+		"def_plays": [
+			"Sam Fire Zone [4-3 Over]", "Nickel Fire [Nickel 4-2-5]", "Bear Zero [Bear 46]",
+			"Tex Cover 1 [Under Front]", "Prevent Quarters [Prevent]",
+		],
+	})
+
+
+## The built-in calls line up against the built-in plays exactly where they
+## did when the table was written, as called and with both flipped. Exactly
+## is to the last digit: a spot that is out by the least a spot can be is a
+## failure.
+func test_legacy_resolve_is_unchanged() -> void:
+	var near := _table_spot("3.8000002,-17.4")
+	_ok(near == Vector2(3.8000002, -17.4) and near != Vector2(3.8, -17.4) and _table_spot("3.8,4.6") == Vector2(3.8, 4.6), "a spot is read to the last digit: the next number along is another spot")
+	_ok(_table_spot("3.8") == Vector2.INF and _table_spot(null) == Vector2.INF, "and what is not a spot is no spot on the field")
+
+	var table := _fixture_json("legacy_resolve.json")
+	_ok(table.size() == 400, "the table has every line-up it was written with (%d)" % table.size())
+	var calls := {}
+	for d: DefPlayData in DefensePlaybook.for_people():
+		calls["%s/%s" % [d.formation, d.name]] = d
+	var plays := {}
+	for p: PlayData in OffensePlaybook.for_people():
+		plays["%s/%s" % [p.formation, p.name]] = p
+	var seen := {}
+	var fine := 0
+	for key: String in table:
+		var parts := key.split("|")
+		var row: Variant = table[key]
+		var known := parts.size() == 3 and row is Dictionary and parts[2] in ["called", "mirrored"] and calls.has(parts[0]) and plays.has(parts[1])
+		_ok(known, "%s is still in the playbooks" % key)
+		if not known:
+			continue
+		var d: DefPlayData = calls[parts[0]]
+		var p: PlayData = plays[parts[1]]
+		seen[parts[0]] = true
+		var spots := d.mirrored().resolve(p.mirrored()) if parts[2] == "mirrored" else d.resolve(p)
+		var wrong := ""
+		for role: String in FC.DEF_ROLES:
+			var now: Vector2 = spots[role]
+			var was: Variant = row.get(role)
+			if now != _table_spot(was):
+				wrong += " %s %s,%s (was %s)" % [role, var_to_str(now.x), var_to_str(now.y), was]
+			if was is String:
+				for number: String in (was as String).split(","):
+					fine += int(number.get_slice(".", 1).length() > 4)
+		_ok(wrong == "" and spots.size() == 11, "%s lines up as it did:%s" % [key, wrong])
+	_ok(seen.size() == 8, "all eight calls are in it %s" % [seen.keys()])
+	_ok(fine > 0, "and the table holds spots that four decimal places would not have told apart (%d)" % fine)
+
+
+## The spot a line-up table means by "x,y". The numbers are written with every
+## digit they have, so the spot comes back as the very one that was written
+## down. Anything else is no spot at all.
+func _table_spot(text: Variant) -> Vector2:
+	if not text is String:
+		return Vector2.INF
+	var xy := (text as String).split(",")
+	return Vector2(xy[0].to_float(), xy[1].to_float()) if xy.size() == 2 else Vector2.INF
+
+
+func test_v3_franchise_fixture_loads() -> void:
+	var raw := _fixture_json("franchise_v3.json")
+	var table := _fixture_json("franchise_v3_overalls.json")
+	var path := _fixture_copy("franchise_v3.json")
+	if raw.is_empty() or table.is_empty() or path == "":
+		_remove_playbook(path)
+		return
+	var text := _fixture_text("franchise_v3.json")
+	_ok(raw.get("version") is float and int(raw["version"]) == 3, "the saved league is a version 3 file")
+	var f := Franchise.load_file(path)
+	_ok(f != null, "the saved league loads")
+	if f == null:
+		_remove_playbook(path)
+		return
+	_ok(FileAccess.get_file_as_string(path) == text, "loading does not touch the file")
+	_ok(f.teams.size() == 4 and f.season == 2 and f.phase == Franchise.Phase.REGULAR_SEASON and f.week == 2, "four teams, two weeks into the second season")
+	_ok(f.history.size() == 1 and f.user() != null and f.schedule.size() > 2, "with its history, its owner and its schedule")
+	for t: FranchiseTeam in f.teams:
+		_ok(t.players.size() == Ratings.ROSTER_SIZE and t.problems().is_empty(), "%s has a full roster %s" % [t.full_name(), t.problems()])
+	var everybody: Array[PlayerData] = []
+	for t: FranchiseTeam in f.teams:
+		everybody.append_array(t.players)
+	everybody.append_array(f.free_agents)
+	_ok(everybody.size() == table.size() and table.size() == 263, "every player is there (%d of %d)" % [everybody.size(), table.size()])
+	for p: PlayerData in everybody:
+		var was: Variant = table.get(str(p.id))
+		var same := was is Dictionary and was.get("ovr") is float and was.get("potential") is float and was.get("pos") is String and was.get("r") is Array
+		if same:
+			same = p.ovr == int(was["ovr"]) and p.potential == int(was["potential"]) and p.pos == String(was["pos"])
+			var r: Array = was["r"]
+			for i in 19:
+				same = same and i < r.size() and r[i] is float and int(p.get(PlayerData.RATINGS[i])) == int(r[i])
+		_ok(same, "%s (%s, id %d) is rated as he was: %d overall" % [p.full_name, p.pos, p.id, p.ovr])
+	_remove_playbook(path)
+
+
+## The four tests above are worth nothing if they pass when what they read is
+## gone. Each is run here against a folder where its files are missing, are
+## empty, are not saved files at all, or hold nothing of what they should,
+## and every time it has to count a failure, run to its end and leave no
+## copy behind in the cache folder.
+func test_fixture_tests_need_their_files() -> void:
+	var real := _fixtures
+	var kept := _failures
+	var counted := _checks
+	var folder := OS.get_cache_dir().path_join("open_football_no_fixtures_%d" % OS.get_process_id()) + "/"
+	DirAccess.make_dir_recursive_absolute(folder)
+	var caught := {}
+	var left_behind: Array[String] = []
+	# null: the file is not there at all.
+	var stand_ins := {"missing": null, "empty": "", "not a saved file": "nothing a game ever wrote", "a list": "[]", "bare": "{\"version\": 3}"}
+	for what: String in stand_ins:
+		for file: String in FIXTURE_FILES:
+			if FileAccess.file_exists(folder + file):
+				DirAccess.remove_absolute(folder + file)
+			if stand_ins[what] != null:
+				var f := FileAccess.open(folder + file, FileAccess.WRITE)
+				f.store_string(stand_ins[what])
+				f.close()
+		for t: String in FIXTURE_TESTS:
+			var failed: Array[String] = []
+			_failures = failed
+			_fixtures = folder
+			call(t)
+			_fixtures = real
+			_failures = kept
+			caught["%s, its files %s" % [t, what]] = failed.size()
+			for name: String in DirAccess.get_files_at(OS.get_cache_dir()):
+				if name.begins_with(_fixture_copy_prefix()):
+					left_behind.append("%s (%s, %s)" % [name, t, what])
+					DirAccess.remove_absolute(OS.get_cache_dir().path_join(name))
+	_checks = counted       # what those runs counted was about the stand-ins, not the game
+	for file: String in FIXTURE_FILES:
+		DirAccess.remove_absolute(folder + file)
+	DirAccess.remove_absolute(folder)
+	_ok(caught.size() == FIXTURE_TESTS.size() * stand_ins.size(), "every test was run against every kind of bad file (%d)" % caught.size())
+	for key: String in caught:
+		_ok(caught[key] > 0, "%s: it fails" % key)
+	_ok(left_behind.is_empty(), "and none of them leaves a copy behind %s" % [left_behind])
+	# The same tests, pointed back at the real files, find them.
+	_ok(_fixtures == real and _fixture_text(FIXTURE_FILES[0]) != "", "the real files are still where they were")
+
+
+## The playbook checker has to say so when part of a play is left out of what
+## loads, which the loader itself does without a word.
+func test_checker_sees_what_is_left_out() -> void:
+	var raw := _fixture_json("playbook_v3_under.json")
+	if raw.is_empty():
+		return
+	var path := OS.get_cache_dir().path_join("open_football_checker_%d.json" % OS.get_process_id())
+	# What is done to the file, the line the checker must print for it, and
+	# whether the loader says anything about it itself.
+	var cases := [
+		["nothing", func(_d: Dictionary) -> void: pass, "", false],
+		["a block the game does not know", func(d: Dictionary) -> void: d["schemes"][0]["blocks"]["C"]["block"] = "no_such_block",
+			"LOADED WITHOUT: My Blocks   blocks.C", false],
+		["a part of a call this build has no use for", func(d: Dictionary) -> void: d["def_plays"][0]["tech"] = {"DE1": "L5"},
+			"LOADED WITHOUT: 4-3 Under Cover 2   [4-3 Under]   tech", false],
+		["a job for a man who is not on the field", func(d: Dictionary) -> void: d["def_plays"][0]["assigns"]["NB"] = "man_H",
+			"LOADED WITHOUT: 4-3 Under Cover 2   [4-3 Under]   assigns.NB", false],
+		["a list this build does not read", func(d: Dictionary) -> void: d["stunts"] = [{"name": "Tex"}],
+			"NOT READ: \"stunts\"", false],
+		["a side that is not a side", func(d: Dictionary) -> void: d["schemes"][0]["toward"] = -3,
+			"LOADED CHANGED: My Blocks   toward", false],
+		["a front saved twice", func(d: Dictionary) -> void: d["def_formations"].append(d["def_formations"][0].duplicate(true)),
+			"NOT LOADED: 4-3 Under", true],
+		["a route under the name it used to have", func(d: Dictionary) -> void: d["plays"][0]["routes"]["X"] = "spot_curl", "", false],
+	]
+	for c: Array in cases:
+		var damaged: Dictionary = raw.duplicate(true)
+		(c[1] as Callable).call(damaged)
+		_remove_playbook(path)
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(JSON.stringify(damaged, "\t"))
+		f.close()
+		var book := CustomPlaybook.new(path)
+		book.load_file()
+		var found := Checker.findings(damaged, book)
+		_ok(book.problems.is_empty() != c[3], "%s: the loader %s %s" % [c[0], "complains" if c[3] else "says nothing", book.problems])
+		if c[2] == "":
+			_ok(found.is_empty(), "%s: the checker has nothing to report %s" % [c[0], found])
+		else:
+			var said := found.filter(func(line: String) -> bool: return line.begins_with(c[2]))
+			_ok(said.size() == 1 and found.size() == 1, "%s: the checker says so, and only that %s" % [c[0], found])
+	_remove_playbook(path)
+
+
+## The tool that wrote the saved files will not write into the folder the
+## game keeps its saves in, however that folder is named.
+func test_fixtures_are_never_written_to_the_saves() -> void:
+	var saves := ProjectSettings.globalize_path("user://").simplify_path()
+	for out: String in [
+		"", "user://", "user://franchises", saves, saves + "/", saves.path_join("franchises"),
+		saves.path_join("playbooks/../franchises"), saves.get_base_dir().path_join("nobody/..").path_join(saves.get_file()),
+		"/home/somebody/.local/share/godot/app_userdata/Some Game/franchises",
+	]:
+		_ok(Maker.refusal(out) != "", "'%s' is refused" % out)
+	for out: String in ["res://tests/fixtures_elsewhere", "/tmp/open_football_fixtures", "/tmp/app_userdata_copy/x", "fixtures_out"]:
+		_ok(Maker.refusal(out) == "", "'%s' is somewhere it may write (%s)" % [out, Maker.refusal(out)])
+	_ok(Maker.full_path("fixtures_out").is_absolute_path() and Maker.full_path("/a/b/../c/") == "/a/c", "a folder is known by its whole path (%s)" % Maker.full_path("fixtures_out"))
+
+
+# ------------------------------------------------------------------ what is written down about a play
+
+## One seeded snap of a built-in play against `d`, with the computer at the
+## controls. With `record` false nothing is written down about the play.
+func _snap_played(seed_value: int, play_name: String, d: DefPlayData, record: bool = true) -> FootballMatch:
+	var g := _match(seed_value)
+	_call(g, _play_named(g, play_name), d)
+	_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+	if not record:
+		g._tally = null
+	_run(g, 40.0, func() -> bool: return g.state == FootballMatch.State.POST_PLAY)
+	return g
+
+
+func test_play_telemetry() -> void:
+	# Runs: who was in the box, who rushed, who made the tackle and where.
+	var tackles := 0
+	for s in 8:
+		var g := _snap_played(1200 + s, "Inside Zone", DefensePlaybook.cover_3())
+		var r := g.last_result
+		_ok(g.state == FootballMatch.State.POST_PLAY and r.type == "run", "seed %d: the run is played out" % s)
+		_ok(r.def_name == "Cover 3" and r.def_formation == "4-3 Base" and r.play_id == "" and r.def_id == "", "seed %d: the call is written down" % s)
+		# It is aimed straight at the right guard: halfway between two gaps counts as the wider.
+		_ok(r.run_type == "inside_zone" and r.run_gap == 2 and r.is_carry() and not r.is_dropback(), "seed %d: it is an inside zone carry (%s, gap %d)" % [s, r.run_type, r.run_gap])
+		_ok(r.rushers == 4 and r.blitzers == 0 and r.droppers == 7, "seed %d: Cover 3 rushes its front four (%d, %d, %d)" % [s, r.rushers, r.blitzers, r.droppers])
+		_ok(r.box >= 6 and r.box <= 7, "seed %d: the box holds the front and the linebackers behind it, and nobody deep (%d)" % [s, r.box])
+		_ok(r.missed >= 0 and r.missed <= 11 and not r.pressure and r.throw_t < 0.0 and not r.sacked, "seed %d: no pass rush is written down for a run" % s)
+		if r.how == "tackle":
+			tackles += 1
+			_ok(r.tackler in FC.DEF_ROLES, "seed %d: the tackler is named (%s)" % [s, r.tackler])
+			_ok(r.tackler_pos in ["DL", "LB", "CB", "S"] and r.tackler_pos == PlayResult.group_of(g.def_by_role[r.tackler].home_role), "seed %d: with his position (%s)" % [s, r.tackler_pos])
+			_ok(not (r.tackler_blocked and r.tackler_unblocked), "seed %d: he was not both blocked and never blocked" % s)
+			_ok(is_finite(r.contact_depth) and r.contact_depth > -12.0 and r.contact_depth < 80.0, "seed %d: a tackle is never made without contact, and it is somewhere on the field (%.1f, gain %.1f)" % [s, r.contact_depth, r.gain])
+			_near(r.yards_after_contact, r.gain - r.contact_depth, "seed %d: yards after contact", 0.001)
+		else:
+			_ok(r.tackler == "" and r.tackler_pos == "", "seed %d: nobody is given a tackle that was not made" % s)
+		g.queue_free()
+	_ok(tackles >= 5, "most of those runs ended in a tackle (%d of 8)" % tackles)
+
+	# Passes: the rush, the throw and the pressure.
+	var thrown := 0
+	for s in 8:
+		var blitz := s % 2 == 1
+		var g := _snap_played(1300 + s, "Curl Flat", DefensePlaybook.man_blitz() if blitz else DefensePlaybook.cover_3())
+		var r := g.last_result
+		_ok(r.rushers == (6 if blitz else 4) and r.blitzers == (2 if blitz else 0) and r.rushers + r.droppers == 11, "seed %d: the rushers are counted (%d, %d)" % [s, r.rushers, r.blitzers])
+		_ok(r.box >= r.rushers and r.box <= 9, "seed %d: and they are all in the box (%d)" % [s, r.box])
+		_ok(r.def_formation == ("4-3 Pressure" if blitz else "4-3 Base") and r.run_type in ["", "scramble"] and r.run_gap == 0, "seed %d: a pass has no run written down" % s)
+		_ok(r.is_dropback() and not r.is_carry(), "seed %d: it is a dropback" % s)
+		_ok(r.sacked == (r.type == "sack") and r.pressure == (r.pressure_t >= 0.0), "seed %d: sack and pressure agree with themselves" % s)
+		if r.type in ["complete", "incomplete", "interception"]:
+			thrown += 1
+			_ok(r.throw_t > 0.3 and r.throw_t < 12.0, "seed %d: the throw is timed (%.2f)" % [s, r.throw_t])
+			_ok(not r.pressure or r.pressure_t <= r.throw_t, "seed %d: pressure comes before the throw" % s)
+		else:
+			_ok(r.throw_t < 0.0, "seed %d: no throw is timed when there was none" % s)
+		if r.type == "complete" and r.how == "tackle":
+			_ok(is_finite(r.contact_depth) and r.tackler in FC.DEF_ROLES, "seed %d: the catch is tackled by somebody, somewhere" % s)
+		if r.type == "incomplete":
+			_ok(r.tackler == "" and is_nan(r.contact_depth) and r.yards_after_contact == 0.0, "seed %d: an incompletion has no tackle" % s)
+		g.queue_free()
+	_ok(thrown >= 5, "most of those passes were thrown (%d of 8)" % thrown)
+
+	# An RPO that is handed off is a carry, not a scramble.
+	var give := _scripted(1400, "RPO Slant")
+	_run(give, 12.0, func() -> bool: return give.state == FootballMatch.State.POST_PLAY)
+	var gr := give.last_result
+	_ok(gr.play_kind == "rpo" and gr.type == "run" and gr.run_type == "rpo_give" and gr.is_carry() and not gr.is_dropback(), "an RPO handed off is a carry (%s, %s)" % [gr.type, gr.run_type])
+	give.queue_free()
+	var scramble := _scripted(1401, "Slants")
+	_freeze_defense(scramble)
+	_run(scramble, 3.0, func() -> bool: return scramble.phase == FootballMatch.Phase.QB)
+	(scramble.input as Scripted).mv = Vector2(0.6, 1.0)
+	(scramble.input as Scripted).sprint = true
+	_run(scramble, 4.0, func() -> bool: return scramble.phase == FootballMatch.Phase.CARRIER)
+	(scramble.input as Scripted).move = Player.Move.DIVE
+	_run(scramble, 3.0, func() -> bool: return scramble.state == FootballMatch.State.POST_PLAY)
+	var sr := scramble.last_result
+	_ok(sr.type == "run" and sr.run_type == "scramble" and sr.is_dropback() and not sr.is_carry(), "a quarterback running out of a pass is a scramble (%s, %s)" % [sr.type, sr.run_type])
+	_ok(sr.tackler == "" and is_nan(sr.contact_depth) and sr.missed == 0, "and going down by himself is nobody's tackle")
+	scramble.queue_free()
+
+	# Writing it down rolls nothing and changes nothing: the same seed played
+	# with nothing written down ends the same way, with the dice where they were.
+	for pair: Array in [["Inside Zone", DefensePlaybook.cover_3(), 1200], ["Curl Flat", DefensePlaybook.man_blitz(), 1301], ["RPO Slant", DefensePlaybook.cover_1(), 1500], ["Speed Option", DefensePlaybook.cover_2(), 1501]]:
+		var a := _snap_played(pair[2], pair[0], pair[1])
+		var b := _snap_played(pair[2], pair[0], pair[1], false)
+		_ok(a.rng.state == b.rng.state and (a.input as BotInput).rng.state == (b.input as BotInput).rng.state, "%s: writing the play down draws nothing" % pair[0])
+		_ok(a.last_result.type == b.last_result.type and a.last_result.end_yards == b.last_result.end_yards and a.time == b.time, "%s: and changes nothing" % pair[0])
+		_ok(b.last_result.rushers == 0 and b.last_result.def_name == "" and is_nan(b.last_result.contact_depth), "%s: (the second time nothing was written down)" % pair[0])
+		a.queue_free()
+		b.queue_free()
+	# Nor does the note made as the ball is snapped, which both of those had.
+	var lined := _match(1502)
+	_call(lined, _play_named(lined, "PA Boot"), DefensePlaybook.man_blitz())
+	var dice := lined.rng.state
+	lined._start_tally()
+	lined._watch_rush()
+	_ok(lined.rng.state == dice and lined._tally.rushers == 6, "counting the defense at the snap draws nothing")
+	lined.queue_free()
+
+
+## An inside zone run stopped as the back takes the ball, with every defender
+## cleared away but the free safety, who is put `far` yards in front of him
+## and goes for him there and then: on his feet from within reach, leaving
+## them from further off. Returns the game with that one try made.
+func _one_try(seed_value: int, far: float, on_a_try: bool = false) -> FootballMatch:
+	var g := _scripted(seed_value, "Inside Zone")
+	_run(g, 6.0, func() -> bool: return g.phase == FootballMatch.Phase.CARRIER)
+	if on_a_try:
+		g.drive.is_try = true
+		g.drive.line_to_gain = 100.0
+	var rb := g.carrier
+	for x: Player in g.defense:
+		x.release_block()
+		x.brain = Brain.new()
+		x.position = Vector3(x.position.x, 0, -45.0)
+	var fs: Player = g.def_by_role["FS"]
+	rb.vel = Vector3(0, 0, -7.0)
+	fs.position = rb.position + Vector3(0, 0, -far)
+	fs.vel = Vector3.ZERO
+	fs.act = Player.Act.FREE
+	fs.tackle_cd = 0.0
+	if far > 1.05:
+		fs.start_lunge(Vector3(0, 0, 1))
+	g._check_tackles()
+	return g
+
+
+func test_contact_and_the_box() -> void:
+	# A dive from out of reach that brings him down is where he was met; one
+	# that comes up empty is a miss and no contact.
+	var dives := {"made": 0, "missed": 0}
+	for s in 24:
+		var g := _one_try(1600 + s, 1.8)
+		var rb := g.carrier
+		_ok(rb != null and rb == g.ball.holder, "seed %d: the back has the ball when the safety dives" % s)
+		if g.state == FootballMatch.State.LIVE:
+			dives["missed"] += 1
+			_ok(is_nan(g._tally.contact_depth) and g._tally.missed == 1 and g._tally.tackler == "", "seed %d: a dive that misses is a miss, and no contact" % s)
+		else:
+			dives["made"] += 1
+			var r := g.last_result
+			_ok(r.how == "tackle" and r.tackler == "FS" and r.tackler_pos == "S" and r.missed == 0, "seed %d: the diving safety made the tackle" % s)
+			_ok(is_finite(r.contact_depth), "seed %d: and that is contact, though he was never within arm's reach" % s)
+			_near(r.contact_depth, FieldGeo.yards_from_z(rb.position.z) - r.start_yards, "seed %d: made where the back was" % s, 0.001)
+			_near(r.yards_after_contact, r.gain - r.contact_depth, "seed %d: with the yards after it counted from there" % s, 0.001)
+		g.queue_free()
+	_ok(dives["made"] >= 3 and dives["missed"] >= 3, "some of those dives got him and some did not %s" % dives)
+
+	# On a try the play counts for no yards, but the yards after contact are
+	# still the ground he covered after it.
+	var tries := 0
+	for s in 12:
+		var g := _one_try(1700 + s, 0.9, true)
+		if g.state != FootballMatch.State.LIVE:
+			tries += 1
+			var r := g.last_result
+			_ok(r.outcome == "try_failed" and r.gain == 0.0 and r.contact_depth < -1.0, "seed %d: he is stopped well short on the try, for no yards in the book (%.1f)" % [s, r.contact_depth])
+			_near(r.yards_after_contact, (r.end_yards - r.start_yards) - r.contact_depth, "seed %d: yards after contact are what he really ran" % s, 0.001)
+			_ok(absf(r.yards_after_contact) < 1.0, "seed %d: which is next to nothing for a man tackled where he was met (%.2f)" % [s, r.yards_after_contact])
+		g.queue_free()
+	_ok(tries >= 3, "the try was stopped by that tackle often enough to tell (%d of 12)" % tries)
+
+	# The box: the men within six yards of the line and seven of the ball.
+	var boxes := {}
+	for d: DefPlayData in DefensePlaybook.for_people():
+		for name: String in ["Inside Zone", "Slants"]:
+			var g := _match(1800)
+			_call(g, _play_named(g, name), d)
+			g._start_tally()
+			var inside: Array[String] = []
+			for x: Player in g.defense:
+				if g.los_z - x.position.z <= 6.0 and absf(x.position.x - g.ball_x) <= 7.0:
+					inside.append(x.role)
+			_ok(g._tally.box == inside.size(), "%s against %s: the box is counted (%d, %s)" % [d.name, name, g._tally.box, inside])
+			var front := 0
+			for role: String in FC.DL_ROLES:
+				front += int(role in inside)
+			_ok(front == 4 and not "CB1" in inside and not "CB2" in inside, "%s against %s: the linemen are in it and the corners are not %s" % [d.name, name, inside])
+			boxes["%s|%s" % [d.name, name]] = inside
+			g.queue_free()
+	var seven: Array = boxes.get("Cover 3|Inside Zone", [])
+	_ok(_same_set(seven, ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB"]), "a 4-3 with its linebackers at home has seven in the box %s" % [seven])
+	var light: Array = boxes.get("Cover 2 Man|Slants", [])
+	_ok(light.size() < 7 and light.size() >= 4, "a linebacker who walks out over a slot receiver is out of it %s" % [light])
+	var sizes := {}
+	for key: String in boxes:
+		sizes[boxes[key].size()] = true
+	_ok(sizes.size() >= 3, "so the count tells one look from another %s" % [sizes.keys()])
+
+
+## A play as a simulation logs it.
+func _logged(type: String, run_type: String, gain: float, more: Dictionary = {}) -> PlayResult:
+	var r := PlayResult.new()
+	r.type = type
+	r.run_type = run_type
+	r.gain = gain
+	r.def_name = "Cover 3"
+	r.def_formation = "4-3 Base"
+	for key: String in more:
+		r.set(key, more[key])
+	return r
+
+
+func test_sim_report() -> void:
+	var carry := _logged("run", "inside_zone", 4.0, {"box": 7, "tackler": "MLB", "tackler_pos": "LB", "contact_depth": 1.0, "yards_after_contact": 3.0, "missed": 1})
+	var keeper := _logged("run", "rpo_give", 12.0, {"box": 6, "play_kind": "rpo"})
+	var thrown := _logged("complete", "", 8.0, {"play_kind": "pass", "rushers": 4, "throw_t": 1.5})
+	var rpo_thrown := _logged("incomplete", "rpo", 0.0, {"play_kind": "rpo", "rushers": 6, "throw_t": 1.0})
+	var log: Array[PlayResult] = [
+		carry, keeper, thrown, rpo_thrown,
+		_logged("run", "toss", -2.0, {"box": 7, "tackler": "DE1", "tackler_pos": "DL", "contact_depth": -2.5, "yards_after_contact": 0.5}),
+		_logged("sack", "", -6.0, {"play_kind": "pass", "rushers": 6, "pressure": true, "free_rusher": "SS", "sacked": true}),
+		_logged("run", "scramble", 3.0, {"play_kind": "rpo", "rushers": 4}),
+		_logged("run", "inside_zone", 0.0, {"box": 8, "outcome": "try_good", "contact_depth": 1.0}),
+	]
+	_ok(carry.is_carry() and not carry.is_protected() and keeper.is_carry(), "a carry is not a dropback of any kind")
+	_ok(thrown.is_dropback() and thrown.is_protected(), "a pass is a dropback the line protected")
+	_ok(rpo_thrown.is_dropback() and not rpo_thrown.is_protected(), "an RPO thrown is a dropback the line run-blocked for")
+
+	var report: Dictionary = SimReport.build(log)
+	_ok(report["plays"] == 8 and report["tries_left_out"] == 1, "a try is left out of the tables")
+	var runs: Dictionary = report["runs"]
+	var all: Dictionary = runs["overall"]
+	_ok(all["carries"] == 3 and all["contacted"] == 2, "three carries, two of them met by a tackler")
+	_near(all["mean"], 14.0 / 3.0, "yards a carry")
+	_near(all["median"], 4.0, "the middle carry")
+	_near(all["contact_depth"], -0.75, "contact depth is averaged over the carries that had contact")
+	_near(all["yards_after_contact"], 1.75, "as are the yards after it")
+	_near(all["pct_zero_or_less"], 100.0 / 3.0, "one carry in three went nowhere")
+	_near(all["missed_per_carry"], 1.0 / 3.0, "missed tackles a carry")
+	_ok(_same_set(runs["by_type"].keys(), ["inside_zone", "rpo_give", "toss"]), "runs are split by the kind of run %s" % [runs["by_type"].keys()])
+	_ok(runs["by_call"].keys() == ["Cover 3 [4-3 Base]"], "and by the call they were run against")
+	_ok(_same_set(runs["by_box"].keys(), ["6", "7"]), "and by the men in the box %s" % [runs["by_box"].keys()])
+	_ok(runs["by_box"]["7"]["carries"] == 2 and runs["by_box"]["6"]["carries"] == 1, "two against seven, one against six")
+	_near(runs["by_box"]["7"]["mean"], 1.0, "yards a carry against seven")
+	_ok(runs["tackles"]["made"] == 2 and runs["tackles"]["no_tackler"] == 1, "two tackles and a run nobody stopped")
+	_near(runs["tackles"]["by_group"]["LB"]["share"], 50.0, "half the tackles were a linebacker's")
+
+	var passes: Dictionary = report["passes"]
+	var every: Dictionary = passes["overall"]
+	_ok(every["dropbacks"] == 4 and every["sacks"] == 1 and every["scrambles"] == 1 and every["attempts"] == 2, "four dropbacks: two thrown, a sack and a scramble")
+	_near(every["sack_pct"], 25.0, "one dropback in four was a sack")
+	_near(every["pressure_pct"], 25.0, "and one was pressured")
+	_near(every["time_to_throw"], 1.25, "time to throw is averaged over the two that were thrown")
+	# The two RPO dropbacks had no protection to leave anybody free, so the
+	# free rusher is one in two and not one in four.
+	_ok(every["protected"] == 2 and every["free_rushers"] == 1, "two of them had a protection, and one of those left a man free")
+	_near(every["free_rusher_pct"], 50.0, "the free-rusher rate is counted over those two")
+	var six: Dictionary = passes["by_rushers"]["6+"]
+	_ok(six["dropbacks"] == 2 and six["protected"] == 1, "against six rushers: a pass and an RPO")
+	_near(six["free_rusher_pct"], 100.0, "and the one protection there was left a man free")
+	var five: Dictionary = passes["by_rushers"]["5"]
+	_ok(five["dropbacks"] == 0 and five["free_rusher_pct"] == null and five["time_to_throw"] == null, "a group with nothing in it has no rates to show")

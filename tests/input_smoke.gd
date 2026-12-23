@@ -7,7 +7,8 @@ extends SceneTree
 ## keyboard and runs it, then makes a formation and a play with the gamepad.
 ## Then an option play is flipped and kept, and a run and an option play are made,
 ## one with each device.
-## Saved plays go to a temporary file, never to the real playbook.
+## Saved plays go to a temporary file, never to the real playbook, and the
+## franchise folder is a temporary one too.
 ## It cannot prove a physical controller works. A real controller plugged in
 ## while it runs is ignored.
 ##
@@ -32,6 +33,7 @@ var was_paused := false
 var forced_defense := false
 var started_new_drive := false
 var book_path := ""
+var league_dir := ""
 var designer: PlayDesigner
 var steps: Array = []          # presses still to make: a Key, or [JoyButton]
 var made_up := ""
@@ -40,6 +42,16 @@ var made_up := ""
 func _remove_book() -> void:
 	if FileAccess.file_exists(book_path):
 		DirAccess.remove_absolute(book_path)
+
+
+## The folder franchises would be saved to, were this ever to save one: empty
+## and removed, so that nothing of the kind is left behind.
+func _remove_leagues() -> void:
+	var d := DirAccess.open(league_dir)
+	if d != null:
+		for f: String in d.get_files():
+			d.remove(f)
+		DirAccess.remove_absolute(league_dir)
 
 
 ## Makes the next press in `steps`, spaced out like a person's. True once done.
@@ -85,8 +97,10 @@ func _initialize() -> void:
 	InputSetup.listen_to_one_pad(PAD)
 	book_path = OS.get_cache_dir().path_join("open_football_smoke_%d.json" % OS.get_process_id())
 	_remove_book()
+	league_dir = OS.get_cache_dir().path_join("open_football_smoke_leagues_%d" % OS.get_process_id())
 	main = load("res://main.tscn").instantiate()
 	main.set("book_path", book_path)
+	main.set("franchise_dir", league_dir)
 	main.set("start_mode", "practice")
 	root.add_child(main)
 
@@ -619,6 +633,7 @@ func _finish() -> bool:
 		_key(code, false)
 	paused = false
 	_remove_book()
+	_remove_leagues()
 	print("")
 	for n: String in notes:
 		print("  %s" % n)

@@ -1,0 +1,1333 @@
+{
+	"def_formations": [
+		{
+			"name": "4-3 Under",
+			"positions": {
+				"CB1": [
+					-18.0,
+					6.0
+				],
+				"CB2": [
+					18.0,
+					6.0
+				],
+				"DE1": [
+					-4.4,
+					0.9
+				],
+				"DE2": [
+					3.3,
+					0.9
+				],
+				"DT1": [
+					-2.0,
+					0.9
+				],
+				"DT2": [
+					0.8,
+					0.9
+				],
+				"FS": [
+					-10.0,
+					14.0
+				],
+				"MLB": [
+					1.6,
+					4.6
+				],
+				"SLB": [
+					5.0,
+					1.0
+				],
+				"SS": [
+					10.0,
+					14.0
+				],
+				"WLB": [
+					-2.6,
+					4.6
+				]
+			}
+		},
+		{
+			"name": "Big Nickel",
+			"positions": {
+				"CB1": [
+					-18.0,
+					6.0
+				],
+				"CB2": [
+					18.0,
+					6.0
+				],
+				"DE1": [
+					-4.4,
+					0.9
+				],
+				"DE2": [
+					5.2,
+					0.9
+				],
+				"DT1": [
+					-2.0,
+					0.9
+				],
+				"DT2": [
+					1.1,
+					0.9
+				],
+				"FS": [
+					0.0,
+					14.0
+				],
+				"MLB": [
+					2.4,
+					4.6
+				],
+				"SLB": [
+					-9.0,
+					5.0
+				],
+				"SS": [
+					7.0,
+					9.0
+				],
+				"WLB": [
+					-2.4,
+					4.6
+				]
+			}
+		}
+	],
+	"def_plays": [
+		{
+			"assigns": {
+				"CB1": "flat_left",
+				"CB2": "flat_right",
+				"DE1": "rush",
+				"DE2": "rush",
+				"DT1": "rush",
+				"DT2": "rush",
+				"FS": "deep_half_left",
+				"MLB": "hook_mid_short",
+				"SLB": "man_Y",
+				"SS": "deep_half_right",
+				"WLB": "man_RB"
+			},
+			"formation": "4-3 Under",
+			"name": "4-3 Under Cover 2",
+			"positions": {
+				"CB1": [
+					-18.0,
+					6.0
+				],
+				"CB2": [
+					18.0,
+					6.0
+				],
+				"DE1": [
+					-4.4,
+					0.9
+				],
+				"DE2": [
+					3.3,
+					0.9
+				],
+				"DT1": [
+					-2.0,
+					0.9
+				],
+				"DT2": [
+					0.8,
+					0.9
+				],
+				"FS": [
+					-10.0,
+					14.0
+				],
+				"MLB": [
+					1.6,
+					4.6
+				],
+				"SLB": [
+					5.0,
+					1.0
+				],
+				"SS": [
+					10.0,
+					14.0
+				],
+				"WLB": [
+					-2.6,
+					4.6
+				]
+			}
+		},
+		{
+			"assigns": {
+				"CB1": "flat_left",
+				"CB2": "flat_right",
+				"DE1": "rush",
+				"DE2": "rush",
+				"DT1": "rush",
+				"DT2": "rush",
+				"FS": "deep_half_left",
+				"MLB": "deep_mid_hole",
+				"SLB": "vhook_right",
+				"SS": "deep_half_right",
+				"WLB": "vhook_left"
+			},
+			"formation": "4-3 Under",
+			"name": "4-3 Under Tampa 2",
+			"positions": {
+				"CB1": [
+					-18.0,
+					6.0
+				],
+				"CB2": [
+					18.0,
+					6.0
+				],
+				"DE1": [
+					-4.4,
+					0.9
+				],
+				"DE2": [
+					3.3,
+					0.9
+				],
+				"DT1": [
+					-2.0,
+					0.9
+				],
+				"DT2": [
+					0.8,
+					0.9
+				],
+				"FS": [
+					-10.0,
+					14.0
+				],
+				"MLB": [
+					1.0,
+					5.6
+				],
+				"SLB": [
+					5.0,
+					1.0
+				],
+				"SS": [
+					10.0,
+					14.0
+				],
+				"WLB": [
+					-2.6,
+					4.6
+				]
+			}
+		},
+		{
+			"assigns": {
+				"CB1": "deep_third_left",
+				"CB2": "deep_third_right",
+				"DE1": "rush",
+				"DE2": "rush",
+				"DT1": "rush",
+				"DT2": "rush",
+				"FS": "deep_third_mid",
+				"MLB": "hook_mid",
+				"SLB": "flat_right",
+				"SS": "man_Y",
+				"WLB": "hook_left"
+			},
+			"formation": "4-3 Under",
+			"name": "4-3 Under Cover 3",
+			"positions": {
+				"CB1": [
+					-18.0,
+					6.0
+				],
+				"CB2": [
+					18.0,
+					6.0
+				],
+				"DE1": [
+					-4.4,
+					0.9
+				],
+				"DE2": [
+					3.3,
+					0.9
+				],
+				"DT1": [
+					-2.0,
+					0.9
+				],
+				"DT2": [
+					0.8,
+					0.9
+				],
+				"FS": [
+					0.0,
+					14.5
+				],
+				"MLB": [
+					1.6,
+					4.6
+				],
+				"SLB": [
+					5.0,
+					1.0
+				],
+				"SS": [
+					9.0,
+					7.0
+				],
+				"WLB": [
+					-2.6,
+					4.6
+				]
+			}
+		},
+		{
+			"assigns": {
+				"CB1": "man_X",
+				"CB2": "man_Z",
+				"DE1": "rush",
+				"DE2": "rush",
+				"DT1": "rush",
+				"DT2": "rush",
+				"FS": "deep_third_mid",
+				"MLB": "rush",
+				"SLB": "man_H",
+				"SS": "man_Y",
+				"WLB": "man_RB"
+			},
+			"formation": "Big Nickel",
+			"name": "Big Nickel Fire",
+			"positions": {
+				"CB1": [
+					-18.0,
+					6.0
+				],
+				"CB2": [
+					18.0,
+					6.0
+				],
+				"DE1": [
+					-4.4,
+					0.9
+				],
+				"DE2": [
+					5.2,
+					0.9
+				],
+				"DT1": [
+					-2.0,
+					0.9
+				],
+				"DT2": [
+					1.1,
+					0.9
+				],
+				"FS": [
+					0.0,
+					14.0
+				],
+				"MLB": [
+					2.4,
+					4.6
+				],
+				"SLB": [
+					-9.0,
+					5.0
+				],
+				"SS": [
+					7.0,
+					9.0
+				],
+				"WLB": [
+					-2.4,
+					4.6
+				]
+			}
+		}
+	],
+	"formations": [
+		{
+			"name": "Trips Right",
+			"positions": {
+				"C": [
+					0.0,
+					-0.7
+				],
+				"H": [
+					13.0,
+					-1.6
+				],
+				"LG": [
+					-1.4,
+					-0.7
+				],
+				"LT": [
+					-2.8,
+					-0.7
+				],
+				"QB": [
+					0.0,
+					-5.0
+				],
+				"RB": [
+					1.8,
+					-5.0
+				],
+				"RG": [
+					1.4,
+					-0.7
+				],
+				"RT": [
+					2.8,
+					-0.7
+				],
+				"X": [
+					-18.0,
+					-0.7
+				],
+				"Y": [
+					4.3,
+					-0.7
+				],
+				"Z": [
+					18.0,
+					-1.6
+				]
+			}
+		}
+	],
+	"plays": [
+		{
+			"formation": "Trips Right",
+			"motion": {
+				"kind": "short",
+				"role": "H",
+				"x": 9.0
+			},
+			"name": "Trips Flood",
+			"positions": {
+				"C": [
+					0.0,
+					-0.7
+				],
+				"H": [
+					13.0,
+					-1.6
+				],
+				"LG": [
+					-1.4,
+					-0.7
+				],
+				"LT": [
+					-2.8,
+					-0.7
+				],
+				"QB": [
+					0.0,
+					-5.0
+				],
+				"RB": [
+					1.8,
+					-5.0
+				],
+				"RG": [
+					1.4,
+					-0.7
+				],
+				"RT": [
+					2.8,
+					-0.7
+				],
+				"X": [
+					-18.0,
+					-0.7
+				],
+				"Y": [
+					4.3,
+					-0.7
+				],
+				"Z": [
+					18.0,
+					-1.6
+				]
+			},
+			"routes": {
+				"H": "drag",
+				"RB": "flat_right",
+				"X": "comeback",
+				"Y": "in_5",
+				"Z": "curl"
+			}
+		},
+		{
+			"formation": "Trips Right",
+			"name": "Trips Counter",
+			"positions": {
+				"C": [
+					0.0,
+					-0.7
+				],
+				"H": [
+					13.0,
+					-1.6
+				],
+				"LG": [
+					-1.4,
+					-0.7
+				],
+				"LT": [
+					-2.8,
+					-0.7
+				],
+				"QB": [
+					0.0,
+					-5.0
+				],
+				"RB": [
+					1.8,
+					-5.0
+				],
+				"RG": [
+					1.4,
+					-0.7
+				],
+				"RT": [
+					2.8,
+					-0.7
+				],
+				"X": [
+					-18.0,
+					-0.7
+				],
+				"Y": [
+					4.3,
+					-0.7
+				],
+				"Z": [
+					18.0,
+					-1.6
+				]
+			},
+			"spec": {
+				"blocks": {
+					"C": {
+						"block": "down",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 1,
+						"who": "auto"
+					},
+					"H": {
+						"block": "stalk",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"LG": {
+						"block": "down",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 1,
+						"who": "auto"
+					},
+					"LT": {
+						"block": "down",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 1,
+						"who": "auto"
+					},
+					"RG": {
+						"block": "kick",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": -1,
+						"who": "auto"
+					},
+					"RT": {
+						"block": "pull",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": -1,
+						"who": "auto"
+					},
+					"X": {
+						"block": "stalk",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"Y": {
+						"block": "hinge",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"Z": {
+						"block": "stalk",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					}
+				},
+				"motion": {},
+				"option": {},
+				"routes": {},
+				"run": {
+					"carrier": "RB",
+					"gap": -3,
+					"track": "counter",
+					"type": "handoff"
+				}
+			}
+		},
+		{
+			"formation": "Trips Right",
+			"name": "Trips Read",
+			"positions": {
+				"C": [
+					0.0,
+					-0.7
+				],
+				"H": [
+					13.0,
+					-1.6
+				],
+				"LG": [
+					-1.4,
+					-0.7
+				],
+				"LT": [
+					-2.8,
+					-0.7
+				],
+				"QB": [
+					0.0,
+					-5.0
+				],
+				"RB": [
+					1.8,
+					-5.0
+				],
+				"RG": [
+					1.4,
+					-0.7
+				],
+				"RT": [
+					2.8,
+					-0.7
+				],
+				"X": [
+					-18.0,
+					-0.7
+				],
+				"Y": [
+					4.3,
+					-0.7
+				],
+				"Z": [
+					18.0,
+					-1.6
+				]
+			},
+			"spec": {
+				"blocks": {
+					"C": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"H": {
+						"block": "stalk",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"LG": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"LT": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"RG": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"RT": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"X": {
+						"block": "stalk",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"Y": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"Z": {
+						"block": "stalk",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					}
+				},
+				"motion": {},
+				"option": {
+					"kind": "handoff",
+					"pitch": "",
+					"read": "edge_right"
+				},
+				"routes": {},
+				"run": {
+					"carrier": "RB",
+					"gap": -1,
+					"track": "zone",
+					"type": "handoff"
+				}
+			}
+		},
+		{
+			"formation": "Trips Right",
+			"name": "Trips RPO",
+			"positions": {
+				"C": [
+					0.0,
+					-0.7
+				],
+				"H": [
+					13.0,
+					-1.6
+				],
+				"LG": [
+					-1.4,
+					-0.7
+				],
+				"LT": [
+					-2.8,
+					-0.7
+				],
+				"QB": [
+					0.0,
+					-5.0
+				],
+				"RB": [
+					1.8,
+					-5.0
+				],
+				"RG": [
+					1.4,
+					-0.7
+				],
+				"RT": [
+					2.8,
+					-0.7
+				],
+				"X": [
+					-18.0,
+					-0.7
+				],
+				"Y": [
+					4.3,
+					-0.7
+				],
+				"Z": [
+					18.0,
+					-1.6
+				]
+			},
+			"spec": {
+				"blocks": {
+					"C": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"LG": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"LT": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"RG": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"RT": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"X": {
+						"block": "stalk",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"Y": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					}
+				},
+				"motion": {},
+				"option": {
+					"kind": "rpo",
+					"pitch": "",
+					"read": "backer_right"
+				},
+				"routes": {
+					"H": "bubble",
+					"Z": "slant"
+				},
+				"run": {
+					"carrier": "RB",
+					"gap": -1,
+					"track": "zone",
+					"type": "handoff"
+				}
+			}
+		},
+		{
+			"formation": "Shotgun",
+			"motion": {},
+			"name": "Gun Mesh",
+			"positions": {
+				"C": [
+					0.0,
+					-0.7
+				],
+				"H": [
+					-9.0,
+					-1.6
+				],
+				"LG": [
+					-1.4,
+					-0.7
+				],
+				"LT": [
+					-2.8,
+					-0.7
+				],
+				"QB": [
+					0.0,
+					-5.0
+				],
+				"RB": [
+					1.8,
+					-5.0
+				],
+				"RG": [
+					1.4,
+					-0.7
+				],
+				"RT": [
+					2.8,
+					-0.7
+				],
+				"X": [
+					-18.0,
+					-0.7
+				],
+				"Y": [
+					9.0,
+					-1.6
+				],
+				"Z": [
+					18.0,
+					-0.7
+				]
+			},
+			"routes": {
+				"H": "drag",
+				"RB": "flat_right",
+				"X": "slant",
+				"Y": "drag",
+				"Z": "corner"
+			}
+		},
+		{
+			"formation": "Shotgun",
+			"name": "Gun Keeper",
+			"positions": {
+				"C": [
+					0.0,
+					-0.7
+				],
+				"H": [
+					-9.0,
+					-1.6
+				],
+				"LG": [
+					-1.4,
+					-0.7
+				],
+				"LT": [
+					-2.8,
+					-0.7
+				],
+				"QB": [
+					0.0,
+					-5.0
+				],
+				"RB": [
+					1.8,
+					-5.0
+				],
+				"RG": [
+					1.4,
+					-0.7
+				],
+				"RT": [
+					2.8,
+					-0.7
+				],
+				"X": [
+					-18.0,
+					-0.7
+				],
+				"Y": [
+					9.0,
+					-1.6
+				],
+				"Z": [
+					18.0,
+					-0.7
+				]
+			},
+			"spec": {
+				"blocks": {
+					"C": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"H": {
+						"block": "stalk",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"LG": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"LT": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"RG": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"RT": {
+						"block": "zone",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"X": {
+						"block": "stalk",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					}
+				},
+				"motion": {
+					"kind": "short",
+					"role": "H",
+					"x": -6.0
+				},
+				"option": {
+					"kind": "rpo_keep",
+					"pitch": "",
+					"read": "edge_left"
+				},
+				"routes": {
+					"Y": "flat",
+					"Z": "slant"
+				},
+				"run": {
+					"carrier": "RB",
+					"gap": 1,
+					"track": "zone",
+					"type": "handoff"
+				}
+			}
+		},
+		{
+			"formation": "Singleback",
+			"name": "Single Iso",
+			"positions": {
+				"C": [
+					0.0,
+					-0.7
+				],
+				"H": [
+					-10.0,
+					-1.6
+				],
+				"LG": [
+					-1.4,
+					-0.7
+				],
+				"LT": [
+					-2.8,
+					-0.7
+				],
+				"QB": [
+					0.0,
+					-1.8
+				],
+				"RB": [
+					0.0,
+					-6.5
+				],
+				"RG": [
+					1.4,
+					-0.7
+				],
+				"RT": [
+					2.8,
+					-0.7
+				],
+				"X": [
+					-18.0,
+					-0.7
+				],
+				"Y": [
+					4.3,
+					-0.7
+				],
+				"Z": [
+					17.0,
+					-1.6
+				]
+			},
+			"spec": {
+				"blocks": {
+					"C": {
+						"block": "drive",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"H": {
+						"block": "stalk",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"LG": {
+						"block": "combo",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 1,
+						"who": "auto"
+					},
+					"LT": {
+						"block": "drive",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"RG": {
+						"block": "drive",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"RT": {
+						"block": "out",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 1,
+						"who": "auto"
+					},
+					"X": {
+						"block": "stalk",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					},
+					"Y": {
+						"block": "out",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 1,
+						"who": "auto"
+					},
+					"Z": {
+						"block": "stalk",
+						"gap": 0,
+						"then": "look",
+						"type": "block",
+						"way": 0,
+						"who": "auto"
+					}
+				},
+				"motion": {},
+				"option": {},
+				"routes": {},
+				"run": {
+					"carrier": "RB",
+					"gap": 2,
+					"track": "dive",
+					"type": "handoff"
+				}
+			}
+		},
+		{
+			"formation": "Shotgun",
+			"motion": {},
+			"name": "Drive",
+			"positions": {
+				"C": [
+					0.0,
+					-0.7
+				],
+				"H": [
+					-9.0,
+					-1.6
+				],
+				"LG": [
+					-1.4,
+					-0.7
+				],
+				"LT": [
+					-2.8,
+					-0.7
+				],
+				"QB": [
+					0.0,
+					-5.0
+				],
+				"RB": [
+					1.8,
+					-5.0
+				],
+				"RG": [
+					1.4,
+					-0.7
+				],
+				"RT": [
+					2.8,
+					-0.7
+				],
+				"X": [
+					-18.0,
+					-0.7
+				],
+				"Y": [
+					9.0,
+					-1.6
+				],
+				"Z": [
+					18.0,
+					-0.7
+				]
+			},
+			"routes": {
+				"H": "drag",
+				"RB": "flat_right",
+				"X": "comeback",
+				"Y": "in_5",
+				"Z": "curl"
+			}
+		}
+	],
+	"schemes": [
+		{
+			"blocks": {
+				"C": {
+					"block": "down",
+					"gap": 0,
+					"then": "look",
+					"type": "block",
+					"way": 1,
+					"who": "auto"
+				},
+				"H": {
+					"block": "stalk",
+					"gap": 0,
+					"then": "look",
+					"type": "block",
+					"way": 0,
+					"who": "auto"
+				},
+				"LG": {
+					"block": "down",
+					"gap": 0,
+					"then": "look",
+					"type": "block",
+					"way": 1,
+					"who": "auto"
+				},
+				"LT": {
+					"block": "down",
+					"gap": 0,
+					"then": "look",
+					"type": "block",
+					"way": 1,
+					"who": "auto"
+				},
+				"RG": {
+					"block": "kick",
+					"gap": 0,
+					"then": "look",
+					"type": "block",
+					"way": -1,
+					"who": "auto"
+				},
+				"RT": {
+					"block": "pull",
+					"gap": 0,
+					"then": "look",
+					"type": "block",
+					"way": -1,
+					"who": "auto"
+				},
+				"X": {
+					"block": "stalk",
+					"gap": 0,
+					"then": "look",
+					"type": "block",
+					"way": 0,
+					"who": "auto"
+				},
+				"Y": {
+					"block": "hinge",
+					"gap": 0,
+					"then": "look",
+					"type": "block",
+					"way": 0,
+					"who": "auto"
+				},
+				"Z": {
+					"block": "stalk",
+					"gap": 0,
+					"then": "look",
+					"type": "block",
+					"way": 0,
+					"who": "auto"
+				}
+			},
+			"name": "My Blocks",
+			"toward": -1
+		}
+	],
+	"version": 3
+}

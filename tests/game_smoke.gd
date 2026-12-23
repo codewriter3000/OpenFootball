@@ -7,7 +7,8 @@ extends SceneTree
 ## designer can be saved and called. It ends with a snap of one-player
 ## football against the computer.
 ##
-## Saved plays go to a temporary file, never to the real playbook.
+## Saved plays go to a temporary file, never to the real playbook, and the
+## franchise folder is a temporary one too.
 ## It cannot prove a physical controller works. A real controller plugged in
 ## while it runs is ignored.
 ##
@@ -28,6 +29,7 @@ var stage_t := 0.0
 var failures: Array[String] = []
 var notes: Array[String] = []
 var book_path := ""
+var league_dir := ""
 var off := 1                   # which player (1 = keyboard, 2 = pad) has the ball
 var def := 2
 var first_chaser: Player = null
@@ -48,8 +50,10 @@ func _initialize() -> void:
 	InputSetup.listen_to_one_pad(PAD)
 	book_path = OS.get_cache_dir().path_join("open_football_game_smoke_%d.json" % OS.get_process_id())
 	_remove_book()
+	league_dir = OS.get_cache_dir().path_join("open_football_game_smoke_leagues_%d" % OS.get_process_id())
 	main = load("res://main.tscn").instantiate()
 	main.set("book_path", book_path)
+	main.set("franchise_dir", league_dir)
 	main.set("_seed", 11)
 	root.add_child(main)
 
@@ -57,6 +61,16 @@ func _initialize() -> void:
 func _remove_book() -> void:
 	if FileAccess.file_exists(book_path):
 		DirAccess.remove_absolute(book_path)
+
+
+## The folder franchises would be saved to, were this ever to save one: empty
+## and removed, so that nothing of the kind is left behind.
+func _remove_leagues() -> void:
+	var d := DirAccess.open(league_dir)
+	if d != null:
+		for f: String in d.get_files():
+			d.remove(f)
+		DirAccess.remove_absolute(league_dir)
 
 
 # ------------------------------------------------------------------ input
@@ -433,6 +447,7 @@ func _finish() -> bool:
 	_axis(JOY_AXIS_LEFT_Y, 0.0)
 	paused = false
 	_remove_book()
+	_remove_leagues()
 	print("")
 	for n: String in notes:
 		print("  %s" % n)

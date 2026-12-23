@@ -71,7 +71,27 @@ func _initialize() -> void:
 			print("   * %s" % e)
 		var r := g.last_result
 		print("--> %s  (%s, gain %.1f)" % [r.summary(), r.how, r.gain])
+		_telemetry(r)
 	quit(0)
+
+
+## What was written down about the play: the call, the front, the rush, the tackle.
+func _telemetry(r: PlayResult) -> void:
+	print("    call: play_id '%s' def_id '%s' def '%s' [%s] stunt '%s' protection '%s' commit '%s' side %d hit %d" % [
+		r.play_id, r.def_id, r.def_name, r.def_formation, r.stunt_id, r.protection_id, r.commit, r.commit_side, r.commit_hit])
+	print("    front: box %d rushers %d blitzers %d droppers %d open_gaps %d unblocked_l2 %d fooled %d" % [
+		r.box, r.rushers, r.blitzers, r.droppers, r.open_gaps, r.unblocked_l2, r.fooled])
+	print("    run: run_type '%s' run_gap %d hole_gap %d hole_filled %s hole_owner '%s'" % [
+		r.run_type, r.run_gap, r.hole_gap, r.hole_filled, r.hole_owner])
+	print("    rush: pressure %s at %s throw at %s free_rusher '%s' sacked %s" % [
+		r.pressure, _when(r.pressure_t), _when(r.throw_t), r.free_rusher, r.sacked])
+	var depth := "none" if is_nan(r.contact_depth) else "%+.1f" % r.contact_depth
+	print("    tackle: tackler '%s' (%s) fit '%s' blocked %s unblocked %s contact_depth %s missed %d yards_after_contact %.1f" % [
+		r.tackler, r.tackler_pos, r.tackler_fit, r.tackler_blocked, r.tackler_unblocked, depth, r.missed, r.yards_after_contact])
+
+
+func _when(t: float) -> String:
+	return "never" if t < 0.0 else "%.2fs" % t
 
 
 func _line(g: FootballMatch) -> void:

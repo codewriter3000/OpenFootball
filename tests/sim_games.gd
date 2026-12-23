@@ -4,8 +4,13 @@ extends SceneTree
 ##
 ##   godot --headless -s tests/sim_games.gd -- --games=20 --seed=1 --quarter=300
 ##
+## Add --verbose for every game's scoring, and --json=PATH to write the numbers
+## to a file as well (nothing is written unless a path is given).
+##
 ## Exits non-zero if a game does not finish, a play gets stuck, or a number
 ## falls outside its band.
+
+const SimReport := preload("res://tests/sim_report.gd")
 
 const DT := 1.0 / 60.0
 
@@ -28,6 +33,7 @@ func _initialize() -> void:
 	var seed_value := 1
 	var quarter := 300.0
 	var verbose := false
+	var json_path := ""
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--games="):
 			games = int(a.trim_prefix("--games="))
@@ -35,6 +41,8 @@ func _initialize() -> void:
 			seed_value = int(a.trim_prefix("--seed="))
 		elif a.begins_with("--quarter="):
 			quarter = float(a.trim_prefix("--quarter="))
+		elif a.begins_with("--json="):
+			json_path = a.trim_prefix("--json=")
 		elif a == "--verbose":
 			verbose = true
 
@@ -47,6 +55,7 @@ func _initialize() -> void:
 	var stuck := 0
 	var failed := false
 	var problems: Array[String] = []
+	var every_play: Array[PlayResult] = []
 
 	for n in games:
 		var g := FootballMatch.new()
@@ -88,6 +97,7 @@ func _initialize() -> void:
 				print("    %s" % line)
 		t["points"] += r.score[0] + r.score[1]
 		t["plays"] += g.play_log.size()
+		every_play.append_array(g.play_log)
 		t["possessions"] += possessions[0]
 		if r.quarter >= GameState.OVERTIME:
 			t["overtimes"] += 1
@@ -143,13 +153,17 @@ func _initialize() -> void:
 		t["punts"], t["downs"], t["ints"], t["returns"], t["pick_sixes"], t["safeties"]])
 	print("  overtime games %d   ties %d" % [t["overtimes"], t["ties"]])
 	print("")
+	var banded := {}
 	for key: String in BANDS:
 		var band: Array = BANDS[key]
 		var v: float = s[key]
 		var ok := v >= float(band[0]) and v <= float(band[1])
 		if not ok:
 			failed = true
+		banded[key] = {"value": v, "low": band[0], "high": band[1], "ok": ok}
 		print("  %-28s %6.1f   expected %5.1f to %5.1f   %s" % [key, v, band[0], band[1], "ok" if ok else "OUT OF BAND"])
+	var report := SimReport.build(every_play)
+	SimReport.show(report)
 	print("")
 	for line: String in problems:
 		print("FAIL: %s" % line)
@@ -163,4 +177,10 @@ func _initialize() -> void:
 		print("FAIL: no interception was ever returned")
 		failed = true
 	print("RESULT: %s" % ("FAIL" if failed else "PASS"))
+	if json_path != "":
+		SimReport.save_json(json_path, {
+			"script": "sim_games", "games": games, "finished": finished, "seed": seed_value, "quarter": quarter,
+			"stuck_plays": stuck, "totals": t, "bands": banded, "problems": problems, "report": report,
+			"result": "FAIL" if failed else "PASS",
+		})
 	quit(1 if failed else 0)

@@ -45,6 +45,8 @@ const CONTEST_LEAD := 0.26     # seconds before he would touch it that a coverin
 const CONTEST_RANGE := 2.2     # and how near the receiver he has to be to go up with him
 const CONTACT_GAP := 0.4        # seconds apart before two men meeting again is a new contact
 const DEAD_BALL := 0.9         # seconds, at most, a pass that got away is watched before the whistle
+const BOX_DEPTH := 6.0         # a defender this close to the line at the snap,
+const BOX_HALF := 7.0          # and this close to the ball, is counted in the box
 
 var visual := true
 var manual_step := false       # true = the owner calls step() itself
@@ -153,6 +155,11 @@ var _catch_ready := false      # the receiver has started going for the ball
 var _loose_until := -1.0       # a pass that got away: when it is whistled dead if it has not landed
 var _strafer: Player = null
 var _ball_player: Player = null
+## What has been noticed about the play in progress: who rushed, who got home,
+## who made the tackle. It becomes the play's result. Nothing is rolled for it
+## and nothing on the field reads it back.
+var _tally: PlayResult = null
+var _tied_up := {}             # the defenders a blocker has had hold of on this play
 
 
 func _ready() -> void:
@@ -1119,6 +1126,7 @@ func snap() -> void:
 		def_input.reset()
 	user = null
 	_felt.clear()
+	_start_tally()
 	snapped.emit()
 
 
@@ -1200,6 +1208,7 @@ func _step_live(dt: float) -> void:
 			continue
 		p.brain.tick(p, self, dt)
 	BlockSystem.update(self, dt)
+	_watch_rush()
 	for p: Player in players:
 		p.integrate(dt)
 	_separate()
@@ -1743,6 +1752,9 @@ func throw_away() -> void:
 
 ## A pass has just left the passer's hand: nothing has been called for it yet.
 func _pass_away() -> void:
+	if _tally != null:
+		_tally.throw_t = time
+		_tally.contact_depth = NAN      # from here it is whoever catches it that is met
 	catch_style = FC.CATCH_NONE
 	catch_grade = CatchState.Grade.NONE
 	catch_called = -1.0
@@ -2126,6 +2138,7 @@ func _check_tackles() -> void:
 		if d.hit_on_catch and style == FC.TACKLE_CONSERVATIVE:
 			chance = maxf(chance, 0.9)      # he was waiting for him
 		var made := rng.randf() < chance
+		_tally_try(c, dist <= reach, made)
 		_note("%s tackle attempt on %s at %.1f yds, style %d, chance %.2f: %s" % [d.role, c.role, dist, style, chance, "made" if made else "broken"])
 		var big_hit := style == FC.TACKLE_AGGRESSIVE or d.hit_on_catch
 		_feel_tackle(c, d, (1.0 if big_hit else 0.8) if made else 0.55)
@@ -2164,6 +2177,7 @@ func _check_tackles() -> void:
 					d.knock_down(1.6, "tackle")
 					c.vel *= 0.45
 					c.knock_down(99.0, "down_front")
+			_tally_tackler(d, blocked)
 			_end_play("tackle", _spot_in_play(spot, c.position))
 			return
 		# Broken tackle.
@@ -2284,12 +2298,140 @@ func is_run_context() -> bool:
 	return play != null and play.run_look() and phase != Phase.AIR
 
 
+# ---------------------------------------------------------------- the record of a play
+
+## The ball is snapped: writes down what was called and how the defense stood.
+func _start_tally() -> void:
+	var t := PlayResult.new()
+	t.def_name = def_play.name
+	t.def_formation = def_play.formation
+	t.run_type = _run_drawn_up()
+	if play.run_look():
+		t.run_gap = _nearest_gap(play.aim_x)
+	for d: Player in defense:
+		if los_z - d.position.z <= BOX_DEPTH and absf(d.position.x - ball_x) <= BOX_HALF:
+			t.box += 1
+		var b := d.brain as DefenderBrain
+		if b != null and b.kind == DefenderBrain.Kind.RUSH:
+			t.rushers += 1
+			if d.home_role not in FC.DL_ROLES:
+				t.blitzers += 1
+		else:
+			t.droppers += 1
+	_tally = t
+	_tied_up.clear()
+
+
+## The run a play is drawn up as, before anybody knows who ends up with the
+## ball (see PlayResult.run_type).
+func _run_drawn_up() -> String:
+	if not play.run_look():
+		return ""
+	match String(play.option.get("kind", "")):
+		"handoff":
+			return "read_option"
+		"pitch":
+			return "pitch_option"
+		"rpo", "rpo_keep":
+			return "rpo"
+	var how: String = play.assign.get("QB", {}).get("type", "")
+	if play.pass_look:
+		return "draw"
+	if how == "qb_toss":
+		return "toss"
+	if how == "qb_run":
+		return "qb_run"
+	if not play.guided:
+		return "inside_zone"        # the one hand-off that is not drawn up man by man
+	if play.motion.get("kind", "") == "jet" and play.motion.get("role", "") == play.carrier:
+		return "jet"
+	return "handoff"
+
+
+## The gap nearest a point along the line, numbered as RunBlocks does. Halfway
+## between two it is the wider one.
+static func _nearest_gap(x: float) -> int:
+	var best := 0
+	var bd := INF
+	for n: int in range(RunBlocks.OUTSIDE, 0, -1):
+		for gap: int in [-n, n]:
+			var d := absf(x - RunBlocks.gap_x(gap))
+			if d < bd - 0.01:
+				bd = d
+				best = gap
+	return best
+
+
+## Each tick of a live play: who is tied up in a block, whether the rush has
+## got to a quarterback who still has the ball to throw, and whether the
+## protection has had to leave a rusher to nobody.
+func _watch_rush() -> void:
+	if _tally == null or returning:
+		return
+	for d: Player in defense:
+		if d.engaged_with != null:
+			_tied_up[d] = true
+	var in_hand := ball.state == Ball.S.HELD and ball.holder == qb
+	if not in_hand or not (phase == Phase.QB or (phase == Phase.MESH and play.kind == "pass")):
+		return
+	if _tally.free_rusher == "" and not protection.left_alone.is_empty():
+		_tally.free_rusher = protection.left_alone[0].role
+	if not _tally.pressure and is_pressured():
+		_tally.pressure = true
+		_tally.pressure_t = time
+
+
+## A defender has gone for the man with the ball. The first time one has him
+## within reach is where contact was made. A dive from further off that comes
+## up empty is not contact; one that brings him down is.
+func _tally_try(c: Player, in_reach: bool, made: bool) -> void:
+	if _tally == null or returning:
+		return
+	if (in_reach or made) and is_nan(_tally.contact_depth):
+		_tally.contact_depth = FieldGeo.yards_from_z(c.position.z) - drive.ball_on
+	if not made:
+		_tally.missed += 1
+
+
+## And this one has brought him down.
+func _tally_tackler(d: Player, blocked: bool) -> void:
+	if _tally == null or returning:
+		return
+	_tally.tackler = d.role
+	_tally.tackler_pos = PlayResult.group_of(d.home_role)
+	_tally.tackler_blocked = blocked
+	_tally.tackler_unblocked = not _tied_up.has(d)
+
+
+## The play is over and `res.type` is known: says which run it turned out to
+## be, now that it is clear who had the ball.
+func _tally_run(res: PlayResult) -> void:
+	res.sacked = res.type == "sack"
+	if res.type != "run":
+		return
+	var kept_it := ball.holder == qb
+	match String(play.option.get("kind", "")):
+		"handoff":
+			res.run_type = "read_keep" if kept_it else "read_give"
+		"pitch":
+			res.run_type = "option_keep" if kept_it else "option_pitch"
+		"rpo", "rpo_keep":
+			if not kept_it:
+				res.run_type = "rpo_give"
+			else:
+				res.run_type = "rpo_keep" if kept else "scramble"
+		_:
+			if not play.run_look():
+				res.run_type = "scramble"
+
+
 # ---------------------------------------------------------------- end of play
 
 func _end_play(how: String, spot: Vector3) -> void:
 	if state != State.LIVE:
 		return
-	var res := PlayResult.new()
+	var res := _tally if _tally != null else PlayResult.new()
+	_tally = null
 	res.play_name = play.name
 	res.play_kind = play.kind
 	res.how = how
@@ -2302,11 +2444,16 @@ func _end_play(how: String, spot: Vector3) -> void:
 		res.return_yards = _int_yards - res.return_end
 	else:
 		_fill_result(res, how, spot)
+		_tally_run(res)
 	phase = Phase.DEAD
 	user = null
 	chaser = null
 	last_result = res
 	last_outcome = drive.apply(res)
+	if not is_nan(res.contact_depth) and res.type in ["run", "complete", "sack"]:
+		# A try counts for no yards, but he still had to get there.
+		var went := minf(res.end_yards, 100.0) - res.start_yards if drive.is_try else res.gain
+		res.yards_after_contact = went - res.contact_depth
 	if rules != null:
 		rules.record(res, drive)
 	play_log.append(res)
