@@ -45,6 +45,14 @@ func _initialize() -> void:
 		"test_conference_schedules",
 		"test_shared_brackets",
 		"test_rescue",
+		"test_repertoire", "test_vertical_hook", "test_speed_groups", "test_old_speeds_are_updated",
+		"test_one_side_of_the_ball", "test_turn_delay", "test_footwork",
+		"test_base_defenses", "test_scheme_fits_the_roster", "test_scheme_in_a_league", "test_old_skills_are_worked_out",
+		"test_route_running_and_man_coverage", "test_zone_coverage", "test_ratings_shown", "test_rating_labels_fit",
+		"test_flipping_plays", "test_flip_at_the_line", "test_every_block_finds_a_man", "test_every_scheme_is_legal",
+		"test_double_teams", "test_pullers_arrive", "test_handoff_options", "test_pitch_options", "test_rpos",
+		"test_reading_the_end", "test_keep_button", "test_motion_rules", "test_motion_at_the_line", "test_defense_answers_motion",
+		"test_runs_round_trip", "test_version_two_playbook", "test_run_editor", "test_computer_calls_options",
 	]:
 		_current = t
 		call(t)
@@ -293,12 +301,12 @@ func test_drive_incomplete_and_hash() -> void:
 
 func test_playbooks_are_legal() -> void:
 	var off := OffensePlaybook.all()
-	_ok(off.size() == 6, "six offensive plays")
+	_ok(off.size() == 23, "fifteen plays and eight options (%d)" % off.size())
 	for p: PlayData in off:
 		var errs := p.validate()
 		_ok(errs.is_empty(), "%s is legal %s" % [p.name, errs])
 	var def := DefensePlaybook.all()
-	_ok(def.size() == 5 and def[0].name == "Cover 2", "five defensive calls, Cover 2 first")
+	_ok(def.size() == 7 and def[0].name == "Cover 2", "seven defensive calls for the computer, Cover 2 first")
 	for d: DefPlayData in def:
 		var errs := d.validate()
 		_ok(errs.is_empty(), "%s is valid %s" % [d.name, errs])
@@ -636,7 +644,7 @@ func _routes(over: Dictionary = {}) -> Dictionary:
 func test_route_lists() -> void:
 	var gun := Formations.shotgun()
 	var wide := COMMON_ROUTES + ["comeback", "fade"]
-	var inside := COMMON_ROUTES + ["wheel", "flat"]
+	var inside := COMMON_ROUTES + ["wheel", "flat", "bubble"]
 	_ok(_same_set(RouteLibrary.allowed("X", gun), wide), "a wideout's routes")
 	_ok(_same_set(RouteLibrary.allowed("Z", gun), wide), "the other wideout's routes")
 	_ok(_same_set(RouteLibrary.allowed("H", gun), inside), "a slot receiver's routes")
@@ -1446,7 +1454,7 @@ func test_defender_control() -> void:
 	_ok(g.chaser_manual and fs.position.x > from.x + 1.0, "moving the stick takes him over (%.1f to %.1f)" % [from.x, fs.position.x])
 	me.mv = Vector2.ZERO
 	_run(g, 0.3)
-	_ok(fs.vel.length() < 2.0, "letting go stops him rather than handing him back")
+	_ok(fs.vel.length() < 2.0, "letting go stops him rather than handing him back (%.2f)" % fs.vel.length())
 	me.tackle = FC.TACKLE_AGGRESSIVE
 	g.step(1.0 / 60.0)
 	_ok(fs.lunge_t > 0.0, "the dive button makes him leave his feet")
@@ -3905,3 +3913,1256 @@ func test_rescue() -> void:
 	po.record(last, 27, 24)
 	_ok(po.champion() == last["home"], "and a champion")
 
+
+# ------------------------------------------- repertoire, hooks, speed, one side
+
+func test_repertoire() -> void:
+	var names: Array = OffensePlaybook.all().map(func(p: PlayData) -> String: return p.name)
+	for n: String in OffensePlaybook.REPERTOIRE:
+		_ok(names.has(n), "the CPU can call %s" % n)
+		_ok(CustomPlaybook.check_play(Formations.shotgun(), OffensePlaybook.REPERTOIRE[n]).is_empty(), "%s could be drawn in the designer" % n)
+
+	# The person those plays came from still has their own copies on file.
+	var path := _temp_playbook()
+	var book := CustomPlaybook.new(path)
+	_ok(book.save_play("Mine", "Shotgun", Formations.shotgun(), _routes()) == "", "a new play is saved")
+	_ok(book.save_play("Second", "Shotgun", Formations.shotgun(), _routes()) == "", "and another")
+	_ok(book.save_play("Drive", "Shotgun", Formations.shotgun(), _routes()) != "", "a new one cannot be called Drive")
+	var text := FileAccess.get_file_as_string(path).replace("Mine", "Drive")
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+	var again := CustomPlaybook.new(path)
+	again.load_file()
+	_ok(again.problems.is_empty() and again.plays.size() == 2, "a play saved before the repertoire took its name still loads %s" % [again.problems])
+	_ok(again.save_play("Drive", "Shotgun", Formations.shotgun(), _routes({"X": "slant"}), "Drive") == "", "and can be edited under that name")
+	var offered := OffensePlaybook.with_saved(again.play_data())
+	var drives := offered.filter(func(p: PlayData) -> bool: return p.name == "Drive")
+	_ok(drives.size() == 1 and drives[0].assign["X"]["route"] == "slant", "they are offered it once, their version")
+	var cpu: Array = OffensePlaybook.all().map(func(p: PlayData) -> String: return p.name)
+	_ok(offered.any(func(p: PlayData) -> bool: return p.name == "Second") and not cpu.has("Second"), "a play they save does not reach the CPU")
+	for p: PlayData in OffensePlaybook.all():
+		if p.name == "Drive":
+			_ok(p.assign["X"]["route"] == "comeback", "nor does an edit to one that was copied")
+	_remove_playbook(path)
+
+
+func test_vertical_hook() -> void:
+	var tampa := DefensePlaybook.tampa_2()
+	_ok(tampa.assign["WLB"].get("carry", false) and tampa.assign["SLB"].get("carry", false), "the outside linebackers play vertical hooks in Tampa 2")
+	_ok(not DefensePlaybook.cover_2().assign["WLB"].has("carry"), "and ordinary ones in Cover 2")
+	_ok(DefAssign.ids().has("vhook_left") and DefAssign.label("vhook_right") == "Vertical hook right", "it can be picked in the designer")
+
+	# Both slots go deep: each linebacker runs with the one on his side.
+	var depth := {}
+	for call_name: String in ["Cover 2", "Tampa 2"]:
+		var g := _scripted(93, "Four Verticals")
+		_force_def(g, call_name)
+		_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+		_run(g, 2.4)
+		for pair: Array in [["WLB", "H"], ["SLB", "Y"]]:
+			var lb: Player = g.def_by_role[pair[0]]
+			var slot: Player = g.off_by_role[pair[1]]
+			depth[call_name + pair[0]] = g.los_z - lb.position.z
+			if call_name == "Tampa 2":
+				_ok((lb.brain as DefenderBrain).carrying == slot, "%s runs with %s" % pair)
+				_ok(FieldGeo.hdist(lb.position, slot.position) < 6.0, "and is still near him (%.1f)" % FieldGeo.hdist(lb.position, slot.position))
+			else:
+				_ok((lb.brain as DefenderBrain).carrying == null, "an ordinary hook does not")
+		g.queue_free()
+	for role: String in ["WLB", "SLB"]:
+		_ok(depth["Tampa 2" + role] > depth["Cover 2" + role] + 4.0, "%s goes well past his hook (%.1f vs %.1f)" % [role, depth["Tampa 2" + role], depth["Cover 2" + role]])
+
+	# A slot who breaks it off short, and one who never goes deep, are not followed.
+	var short := OffensePlaybook.custom_pass("t", "Shotgun", Formations.shotgun(), _routes({"H": "in_5", "Y": "drag"}))
+	var g2 := _custom_match(94, short)
+	_force_def(g2, "Tampa 2")
+	_run(g2, 3.0, func() -> bool: return g2.phase == FootballMatch.Phase.QB)
+	_run(g2, 2.6)
+	for role: String in ["WLB", "SLB"]:
+		var lb: Player = g2.def_by_role[role]
+		_ok((lb.brain as DefenderBrain).carrying == null and g2.los_z - lb.position.z < 13.0, "%s stays home against a short route (%.1f)" % [role, g2.los_z - lb.position.z])
+	g2.queue_free()
+
+
+func test_speed_groups() -> void:
+	var slow := ["OT", "OG", "C", "DE", "DT"]
+	var middle := ["LB", "TE", "QB"]
+	var fast := ["WR", "CB", "S"]
+	var low := {}
+	var high := {}
+	var note := func(group: String, p: PlayerData) -> void:
+		low[group] = mini(low.get(group, 99), p.speed)
+		high[group] = maxi(high.get(group, 0), p.speed)
+	var group_of := func(pos: String) -> String:
+		return "slow" if pos in slow else ("middle" if pos in middle else ("fast" if pos in fast else ""))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12
+	for pos: String in slow + middle + fast:
+		var group: String = group_of.call(pos)
+		for i in 60:
+			note.call(group, PlayerGen.veteran(pos, rng))
+			var p := PlayerGen.rookie(pos, rng)
+			for year in 14:
+				note.call(group, p)
+				Offseason.age_player(p, rng)
+	for i in 30:
+		for role: String in FC.OFF_ROLES + FC.DEF_ROLES:
+			var group: String = group_of.call(Ratings.ROLE_POS[role])
+			if group != "":
+				note.call(group, Teams.make_player(role, rng))
+	_ok(high["slow"] < low["middle"], "every lineman is slower than every linebacker, tight end and quarterback (%d, %d)" % [high["slow"], low["middle"]])
+	_ok(high["middle"] < low["fast"], "and every one of those than every receiver and defensive back (%d, %d)" % [high["middle"], low["fast"]])
+
+	# On the field: a linebacker in man coverage loses a receiver, not a tight end.
+	var behind := {}
+	for role: String in ["X", "Y"]:
+		var pair := _pair(5)
+		var run: Player = pair[0]
+		var chase: Player = pair[1]
+		run.data = Teams.make_player(role, rng)
+		chase.data = Teams.make_player("MLB", rng)
+		run.data.speed = Teams.ARCH[Teams.ROLE_ARCH[role]]["speed"]
+		chase.data.speed = Teams.ARCH["LB"]["speed"]
+		behind[role] = (run.top_speed() - chase.top_speed()) * 3.0
+		for p: Player in pair:
+			p.free()
+	_ok(behind["X"] > 2.5, "a receiver gains yards on a linebacker over three seconds (%.1f)" % behind["X"])
+	_ok(absf(behind["Y"]) < 0.5, "a tight end does not (%.1f)" % behind["Y"])
+
+
+func test_old_speeds_are_updated() -> void:
+	var f := Franchise.create("Old", 4, 31)
+	_ok(f.begin_fantasy_draft(), "a league to age")
+	var d: Dictionary = JSON.parse_string(JSON.stringify(f.to_dict()))
+	d["version"] = 1
+	d.erase("sides")
+	var at := PlayerData.RATINGS.find("speed")
+	for pd: Dictionary in d["players"]:
+		if pd["pos"] == "LB":
+			pd["r"][at] = 88
+		elif pd["pos"] == "WR":
+			pd["r"][at] = 80
+	var again := Franchise.from_dict(d)
+	_ok(again.sides == "both", "an old league plays both sides of the ball")
+	var wrong := 0
+	for p: PlayerData in again.draft.pool:
+		var band: Array = Ratings.SPEED_BAND.get(p.pos, [])
+		if not band.is_empty() and (p.speed < band[0] or p.speed > band[1]):
+			wrong += 1
+		if p.pos == "LB" and p.speed <= Teams.ARCH["LB"]["speed"]:
+			wrong += 1            # he was quick for a linebacker, and still is
+	_ok(wrong == 0, "everybody's speed fits his position (%d do not)" % wrong)
+	var twice := Franchise.from_dict(JSON.parse_string(JSON.stringify(again.to_dict())))
+	_ok(JSON.stringify(twice.to_dict()) == JSON.stringify(again.to_dict()), "and it is only done once")
+
+
+func test_one_side_of_the_ball() -> void:
+	var f := Franchise.create("Sides", 4, 7)
+	var seen: Array[String] = []
+	for i in 3:
+		seen.append(f.sides)
+		f.next_sides()
+	_ok(seen == (["both", "offense", "defense"] as Array[String]) and f.sides == "both", "the choice goes round")
+	f.sides = "defense"
+	_ok(Franchise.from_dict(JSON.parse_string(JSON.stringify(f.to_dict()))).sides == "defense", "and is saved with the league")
+
+	for side: String in ["offense", "defense"]:
+		var me := Scripted.new()
+		me.manual = true
+		var g := FootballMatch.new()
+		g.visual = false
+		g.manual_step = true
+		g.post_time = 0.0
+		g.break_time = 0.0
+		g.replay = false
+		g.rng.seed = 17
+		g.rules = GameState.new(60.0, 0)
+		if side == "offense":
+			g.controllers[0] = me
+			g.def_controllers[0] = BotInput.new()
+			me.call_off = OffensePlaybook.inside_zone()
+		else:
+			g.def_controllers[0] = me
+			me.call_def = DefensePlaybook.cover_3()
+		root.add_child(g)
+		g.setup()
+		var ended := [0]
+		g.finished.connect(func() -> void: ended[0] += 1)
+		var wrong := 0
+		var mine := 0
+		var skipped := 0
+		me.confirm = true
+		for i in 60 * 60 * 30:
+			if g.state == FootballMatch.State.GAME_OVER:
+				break
+			g.step(1.0 / 60.0)
+			var on: bool = g.input == me if side == "offense" else g.def_input == me
+			var should := g.poss == (0 if side == "offense" else 1)
+			wrong += int(on != should or (g.state != FootballMatch.State.GAME_OVER and g.skipping() == should))
+			mine += int(on)
+			skipped += int(g.skipping())
+		_ok(g.state == FootballMatch.State.GAME_OVER and g.stuck_plays == 0, "%s only: the game is played to the end" % side)
+		_ok(wrong == 0 and mine > 0 and skipped > 0, "%s only: they are on the field for that and nothing else (%d wrong)" % [side, wrong])
+		_ok(g.people().size() == 1, "one person is playing")
+		me.confirm = false
+		_run(g, 3.0)
+		_ok(ended[0] == 0, "the final score waits for them")
+		me.confirm = true
+		_run(g, 0.5)
+		_ok(ended[0] == 1, "and goes when they have seen it")
+		g.queue_free()
+
+
+## Ticks a man running straight takes to start going the other way asked for.
+func _turn_ticks(rating: int, strafing: bool = false) -> int:
+	var d := PlayerData.new()
+	d.speed = 85
+	d.accel = 85
+	d.agility = rating
+	d.awareness = rating
+	var p := Player.new()
+	p.setup(d, "X", true, null, false)
+	p.reset_for_play(Vector3.ZERO, 0.0, "idle")
+	p.act = Player.Act.FREE
+	p.vel = Vector3(0, 0, -8.0)
+	p.want_vel = Vector3(0, 0, -8.0)
+	p.integrate(1.0 / 60.0)
+	p.want_vel = Vector3(8.0, 0, 0)
+	p.strafing = strafing
+	var n := 0
+	while p.vel.x < 0.01 and n < 60:
+		p.integrate(1.0 / 60.0)
+		n += 1
+	p.free()
+	return n
+
+
+func test_turn_delay() -> void:
+	var best := _turn_ticks(97)
+	var fair := _turn_ticks(75)
+	var poor := _turn_ticks(50)
+	_ok(best < fair and fair < poor, "the better the player, the sooner he turns (%d, %d, %d ticks)" % [best, fair, poor])
+	_ok(best >= 2 and poor <= 8, "but nobody turns at once, or takes much more than a tenth of a second")
+	_ok(_turn_ticks(50, true) == 1, "a man strafing is square already and is not held up")
+
+
+func test_footwork() -> void:
+	var p := OffensePlaybook.custom_pass("t", "Shotgun", Formations.shotgun(), _routes({"X": "in_10", "Z": "comeback"}))
+	var g := _custom_match(95, p)
+	_force_def(g, "Cover 3")
+	var seen := {}
+	var look := func() -> void:
+		for m: Player in g.players:
+			seen["%s %s" % [m.role, m.current_anim()]] = true
+	for i in 60 * 3:
+		g.step(1.0 / 60.0)
+		look.call()
+	_ok(seen.has("X cut") and seen.has("Z cut"), "receivers plant and cut")
+	_ok(seen.has("MLB read_lb") and seen.has("SLB read_lb"), "linebackers take their read steps")
+	_ok(seen.has("FS read_db") and seen.has("CB1 read_db"), "and defensive backs theirs")
+	seen.clear()
+	(g.input as Scripted).throw = {"index": 0, "power": 1.0}
+	for i in 90:
+		g.step(1.0 / 60.0)
+		look.call()
+		if g.state != FootballMatch.State.LIVE:
+			break
+	var backers := ["WLB", "MLB", "SLB"].any(func(r: String) -> bool: return seen.has(r + " break_lb"))
+	var backs := ["CB1", "CB2", "FS", "SS"].any(func(r: String) -> bool: return seen.has(r + " break_db"))
+	_ok(backers and backs, "both break on the ball %s" % [seen.keys().filter(func(k: String) -> bool: return "break" in k)])
+	_ok(not seen.keys().any(func(k: String) -> bool: return "read_" in k), "and their read steps are long over")
+	g.queue_free()
+
+	var slow := Player.new()
+	slow.data = PlayerData.new()
+	slow.data.awareness = 50
+	var sharp := Player.new()
+	sharp.data = PlayerData.new()
+	sharp.data.awareness = 95
+	_ok(DefenderBrain.read_time(sharp) < DefenderBrain.read_time(slow), "a sharper man reads it in less time")
+	slow.free()
+	sharp.free()
+
+
+## How often each call comes up for an identity: name -> share.
+func _calls(scheme: String, down: int, to_go: float) -> Dictionary:
+	var drive := Drive.new()
+	drive.down = down
+	drive.ball_on = 40.0
+	drive.line_to_gain = 40.0 + to_go
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var plays := DefensePlaybook.all()
+	var out := {}
+	for p: DefPlayData in plays:
+		out[p.name] = 0.0
+	for i in 2000:
+		out[PlayCaller.pick_defense(plays, scheme, drive, rng).name] += 1.0 / 2000.0
+	return out
+
+
+func test_base_defenses() -> void:
+	for scheme: String in DefScheme.ALL:
+		var name: String = DefScheme.NAMES[scheme]
+		for down: Array in [[1, 10.0], [2, 5.0], [3, 12.0]]:
+			var c := _calls(scheme, down[0], down[1])
+			var base: float = c[DefScheme.BASE[scheme]]
+			for call: String in c:
+				if call != DefScheme.BASE[scheme] and call != "Cover 2":
+					_ok(c[call] > 0.02, "%s mixes in %s on %s (%.2f)" % [name, call, down, c[call]])
+					_ok(base > c[call], "%s is built on %s, not %s on %s" % [name, DefScheme.BASE[scheme], call, down])
+			_ok(c["Cover 2"] == 0.0, "%s leaves regular Cover 2 alone with %d to go" % [name, down[1]])
+		_ok(_calls(scheme, 1, 10.0)[DefScheme.BASE[scheme]] > 0.38, "%s plays its base the most by a distance" % name)
+		var short := _calls(scheme, 3, 2.0)
+		_ok(short["Cover 2"] > 0.08 and short["Cover 2"] < 0.25, "%s mixes in Cover 2 in short yardage (%.2f)" % [name, short["Cover 2"]])
+		_ok(short["Man Blitz"] > _calls(scheme, 3, 12.0)["Man Blitz"], "%s blitzes more when it is short than when it is long" % name)
+		_ok(_calls(scheme, 2, 3.5)["Cover 2"] == 0.0, "more than three yards is not short")
+	var teams := Teams.both(RandomNumberGenerator.new())
+	_ok(teams[0].scheme != teams[1].scheme, "the two exhibition teams have identities of their own")
+	for p: DefPlayData in DefensePlaybook.all():
+		_ok(DefScheme.BASE.values().has(p.name) or p.name in ["Cover 2", "Cover 2 Man", "Man Blitz"], "%s has a place in the mix" % p.name)
+
+
+## A defense where everybody is ordinary, except the ratings in `better`
+## ([places, rating, by how much]).
+func _defense(better: Array = []) -> Dictionary:
+	var out := {}
+	for role: String in FC.DEF_ROLES:
+		var p := PlayerData.new()
+		for key: String in ["speed", "man_coverage", "zone_coverage", "pass_rush", "tackle"]:
+			p.set(key, 75)
+		out[role] = p
+	for b: Array in better:
+		for role: String in b[0]:
+			out[role].set(b[1], 75 + int(b[2]))
+	return out
+
+
+func test_scheme_fits_the_roster() -> void:
+	var backers := ["WLB", "MLB", "SLB"]
+	var backs := ["CB1", "CB2", "FS", "SS"]
+	var line := ["DE1", "DE2", "DT1", "DT2"]
+	var lineups := [
+		_defense([[backers, "zone_coverage", 15], [backers, "speed", 5], [line, "pass_rush", 6]]),
+		_defense([[["CB1", "CB2", "FS"], "zone_coverage", 8], [["SS"], "tackle", 18]]),
+		_defense([[backs, "zone_coverage", 9], [backs, "speed", 12]]),
+		_defense([[backs, "man_coverage", 15]]),
+	]
+	var none := ["", "", "", ""]
+	var got := DefScheme.choose(lineups, none)
+	_ok(got == (["tampa_2", "cover_3", "cover_4", "man"] as Array[String]), "each roster gets the scheme it was built for %s" % [got])
+	_ok(DefScheme.choose(lineups, got) == got, "and keeps it")
+	# A team about as good at two things stays with what it plays now.
+	var even := [_defense(), _defense([[backs, "man_coverage", 3], [backs, "zone_coverage", 3]]), _defense([[backers, "zone_coverage", 9]])]
+	var first := DefScheme.choose(even, ["", "", ""])
+	var other := "man" if first[1] != "man" else "cover_3"
+	_ok(DefScheme.choose(even, ["", other, ""])[1] == other, "a close call does not change a team's base")
+	_ok(DefScheme.choose([], []).is_empty(), "no teams, no schemes")
+
+
+func test_scheme_in_a_league() -> void:
+	var f := Franchise.create("Bases", 12, 41)
+	_ok(f.begin_fantasy_draft(), "a league to draft")
+	f.draft_finish()
+	var count := {}
+	for t: FranchiseTeam in f.teams:
+		_ok(t.scheme in DefScheme.ALL and t.team_data().scheme == t.scheme, "%s has a base defense, and takes it on the field" % t.nickname)
+		count[t.scheme] = int(count.get(t.scheme, 0)) + 1
+	_ok(count.size() >= 3, "the teams are not all alike %s" % count)
+	var saved := func(x: Franchise) -> Dictionary: return JSON.parse_string(JSON.stringify(x.to_dict()))
+	var others := func(x: Franchise) -> Array: return x.teams.filter(func(t: FranchiseTeam) -> bool: return not t.is_human).map(func(t: FranchiseTeam) -> String: return t.scheme)
+
+	var me := f.user()
+	var best := me.scheme
+	var before: Array = others.call(f)
+	for id: String in DefScheme.ALL:
+		f.next_scheme()
+		_ok(me.scheme_pick == id and me.scheme == id, "the person can pick %s" % DefScheme.NAMES[id])
+	f.pick_schemes()
+	_ok(me.scheme == "man", "and keeps it when the others choose again")
+	var again := Franchise.from_dict(saved.call(f))
+	_ok(again.user().scheme == "man" and again.user().scheme_pick == "man" and others.call(again) == others.call(f), "it is all saved")
+	f.next_scheme()
+	_ok(me.scheme_pick == "" and me.scheme == best, "back round to the best fit")
+	_ok(others.call(f) == before, "nobody else changed because the person did")
+
+	# A league from before there were schemes gets them when it is opened.
+	var old: Dictionary = saved.call(f)
+	for td: Dictionary in old["teams"]:
+		td.erase("scheme")
+		td.erase("scheme_pick")
+	var opened := Franchise.from_dict(old)
+	_ok(opened.teams.all(func(t: FranchiseTeam) -> bool: return t.scheme in DefScheme.ALL), "an older league is given base defenses")
+	_ok(others.call(Franchise.from_dict(old)) == others.call(opened), "the same ones each time")
+
+
+func test_old_skills_are_worked_out() -> void:
+	var f := Franchise.create("Skills", 4, 33)
+	_ok(f.begin_fantasy_draft(), "a league to age")
+	var was := {}
+	var d: Dictionary = JSON.parse_string(JSON.stringify(f.to_dict()))
+	d["version"] = 2
+	var man := PlayerData.RATINGS.find("man_coverage")
+	for pd: Dictionary in d["players"]:
+		pd["r"] = (pd["r"] as Array).slice(0, 16)
+		was[int(pd["id"])] = pd["r"][man]
+	var again := Franchise.from_dict(d)
+	var wrong := 0
+	var apart := 0
+	var total := {}
+	var n := {}
+	for p: PlayerData in again.draft.pool:
+		if p.pos in ["CB", "S", "LB"]:
+			var old := int(was[p.id])
+			if old < 92 and absi(p.man_coverage + p.zone_coverage - old * 2) > 1:
+				wrong += 1
+			apart += int(absi(p.man_coverage - p.zone_coverage) >= 6)
+		if p.pos == "WR":
+			wrong += int(absi(p.route_running - p.ovr) > 14)
+		if p.pos in ["OT", "OG", "C", "DE", "DT"]:
+			wrong += int(absi(p.footwork - p.ovr) > 18)
+		total[p.pos] = float(total.get(p.pos, 0.0)) + p.ovr
+		n[p.pos] = int(n.get(p.pos, 0)) + 1
+	_ok(wrong == 0, "the new ratings follow from the old ones (%d do not)" % wrong)
+	_ok(apart > 20, "some are man defenders and some zone defenders (%d)" % apart)
+	var twice := Franchise.from_dict(d)
+	_ok(JSON.stringify(twice.to_dict()) == JSON.stringify(again.to_dict()), "the same file always gives the same players")
+	var kept := Franchise.from_dict(JSON.parse_string(JSON.stringify(again.to_dict())))
+	_ok(JSON.stringify(kept.to_dict()) == JSON.stringify(again.to_dict()), "and it is only done once")
+
+
+## The average room X has on the man covering him, from his break to the end
+## of the route, over a few routes with a cut in them.
+func _room(routes: int, man: int, zone: int, call_name: String, who: String = "CB1") -> float:
+	var total := 0.0
+	var n := 0
+	for route: String in ["in_10", "out_5", "comeback", "post"]:
+		var p := OffensePlaybook.custom_pass("t", "Shotgun", Formations.shotgun(), _routes({"X": route}))
+		var g := _custom_match(96, p)
+		_force_def(g, call_name)
+		var x: Player = g.off_by_role["X"]
+		var d: Player = g.def_by_role[who]
+		x.data.route_running = routes
+		d.data.man_coverage = man
+		d.data.zone_coverage = zone
+		(d.brain as DefenderBrain).man = x if call_name == "Cover 1 Man" else null
+		for i in 60 * 5:
+			g.step(1.0 / 60.0)
+			if x.cuts > 0 and x.vel.length() > 1.0:
+				total += FieldGeo.hdist(x.position, d.position)
+				n += 1
+		g.queue_free()
+	return total / maxf(n, 1.0)
+
+
+func test_route_running_and_man_coverage() -> void:
+	var fair := _room(80, 80, 80, "Cover 1 Man")
+	var sharp := _room(97, 80, 80, "Cover 1 Man")
+	var poor := _room(60, 80, 80, "Cover 1 Man")
+	_ok(sharp > fair and fair > poor, "a better route runner gets more room out of his break (%.2f, %.2f, %.2f)" % [sharp, fair, poor])
+	var glove := _room(80, 97, 80, "Cover 1 Man")
+	var loose := _room(80, 60, 80, "Cover 1 Man")
+	_ok(glove < fair and fair < loose, "a better man defender allows less (%.2f, %.2f, %.2f)" % [glove, fair, loose])
+	_near(_room(80, 80, 40, "Cover 1 Man"), fair, "his zone coverage has nothing to do with it", 0.001)
+
+	var a := Player.new()
+	a.data = PlayerData.new()
+	a.data.man_coverage = 60
+	var b := Player.new()
+	b.data = PlayerData.new()
+	b.data.route_running = 95
+	var long := DefenderBrain.fool_time(a, b)
+	a.data.man_coverage = 95
+	b.data.route_running = 60
+	_ok(DefenderBrain.fool_time(a, b) == 0.0 and long > 0.15 and long <= DefenderBrain.CUT_FOOL_MAX, "a mismatch is worth a moment and no more (%.2f)" % long)
+	a.free()
+	b.free()
+
+	# Coverage is not speed: a linebacker who is perfect at it is still outrun.
+	var p := OffensePlaybook.custom_pass("t", "Shotgun", Formations.shotgun(), _routes({"X": "go"}))
+	var g := _custom_match(97, p)
+	_force_def(g, "Cover 1 Man")
+	var x: Player = g.off_by_role["X"]
+	var lb: Player = g.def_by_role["MLB"]
+	lb.data.man_coverage = 99
+	lb.data.zone_coverage = 99
+	lb.position = x.position + Vector3(0.0, 0.0, -3.0)
+	(lb.brain as DefenderBrain).man = x
+	_run(g, 6.0)
+	_ok(lb.position.z - x.position.z > 1.5, "a 99 coverage linebacker is beaten deep by a receiver (%.1f)" % (lb.position.z - x.position.z))
+	g.queue_free()
+
+
+func test_zone_coverage() -> void:
+	# How near the short defenders are to a man as his route comes into their
+	# zones. (Once he has settled there they all get to him.)
+	var near := {}
+	for zone: int in [60, 95]:
+		var total := 0.0
+		var n := 0
+		for route: String in ["hitch", "curl", "in_10"]:
+			var p := OffensePlaybook.custom_pass("t", "Shotgun", Formations.shotgun(), _routes({"H": route}))
+			var g := _custom_match(98, p)
+			_force_def(g, "Cover 3")
+			for d: Player in g.defense:
+				d.data.zone_coverage = zone
+			_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+			for i in 90:
+				g.step(1.0 / 60.0)
+				if i > 45:
+					var best := INF
+					for d: Player in g.defense:
+						best = minf(best, FieldGeo.hdist(d.position, g.off_by_role["H"].position))
+					total += best
+					n += 1
+			g.queue_free()
+		near[zone] = total / n
+	_ok(near[95] < near[60] - 0.3, "good zone defenders are sooner on a route in their zones (%.2f, %.2f)" % [near[95], near[60]])
+
+	var g2 := _scripted(99, "Four Verticals")
+	_force_def(g2, "Cover 3")
+	var fs: Player = g2.def_by_role["FS"]
+	var brain := fs.brain as DefenderBrain
+	fs.data.zone_coverage = 95
+	fs.data.man_coverage = 40
+	var soon := brain.break_time(fs)
+	_ok(DefenderBrain.cover_skill(fs) == 95, "in a zone his zone coverage counts")
+	fs.data.zone_coverage = 60
+	_ok(soon < brain.break_time(fs) - 0.07, "and he breaks on a throw sooner the better it is")
+	brain.kind = DefenderBrain.Kind.MAN
+	_ok(DefenderBrain.cover_skill(fs) == 40, "in man coverage his man coverage counts")
+	brain.kind = DefenderBrain.Kind.ZONE
+	brain.carrying = g2.off_by_role["H"]
+	_ok(DefenderBrain.cover_skill(fs) == 40, "and when he is running with a slot on a vertical hook")
+	g2.queue_free()
+
+	# Footwork is what a lineman's speed rush and swim are fought with.
+	var o := Player.new()
+	o.role = "LT"
+	o.data = Teams.make_player("LT", RandomNumberGenerator.new())
+	var de := Player.new()
+	de.role = "DE1"
+	de.data = Teams.make_player("DE1", RandomNumberGenerator.new())
+	for move: int in [DefenderBrain.Rush.SPEED, DefenderBrain.Rush.SWIM]:
+		o.data.footwork = 82
+		var even := BlockSystem.move_factor(o, de, move)
+		o.data.footwork = 70
+		var slow := BlockSystem.move_factor(o, de, move)
+		de.data.footwork -= 20
+		_ok(slow < even and BlockSystem.move_factor(o, de, move) > slow, "footwork helps the blocker and the rusher (%s)" % DefenderBrain.RUSH_NAMES[move])
+		de.data.footwork += 20
+	o.free()
+	de.free()
+
+
+func test_ratings_shown() -> void:
+	var g := _scripted(100, "Slants")
+	var want := {
+		"pass": {
+			"X": ["SPD", "RTE", "CTH"], "Y": ["SPD", "RTE", "CTH"], "RB": ["SPD", "RTE", "CTH"],
+			"LT": ["STR", "PBK", "FTW"], "C": ["STR", "PBK", "FTW"], "DE1": ["STR", "PRS", "FTW"], "DT2": ["STR", "PRS", "FTW"],
+			"MLB": ["SPD", "MAN", "ZON"], "CB1": ["SPD", "MAN", "ZON"], "FS": ["SPD", "MAN", "ZON"],
+		},
+		"run": {
+			"RB": ["SPD", "AGI", "BTK"], "X": ["SPD", "STR", "RBK"], "RG": ["STR", "RBK", "FTW"],
+			"DT1": ["STR", "TCK", "FTW"], "WLB": ["SPD", "STR", "TCK"], "SS": ["SPD", "STR", "TCK"],
+		},
+	}
+	for kind: String in want:
+		var play := OffensePlaybook.slants() if kind == "pass" else OffensePlaybook.inside_zone()
+		for role: String in want[kind]:
+			var p: Player = g.off_by_role[role] if role in FC.OFF_ROLES else g.def_by_role[role]
+			var c := RatingsOverlay.content(p, play)
+			_ok(c["lines"].map(func(l: Array) -> String: return l[0]) == want[kind][role], "%s on a %s shows %s" % [role, kind, c["lines"]])
+			_ok(c["ovr"] == Ratings.overall(p.data, Ratings.ROLE_POS[role]) and c["ovr"] > 50, "%s has an overall" % role)
+	var x: Player = g.off_by_role["X"]
+	_ok(RatingsOverlay.content(x, OffensePlaybook.slants())["lines"][1][1] == x.data.route_running, "and the number is his own")
+	var punt := PlayData.new()
+	punt.kind = "punt"
+	_ok(RatingsOverlay.content(x, punt)["lines"].is_empty(), "a kick shows overalls only")
+
+	# Only while a person on offense holds the button before the snap.
+	var held := Holding.new()
+	g.input = held
+	g.state = FootballMatch.State.PRE_SNAP
+	held.manual = true
+	_ok(not g.showing_ratings(), "nothing shows until the button is held")
+	held.down = true
+	_ok(g.showing_ratings(), "holding it shows the ratings")
+	g.state = FootballMatch.State.LIVE
+	_ok(not g.showing_ratings(), "they go away at the snap")
+	g.state = FootballMatch.State.PRE_SNAP
+	held.manual = false
+	_ok(not g.showing_ratings(), "and the computer never brings them up")
+	g.queue_free()
+
+
+class Holding extends Scripted:
+	var down := false
+
+	func ratings_held() -> bool:
+		return down
+
+
+## The labels for every formation against every call, on a 1280 x 720 screen.
+func test_rating_labels_fit() -> void:
+	var g := _match(101)
+	var screen := Rect2(0, RatingsOverlay.TOP, 1280, 720 - RatingsOverlay.TOP - RatingsOverlay.BOTTOM)
+	for play: PlayData in [OffensePlaybook.inside_zone(), OffensePlaybook.slants()]:
+		for d: DefPlayData in DefensePlaybook.for_people():
+			for x: float in [-3.1, 0.0, 3.1]:
+				g.state = FootballMatch.State.PLAY_CALL
+				g.ball_x = x
+				g.pending_play = play
+				g.pending_def = d
+				g._line_up_if_ready()
+				var f := Vector3(g.ball_x, 0.0, g.los_z)
+				# The camera as it sits while the ratings are up, 55 degrees tall.
+				var cam := Transform3D(Basis.IDENTITY, f + Vector3(0, GameCamera.RATINGS_HEIGHT, GameCamera.RATINGS_BACK)).looking_at(
+					f + Vector3(0, 1, GameCamera.RATINGS_AHEAD), Vector3.UP).affine_inverse()
+				var men := RatingsOverlay.plan(g, func(at: Vector3) -> Vector2:
+					var v := cam * at
+					var k := 360.0 / tan(deg_to_rad(27.5)) / -v.z
+					return Vector2(640.0 + v.x * k, 360.0 - v.y * k), Vector2(1280, 720))
+				var bad := 0
+				var far := 0.0
+				var rows := {"OL": [], "DL": []}
+				for i in men.size():
+					var r: Rect2 = men[i]["rect"]
+					var from: Vector2 = men[i]["head"] if men[i]["up"] else men[i]["feet"]
+					far = maxf(far, from.distance_to(from.clamp(r.position, r.end)))
+					bad += int(not screen.encloses(r))
+					for j in i:
+						bad += int(r.intersects(men[j]["rect"]))
+					if men[i]["row"] != "":
+						rows[men[i]["row"]].append([men[i]["feet"].x, r.position.x])
+				var what := "%s against %s" % [play.formation, d.name]
+				_ok(men.size() == 22 and bad == 0, "%s: 22 labels, none overlapping or off the screen (%d are)" % [what, bad])
+				_ok(far < 110.0, "%s: every label is near its man (%.0f)" % [what, far])
+				for row: String in rows:
+					rows[row].sort()
+					for i in range(1, rows[row].size()):
+						_ok(rows[row][i][1] > rows[row][i - 1][1], "%s: the %s labels are in the order the men stand" % [what, row])
+	g.queue_free()
+
+
+# ------------------------------------------- flipping, runs, motion, options
+
+## A person at the controls of an option play, or of the flip button.
+class Chooser extends Scripted:
+	var hold := false
+	var press := false
+	var flip := false
+	var menu := false
+	var snap := true
+
+	func snap_pressed() -> bool:
+		return snap
+
+	func keep_called() -> bool:
+		return hold
+
+	func pitch_pressed() -> bool:
+		var out := press
+		press = false
+		return out
+
+	func flip_pressed() -> bool:
+		var out := flip
+		flip = false
+		return out
+
+	func at_menu() -> bool:
+		return menu
+
+
+func _with_person(seed_value: int, p: PlayData, d: DefPlayData = null) -> FootballMatch:
+	var g := _scripted(seed_value, "Slants")
+	g.input = Chooser.new()
+	_call(g, p, d)
+	return g
+
+
+## Lines the same match up again for another play.
+func _call(g: FootballMatch, p: PlayData, d: DefPlayData = null) -> void:
+	g.start_drive()
+	g.pending_play = p
+	g.pending_def = d if d != null else DefensePlaybook.cover_3()
+	g._line_up_if_ready()
+
+
+func _same_job(a: Variant, b: Variant) -> bool:
+	if a is Dictionary:
+		if not b is Dictionary or a.size() != b.size():
+			return false
+		for k: Variant in a:
+			if not b.has(k) or not _same_job(a[k], b[k]):
+				return false
+		return true
+	if a is Array:
+		if not b is Array or a.size() != b.size():
+			return false
+		for i in a.size():
+			if not _same_job(a[i], b[i]):
+				return false
+		return true
+	if a is Vector2:
+		return b is Vector2 and (a as Vector2).is_equal_approx(b)
+	if a is float or a is int:
+		return (b is float or b is int) and is_equal_approx(a, b)
+	return a == b
+
+
+func test_flipping_plays() -> void:
+	for p: PlayData in OffensePlaybook.for_people():
+		var m := p.mirrored()
+		var errs := m.validate()
+		_ok(errs.is_empty() and m.flipped, "%s is legal the other way %s" % [p.name, errs])
+		var back := m.mirrored()
+		_ok(not back.flipped and is_equal_approx(back.aim_x, p.aim_x) and back.protection == p.protection, "%s: flipping twice goes back" % p.name)
+		_ok(_same_job(back.positions, p.positions) and _same_job(back.assign, p.assign), "%s: everybody is where he was" % p.name)
+		_ok(_same_job(back.motion, p.motion) and _same_job(back.option, p.option), "%s: with his motion and his read" % p.name)
+		for role: String in RouteLibrary.RECEIVERS:
+			_ok(m.assign[role].get("button", -1) == p.assign[role].get("button", -1), "%s: %s keeps his button" % [p.name, role])
+	for d: DefPlayData in DefensePlaybook.for_people():
+		_ok(d.mirrored().validate().is_empty(), "%s is valid the other way" % d.name)
+		var back := d.mirrored().mirrored()
+		_ok(_same_job(back.assign, d.assign), "%s: flipping twice goes back" % d.name)
+
+
+func test_flip_at_the_line() -> void:
+	var p := OffensePlaybook.slants()
+	var g := _with_person(501, p, DefensePlaybook.cover_1())
+	var me := g.input as Chooser
+	me.snap = false
+	_run(g, 0.8)
+	var x: Player = g.receivers[0]
+	var x_side := signf(x.position.x - g.ball_x)
+	me.flip = true
+	_run(g, 0.05)
+	_ok(g.play.flipped and g.def_play != null, "the flip button turns the play round")
+	me.snap = true
+	_run(g, 0.05)
+	_ok(g.state == FootballMatch.State.PRE_SNAP, "the ball is not snapped while they are moving")
+	_run(g, 6.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+	_ok(g.state == FootballMatch.State.LIVE, "and is once they are set")
+	var off := 0.0
+	for role: String in g.play.positions:
+		off = maxf(off, FieldGeo.hdist(g.off_by_role[role].position, FieldGeo.play_to_world(g.play.positions[role], g.ball_x, g.los_z)))
+	_ok(off < 0.4, "with everybody in his new place (%.2f)" % off)
+	_ok(g.receivers[0] == g.off_by_role["X"] and signf(g.receivers[0].position.x - g.ball_x) == -x_side, "X's button is over the man on X's new side")
+	_ok(g.play.assign["X"]["button"] == 0, "who has X's route")
+	g._huddle()
+	_ok(g.off_by_role["X"].role == "X" and g.off_by_role["X"] == x, "after the play X is X again")
+	_call(g, p)
+	me.snap = false
+	_run(g, 0.7)
+	g.flip_play()
+	_run(g, 5.0)
+	g.flip_play()
+	_run(g, 5.0)
+	_ok(not g.play.flipped and _same_job(g.play.positions, p.positions), "flipping it back at the line")
+	_ok(not g.pre.busy(), "and everybody gets set")
+	g.queue_free()
+
+
+## A plain run with one man given a certain block.
+func _run_with(formation: String, role: String, a: Dictionary, gap: int = 2) -> PlayData:
+	var f: Dictionary = Formations.built_in()[formation]
+	var spec := RunPlays.empty_spec()
+	spec["run"]["gap"] = gap
+	spec["blocks"] = RunPlays.scheme("inside_zone", spec, f)
+	spec["blocks"][role] = a
+	return RunPlays.build("t", formation, f, spec)
+
+
+func test_every_block_finds_a_man() -> void:
+	var g := _match(502)
+	var fakers := 0
+	for id: String in RunBlocks.LABELS:
+		var f := Formations.singleback()
+		var form := "Singleback"
+		var role := ""
+		for r: String in ["RG", "Y", "H", "X"]:
+			if role == "" and id in RunBlocks.allowed(r, f):
+				role = r
+		if role == "":
+			# Only for a man in the backfield.
+			f = Formations.shotgun().duplicate()
+			f["H"] = Vector2(-2.0, -4.6)
+			role = "H"
+		_ok(id in RunBlocks.allowed(role, f), "somebody can be given %s" % id)
+		for d: DefPlayData in DefensePlaybook.for_people():
+			for gap: int in [2, -2]:
+				var spec := RunPlays.empty_spec()
+				spec["run"]["gap"] = gap
+				spec["blocks"] = RunPlays.scheme("inside_zone", spec, f)
+				spec["blocks"][role] = RunBlocks.job(id)
+				var p := RunPlays.build("t", form, f, spec)
+				g.state = FootballMatch.State.PLAY_CALL
+				g.start_drive()
+				g.pending_play = p
+				g.pending_def = d
+				g._line_up_if_ready()
+				var seen := {"man": false}
+				var o: Player = g.off_by_role[role]
+				_run(g, 25.0, func() -> bool:
+					seen["man"] = seen["man"] or o.block_target != null or o.engaged_with != null
+					return g.state != FootballMatch.State.PRE_SNAP and g.state != FootballMatch.State.LIVE)
+				_ok(g.last_result != null and g.state != FootballMatch.State.LIVE, "%s against %s ends" % [id, d.name])
+				if id == "fake":
+					fakers += int(seen["man"])      # not if the play is over while he is still faking
+				elif id != "run_off":
+					_ok(seen["man"], "%s against %s, gap %d: %s finds somebody" % [id, d.name, gap, role])
+	_ok(fakers > DefensePlaybook.for_people().size(), "a man faking a run mostly gets to block somebody (%d)" % fakers)
+	_ok(g.stuck_plays == 0, "and no play gets stuck")
+	g.queue_free()
+
+
+func test_every_scheme_is_legal() -> void:
+	for n: String in Formations.built_in():
+		var f: Dictionary = Formations.built_in()[n]
+		for id: String in RunPlays.SCHEMES:
+			var row: Array = RunPlays.SCHEMES[id]
+			for side: int in [1, -1]:
+				var spec := RunPlays.empty_spec()
+				spec["run"] = {"type": row[1], "carrier": "QB" if id == "sneak" else "RB", "track": row[2], "gap": absi(row[3]) * side}
+				spec["blocks"] = RunPlays.scheme(id, spec, f)
+				var errs := RunPlays.check(f, spec)
+				if id == "sneak" and (f["QB"] as Vector2).y < -3.0:
+					_ok(errs.size() == 1, "a sneak from %s is refused, and only for that" % n)
+					continue
+				if not RunPlays._in_backfield("RB", f):
+					_ok(id == "sneak" or not errs.is_empty(), "%s from %s has nobody to carry it" % [id, n])
+					continue
+				_ok(errs.is_empty(), "%s from %s, side %d: %s" % [id, n, side, errs])
+				var p := RunPlays.build("t", n, f, spec)
+				_ok(p.validate().is_empty(), "%s from %s is a legal play" % [id, n])
+
+
+## How far one lineman has been moved off the ball a while after the snap.
+func _moved_back(p: PlayData, who: String, n: int) -> float:
+	var sum := 0.0
+	var g := _match(503)
+	for i in n:
+		g.rng.seed = 900 + i
+		_call(g, p)
+		_run(g, 5.0, func() -> bool: return g.state == FootballMatch.State.LIVE and g.time > 1.3)
+		sum += g.los_z - g.def_by_role[who].position.z
+	g.queue_free()
+	return sum / n
+
+
+func test_double_teams() -> void:
+	var alone := _run_with("Singleback", "RT", RunBlocks.job("climb"), 4)
+	alone.assign["RG"] = RunBlocks.job("drive")
+	alone.assign["C"] = RunBlocks.job("climb")
+	var both := alone.copy()
+	both.assign["RT"] = RunBlocks.job("double", -1)
+	var one := _moved_back(alone, "DT2", 16)
+	var two := _moved_back(both, "DT2", 16)
+	_ok(two > one + 0.4, "two men move a lineman further than one does (%.2f against %.2f)" % [two, one])
+
+
+## How often a man gets his hands on somebody in one of these positions.
+func _reaches(id: String, role: String, wanted: Array, n: int) -> float:
+	var row: Array = RunPlays.SCHEMES[id]
+	var f := Formations.singleback()
+	var spec := RunPlays.empty_spec()
+	spec["run"] = {"type": row[1], "carrier": "RB", "track": row[2], "gap": absi(row[3])}
+	spec["blocks"] = RunPlays.scheme(id, spec, f)
+	var p := RunPlays.build(id, "Singleback", f, spec)
+	var hits := 0
+	var g := _match(504)
+	for i in n:
+		g.rng.seed = 700 + i
+		_call(g, p)
+		var seen := {"hit": false}
+		_run(g, 8.0, func() -> bool:
+			var on: Player = g.off_by_role[role].engaged_with
+			seen["hit"] = seen["hit"] or (on != null and on.role in wanted)
+			return g.state != FootballMatch.State.PRE_SNAP and g.state != FootballMatch.State.LIVE)
+		hits += int(seen["hit"])
+	g.queue_free()
+	return hits / float(n)
+
+
+func test_pullers_arrive() -> void:
+	var kick := _reaches("counter", "LG", ["DE2", "SLB"], 16)
+	_ok(kick >= 0.7, "the guard on Counter gets to the end (%.2f)" % kick)
+	var trap := _reaches("trap", "LG", ["DT1", "DT2"], 16)
+	_ok(trap >= 0.7, "the guard on Trap gets to the tackle left for him (%.2f)" % trap)
+	var power := _reaches("power", "LG", ["MLB", "SLB", "WLB", "SS", "FS"], 16)
+	_ok(power >= 0.4, "the guard on Power gets up to somebody (%.2f)" % power)
+
+
+func _option_play(n: String) -> PlayData:
+	for p: PlayData in RunPlays.options():
+		if p.name == n:
+			return p
+	return null
+
+
+func test_handoff_options() -> void:
+	for n: String in ["Zone Read", "Power Read"]:
+		for flip: bool in [false, true]:
+			var p := _option_play(n)
+			if flip:
+				p = p.mirrored()
+			var g := _with_person(505, p)
+			var man: Player = null
+			_run(g, 6.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+			man = g.reader
+			_ok(man != null and man.role in FC.DL_ROLES, "%s reads the end" % n)
+			_ok((man.position.x - g.ball_x) * (-1.0 if flip else 1.0) > 0.0, "on the right side of the ball")
+			var touched := {"it": false}
+			_run(g, 4.0, func() -> bool:
+				touched["it"] = touched["it"] or (man.engaged_with != null and g.option_open())
+				return g.phase == FootballMatch.Phase.CARRIER)
+			_ok(g.carrier == g.off_by_role[p.carrier], "%s: do nothing and he gives it" % n)
+			_ok(not touched["it"], "%s: nobody blocks the man being read" % n)
+			(g.input as Chooser).hold = true
+			_call(g, p)
+			_run(g, 6.0, func() -> bool: return g.state == FootballMatch.State.LIVE and g.phase == FootballMatch.Phase.CARRIER)
+			_ok(g.carrier == g.qb and g.kept and g.ball.holder == g.qb, "%s: press the button and he keeps it" % n)
+			g.queue_free()
+
+
+func test_pitch_options() -> void:
+	for n: String in ["Speed Option", "Orbit Option"]:
+		var forward := 0
+		var caught := 0
+		var g := _with_person(506, _option_play(n))
+		var me := g.input as Chooser
+		for i in 24:
+			g.rng.seed = 40 + i
+			_call(g, _option_play(n) if i % 2 == 0 else _option_play(n).mirrored())
+			_run(g, 6.0, func() -> bool: return g.state == FootballMatch.State.LIVE and g.phase == FootballMatch.Phase.CARRIER)
+			_ok(g.carrier == g.qb, "%s: the quarterback starts out with it" % n)
+			_run(g, 0.15 + 0.03 * i)
+			if g.state != FootballMatch.State.LIVE or not g.can_pitch():
+				continue
+			var man: Player = g.off_by_role[g.play.option["pitch"]]
+			me.press = true
+			_run(g, 0.02)
+			var from := g.qb.position.z
+			_run(g, 2.0, func() -> bool:
+				return g.ball.holder == man or g.state != FootballMatch.State.LIVE)
+			caught += int(g.ball.holder == man and g.carrier == man)
+			forward += int(man.position.z < from - 0.05)
+		_ok(caught >= 12 and forward == 0, "%s: pitches are caught (%d) and never go forward (%d)" % [n, caught, forward])
+		me.press = false
+		_call(g, _option_play(n))
+		_run(g, 25.0, func() -> bool: return g.state != FootballMatch.State.LIVE and g.state != FootballMatch.State.PRE_SNAP)
+		_ok(g.last_result.type == "run", "%s: with no pitch it is a quarterback run" % n)
+		g.queue_free()
+
+
+func test_rpos() -> void:
+	for n: String in ["RPO Slant", "RPO Bubble", "RPO Flat Keeper", "RPO Stick Keeper"]:
+		var p := _option_play(n)
+		var g := _with_person(507, p)
+		var me := g.input as Chooser
+		var far := {"most": 0.0}
+		_run(g, 6.0, func() -> bool:
+			if g.state == FootballMatch.State.LIVE and g.phase != FootballMatch.Phase.CARRIER:
+				for role: String in FC.OL_ROLES:
+					far["most"] = maxf(far["most"], g.los_z - g.off_by_role[role].position.z)
+			return g.state == FootballMatch.State.LIVE and g.phase == FootballMatch.Phase.CARRIER)
+		_ok(g.carrier == g.rb, "%s: do nothing and he gives it" % n)
+		_ok(far["most"] <= 3.05, "%s: no lineman is more than 3 yards downfield before that (%.1f)" % [n, far["most"]])
+		var index := -1
+		for i in g.receivers.size():
+			if g.receivers[i] != null:
+				index = i
+		_call(g, p)
+		_run(g, 6.0, func() -> bool: return g.state == FootballMatch.State.LIVE and g.phase == FootballMatch.Phase.OPTION)
+		me.throw = {"index": index, "power": 1.0}
+		_run(g, 0.1)
+		_ok(g.phase == FootballMatch.Phase.AIR and g.ball.target == g.receivers[index], "%s: a receiver's button pulls it and throws" % n)
+		me.throw = {}
+		me.hold = true
+		_call(g, p)
+		_run(g, 6.0, func() -> bool:
+			return g.state == FootballMatch.State.LIVE and g.time > 0.3 and (g.phase == FootballMatch.Phase.CARRIER or g.kept))
+		if p.option["kind"] == "rpo_keep":
+			_ok(g.kept and g.phase == FootballMatch.Phase.QB, "%s: press the button and he keeps it, still able to throw" % n)
+			_run(g, 0.2)
+			me.throw = {"index": index, "power": 1.0}
+			_run(g, 0.05)
+			_ok(g.phase == FootballMatch.Phase.AIR, "%s: and does" % n)
+		else:
+			_ok(g.carrier == g.rb and not g.kept, "%s: there is no keeping this one" % n)
+		g.queue_free()
+
+
+## A keeps it on a gamepad. The same button snaps the ball, throws to a
+## receiver and lowers a runner's shoulder, so none of those may get mixed up.
+func test_keep_button() -> void:
+	InputSetup.ensure()
+	_ok(InputMap.action_get_events("keep").any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_A), "A or Cross keeps it")
+	_ok(InputMap.action_get_events("pitch").any(func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_LEFT_SHOULDER), "LB or L1 pitches it")
+	_ok(Glyphs.label("keep", Glyphs.Style.XBOX) == "A" and Glyphs.label("keep", Glyphs.Style.PLAYSTATION) == "Cross", "and is called that")
+	var f := Formations.shotgun()
+	var spec := RunPlays.empty_spec()
+	spec["run"] = {"type": "handoff", "carrier": "RB", "track": "zone", "gap": -1}
+	spec["blocks"] = RunPlays.scheme("inside_zone", spec, f)
+	spec["routes"] = {"H": "flat", "X": "slant", "Y": "hitch", "Z": "go"}
+	for role: String in spec["routes"]:
+		spec["blocks"].erase(role)
+	for kind: String in ["rpo", "rpo_keep"]:
+		spec["option"] = {"kind": kind, "read": "edge_right", "pitch": ""}
+		var p := RunPlays.build("Buttons", "Shotgun", f, spec)
+		_ok(p.validate().is_empty(), "%s with four routes is legal %s" % [kind, p.validate()])
+		var used: Array = ["H", "X", "Y", "Z"].map(func(role: String) -> int: return p.assign[role]["button"])
+		_ok((1 in used) == (kind == "rpo"), "%s: A is a receiver's only when it does not keep the ball %s" % [kind, used])
+
+
+## The man being read is fooled for longer the less aware he is, and goes one
+## way or the other.
+func test_reading_the_end() -> void:
+	var g := _with_person(508, _option_play("Zone Read"))
+	var end: Player = g.def_by_role["DE1"]
+	end.data.awareness = 95
+	var sharp := DefenderBrain.fooled_for(end)
+	end.data.awareness = 60
+	_ok(DefenderBrain.fooled_for(end) > sharp + 0.2, "a dull end is fooled for longer")
+	var went := {true: 0, false: 0}
+	for i in 30:
+		g.rng.seed = i
+		_call(g, _option_play("Zone Read"))
+		_run(g, 4.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+		went[(g.reader.brain as DefenderBrain).plays_qb] += 1
+	_ok(went[true] >= 6 and went[false] >= 6, "he takes the back sometimes and the quarterback sometimes %s" % went)
+	_call(g, OffensePlaybook.slants())
+	_ok(g.man_to_read() == null, "a pass has nobody to read")
+	_call(g, _option_play("Speed Option"))
+	_ok(g.man_to_read() != null, "an option shows him before the snap")
+	g.queue_free()
+
+
+func test_motion_rules() -> void:
+	var gun := Formations.shotgun()
+	_ok("X" not in Motions.movers(gun) and "H" in Motions.movers(gun), "a man on the line cannot go in motion")
+	_ok(not RunPlays.check_motion({"role": "X", "kind": "short", "x": -10.0}, gun).is_empty(), "and is refused")
+	for f: Dictionary in Formations.built_in().values():
+		for role: String in Motions.movers(f):
+			for kind: String in Motions.KINDS:
+				var m := Motions.build(kind, role, f)
+				var path: Array = m["path"]
+				var end: Vector2 = path[path.size() - 1]
+				_ok(end.y <= Formations.OFF_Y + 0.01, "%s %s ends off the line" % [role, kind])
+				if Motions.check(m, f).is_empty():
+					var before: Vector2 = f[role] if path.size() < 2 else path[path.size() - 2]
+					_ok(not Motions.is_timed(kind) or end.y - before.y <= absf(end.x - before.x) * 0.5 + 0.01, "%s %s is not going upfield" % [role, kind])
+	_ok(not RunPlays.check_motion({"role": "H", "kind": "across", "x": 9.0}, gun).is_empty(), "he cannot end on top of somebody")
+	# A route is drawn from where he ends up.
+	var p := OffensePlaybook.custom_pass("t", "Shotgun", gun, _routes({"H": "go"}), {"role": "H", "kind": "across", "x": 5.0})
+	_ok(p.validate().is_empty() and (p.assign["H"]["points"][0] as Vector2).x > 3.0, "his route starts from the end of his motion")
+
+
+func test_motion_at_the_line() -> void:
+	var gun := Formations.shotgun()
+	for kind: String in Motions.KINDS:
+		var m := {"role": "H", "kind": kind}
+		if kind == "across":
+			m["x"] = 5.5
+		if kind == "short":
+			m["x"] = -6.0
+		var p := OffensePlaybook.custom_pass("t", "Shotgun", gun, _routes(), m)
+		var g := _with_person(509, p)
+		var me := g.input as Chooser
+		me.snap = false
+		me.menu = true
+		_run(g, 2.0)
+		_ok(not g.pre.started, "%s: he waits while a menu is open" % kind)
+		me.menu = false
+		_run(g, 0.2)
+		_ok(g.pre.started, "%s: then goes by himself" % kind)
+		_ok(not g.flip_play(), "%s: and it is too late to flip it" % kind)
+		me.snap = true
+		var h: Player = g.off_by_role["H"]
+		var moved := {"others": 0.0}
+		_run(g, 8.0, func() -> bool:
+			if g.state == FootballMatch.State.PRE_SNAP:
+				for o: Player in g.offense:
+					if o != h:
+						moved["others"] = maxf(moved["others"], o.vel.length())
+			return g.state == FootballMatch.State.LIVE)
+		_ok(g.state == FootballMatch.State.LIVE, "%s: the ball is snapped" % kind)
+		var spot: Vector2 = p.at_snap()["H"]
+		_ok(FieldGeo.hdist(h.position, FieldGeo.play_to_world(spot, g.ball_x, g.los_z)) < 1.0, "%s: with him at his spot" % kind)
+		_ok(h.vel.z > -1.0, "%s: not running upfield" % kind)
+		_ok((h.vel.length() > 2.0) == Motions.is_timed(kind), "%s: moving only if he should be (%.1f)" % [kind, h.vel.length()])
+		_ok(moved["others"] < 0.1, "%s: and nobody else moving" % kind)
+		# Left too long, he pulls up there.
+		me.snap = false
+		_call(g, p)
+		_run(g, 9.0)
+		_ok(g.state == FootballMatch.State.PRE_SNAP and g.pre.stopped and h.vel.length() < 0.1, "%s: with no snap he stops and sets" % kind)
+		g.queue_free()
+
+
+func test_defense_answers_motion() -> void:
+	var p := OffensePlaybook.custom_pass("t", "Shotgun", Formations.shotgun(), _routes(), {"role": "H", "kind": "across", "x": 5.0})
+	var went := {}
+	for man: bool in [true, false]:
+		var d := DefensePlaybook.cover_1() if man else DefensePlaybook.cover_3()
+		var g := _with_person(510, p, d)
+		(g.input as Chooser).snap = false
+		_run(g, 0.5)
+		var who: Player = null
+		var before := {}
+		for r: Player in g.defense:
+			before[r] = r.position.x
+			if d.assign[r.role]["type"] == "man" and d.assign[r.role]["target"] == "H":
+				who = r
+		_run(g, 7.0)
+		var most := 0.0
+		for r: Player in g.defense:
+			most = maxf(most, absf(r.position.x - before[r]))
+		went[man] = most
+		if man:
+			_ok(who != null and absf(who.position.x - g.off_by_role["H"].position.x) < 2.5, "in man, the man who has him goes with him")
+		g.queue_free()
+	_ok(went[true] > 7.0 and went[false] < 4.0, "in a zone nobody crosses the field (%.1f against %.1f)" % [went[false], went[true]])
+
+
+func _counter_spec(f: Dictionary) -> Dictionary:
+	var spec := RunPlays.empty_spec()
+	spec["run"] = {"type": "handoff", "carrier": "RB", "track": "counter", "gap": -3}
+	spec["blocks"] = RunPlays.scheme("counter", spec, f)
+	spec["blocks"]["C"] = RunBlocks.job("cut", 1, -1, "first", "climb")
+	return spec
+
+
+func test_runs_round_trip() -> void:
+	var path := _temp_playbook()
+	var book := CustomPlaybook.new(path)
+	book.load_file()
+	var gun := Formations.shotgun()
+	var counter := _counter_spec(gun)
+	_ok(book.save_run("My Counter", "Shotgun", gun, counter) == "", "a run is saved")
+	var rpo := RunPlays.empty_spec()
+	rpo["option"] = {"kind": "rpo_keep", "read": "edge_right", "pitch": ""}
+	rpo["routes"] = {"Z": "slant", "RB": "go"}
+	rpo["motion"] = {"role": "H", "kind": "short", "x": -6.0}
+	rpo["blocks"] = RunPlays.scheme("inside_zone", rpo, gun)
+	_ok(book.save_run("My RPO", "Shotgun", gun, rpo) == "", "an option play is saved")
+	_ok(book.save_play("My Motion", "Shotgun", gun, _routes(), "", {"role": "H", "kind": "across", "x": 5.0}) == "", "a pass with motion is saved")
+	_ok(book.save_scheme("My Blocks", counter["blocks"], -1) == "", "a scheme is saved")
+	_ok(book.save_scheme("Power", counter["blocks"], -1) != "", "built-in scheme names are refused")
+	_ok(book.save_run("Zone Read", "Shotgun", gun, counter) != "", "and built-in play names")
+	var broken := counter.duplicate(true)
+	broken["blocks"].erase("LT")
+	_ok(book.save_run("Bad", "Shotgun", gun, broken) != "", "everybody needs a block")
+	broken["blocks"]["LT"] = RunBlocks.job("crack")
+	_ok("LT" in book.save_run("Bad", "Shotgun", gun, broken), "and one he can do")
+
+	var again := CustomPlaybook.new(path)
+	again.load_file()
+	_ok(again.problems.is_empty() and again.plays.size() == 3 and again.schemes.size() == 1, "everything comes back %s" % [again.problems])
+	var was := book.play_data()
+	var now := again.play_data()
+	for i in was.size():
+		_ok(now[i].validate().is_empty() and now[i].name == was[i].name and now[i].kind == was[i].kind, "%s is a legal play" % was[i].name)
+		_ok(_same_job(now[i].assign, was[i].assign) and _same_job(now[i].motion, was[i].motion) and _same_job(now[i].option, was[i].option), "%s is just the same" % was[i].name)
+	_ok(_same_job(again.schemes[0]["blocks"], counter["blocks"]) and again.schemes[0]["toward"] == -1, "and so is the scheme")
+	_ok(not again.plays[1]["spec"]["routes"].has("RB"), "a route the play has no use for is not kept")
+	_ok(FileAccess.file_exists(path + ".bak") == false, "saving over a file this version wrote makes no backup")
+
+	# The computer never gets any of it.
+	var g := _match(511)
+	g.queue_free()
+	for p: PlayData in OffensePlaybook.all():
+		_ok(not p.name.begins_with("My "), "%s is not one of theirs" % p.name)
+	_remove_playbook(path)
+
+
+func test_version_two_playbook() -> void:
+	var path := _temp_playbook()
+	var book := CustomPlaybook.new(path)
+	_ok(book.save_play("Old One", "Shotgun", Formations.shotgun(), _routes()) == "", "a play to start from")
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	data["version"] = 2
+	data.erase("schemes")
+	data["plays"][0].erase("motion")
+	var text := JSON.stringify(data)
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+	var old := CustomPlaybook.new(path)
+	old.load_file()
+	_ok(old.problems.is_empty() and old.plays.size() == 1, "a version 2 file loads %s" % [old.problems])
+	_ok(old.play_data()[0].motion.is_empty(), "its plays have no motion")
+	_ok(FileAccess.get_file_as_string(path) == text, "loading does not touch it")
+	_ok(old.save_formation("Trips", _trips()) == "", "saving works")
+	_ok(FileAccess.get_file_as_string(path + ".bak") == text, "and the old file is kept the first time")
+	_ok(old.save_formation("Bunch", _bunch()) == "" and not FileAccess.file_exists(path + ".bak2"), "but only the first time")
+	_remove_playbook(path)
+
+
+## Whatever is picked on the run editor, everybody ends up with a job he can do.
+func test_run_editor() -> void:
+	var book := CustomPlaybook.new(_temp_playbook())
+	var ed := RunEditor.new()
+	ed.book = book
+	ed.build()
+	root.add_child(ed)
+	for n: String in ["Singleback", "Shotgun"]:
+		var f: Dictionary = Formations.built_in()[n]
+		var spec := RunPlays.empty_spec()
+		ed.edit(spec, f, false)
+		_ok(RunPlays.check(f, ed.finished()).is_empty(), "%s: a new run is ready to save" % n)
+		for t: String in RunPlays.TYPES:
+			ed._on_type(t)
+			var errs := RunPlays.check(f, ed.finished())
+			_ok(errs.is_empty() or (t == "sneak" and n == "Shotgun"), "%s: changing it to a %s leaves it legal %s" % [n, t, errs])
+			ed._on_hole(-int(ed.spec["run"]["gap"]) if t != "jet" else int(ed.spec["run"]["gap"]))
+			errs = RunPlays.check(f, ed.finished())
+			_ok(errs.is_empty() or (t == "sneak" and n == "Shotgun"), "%s: and going the other way %s" % [n, errs])
+		spec = RunPlays.empty_spec()
+		ed.edit(spec, f, true)
+		for k: String in RunPlays.OPTIONS:
+			ed._on_option(k)
+			var errs := RunPlays.check(f, ed.finished())
+			_ok(errs.is_empty(), "%s: a %s option is legal as it comes %s" % [n, k, errs])
+			_ok(RunPlays.build("t", n, f, ed.finished()).validate().is_empty(), "%s: and can be played" % n)
+	# Schemes: a side at a time, and one of your own both ways.
+	ed.edit(RunPlays.empty_spec(), Formations.singleback(), false)
+	ed.apply("power")
+	_ok(ed.spec["blocks"]["LG"]["block"] == "pull", "Power to the right pulls the left guard")
+	ed._on_hole(-3)
+	_ok(ed.spec["blocks"]["RG"]["block"] == "pull", "turned round, it pulls the right guard")
+	ed.role = "C"
+	ed.refresh()
+	ed.block.step(1)
+	var mine: String = ed.spec["blocks"]["C"]["block"]
+	ed.scheme_name.text = "Mine"
+	ed._keep_scheme()
+	_ok(book.schemes.size() == 1, "your own scheme is saved")
+	ed.apply("inside_zone")
+	_ok(ed._side() == 1 and ed.spec["blocks"]["C"]["block"] == "zone", "another scheme replaces it")
+	ed.apply("own:Mine")
+	_ok(ed.spec["blocks"]["LG"]["block"] == "pull" and ed.spec["blocks"]["C"]["block"] == mine, "and yours comes back, turned to suit the run")
+	ed.queue_free()
+	_remove_playbook(book.path)
+
+
+func test_computer_calls_options() -> void:
+	var g := _game(512)
+	var bot := g.input as BotInput
+	var n := {"run": 0, "option": 0, "pass": 0, "rpo": 0, "flipped": 0, "all": 0}
+	g.drive.down = 1
+	for i in 1500:
+		var p := bot.pick_play(g)
+		if p == null or p.is_kick():
+			continue
+		n["all"] += 1
+		n["flipped"] += int(p.flipped)
+		n[("option" if not p.option.is_empty() and p.kind == "run" else p.kind)] += 1
+	_near(n["flipped"] / float(n["all"]), 0.5, "half of its plays are flipped", 0.06)
+	_ok(n["option"] > n["run"] * 0.15 and n["option"] < n["run"] * 0.6, "options are about a quarter of its runs %s" % n)
+	_ok(n["rpo"] > n["pass"] * 0.06 and n["rpo"] < n["pass"] * 0.3, "RPOs are about an eighth of its passes %s" % n)
+	g.queue_free()

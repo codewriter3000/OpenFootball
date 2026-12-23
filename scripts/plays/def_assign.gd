@@ -19,10 +19,14 @@ const ZONES := {
 	"flat_right": ["Flat right", Vector2(16.0, 5.0), false, 7.0],
 	"hook_left": ["Hook left", Vector2(-7.0, 7.5), false, 6.0],
 	"hook_right": ["Hook right", Vector2(7.0, 7.5), false, 6.0],
+	"vhook_left": ["Vertical hook left", Vector2(-6.0, 7.5), false, 6.0],
+	"vhook_right": ["Vertical hook right", Vector2(6.0, 7.5), false, 6.0],
 	"hook_mid": ["Middle hook", Vector2(0.0, 9.5), false, 6.0],
 	"hook_mid_short": ["Short middle", Vector2(0.0, 5.5), false, 6.0],
 	"deep_mid_hole": ["Deep middle hole", Vector2(0.0, 14.0), true, 9.5, 20.0],
 }
+## Hooks that go with a slot receiver who runs straight up through them.
+const CARRY := ["vhook_left", "vhook_right"]
 
 
 ## Every choice, in the order the designer lists them.
@@ -68,6 +72,8 @@ static func build(id: String) -> Dictionary:
 		var a := {"type": "zone", "at": z[1], "deep": z[2], "radius": z[3]}
 		if z.size() > 4:
 			a["max_depth"] = z[4]
+		if id in CARRY:
+			a["carry"] = true
 		return a
 	return {"type": "rush"}
 

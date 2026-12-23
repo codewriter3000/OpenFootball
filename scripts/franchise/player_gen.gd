@@ -67,6 +67,8 @@ static func make(pos: String, target: int, age: int, room: int, rng: RandomNumbe
 		if arch.has(key):
 			var v: int = arch[key]
 			d.set(key, clampi(v + rng.randi_range(-5, 5), 20, 99))
+	Ratings.lean(d, rng)
+	Ratings.hold_speed(d)
 	Ratings.refresh(d)
 	# The physical ratings only move half as far, so it takes a few passes.
 	for i in 4:

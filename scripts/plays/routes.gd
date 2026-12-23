@@ -16,6 +16,10 @@ static func curl(depth: float = 11.0) -> Array:
 static func flat() -> Array:
 	return [Vector2(-2.0, 1.2), Vector2(-7.5, 2.8)]
 
+## Straight out behind the line, to be thrown to at once.
+static func bubble() -> Array:
+	return [Vector2(-2.0, -2.6), Vector2(-6.5, -1.4), Vector2(-9.0, 2.5)]
+
 static func out(depth: float = 5.0) -> Array:
 	return [Vector2(0, depth), Vector2(-8, depth + 0.3)]
 

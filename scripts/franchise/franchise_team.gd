@@ -12,6 +12,8 @@ var secondary := Color(0.9, 0.9, 0.9)
 var is_human := false
 var players: Array[PlayerData] = []
 var depth := DepthChart.new()
+var scheme := ""                 # the DefScheme its defense plays, "" until there is a roster
+var scheme_pick := ""            # the one the person asked for, "" for the best fit
 
 
 func full_name() -> String:
@@ -101,6 +103,7 @@ func team_data() -> TeamData:
 	t.secondary = secondary
 	Uniform.dress(t, Uniform.HOME)
 	t.roster = lineup()
+	t.scheme = scheme if scheme != "" else DefScheme.DEFAULT
 	return t
 
 
@@ -112,6 +115,7 @@ func to_dict() -> Dictionary:
 		"id": id, "city": city, "nickname": nickname, "abbr": abbr,
 		"primary": primary.to_html(false), "secondary": secondary.to_html(false),
 		"human": is_human, "players": ids, "depth": depth.to_dict(),
+		"scheme": scheme, "scheme_pick": scheme_pick,
 	}
 
 
@@ -129,4 +133,8 @@ static func from_dict(d: Dictionary, by_id: Dictionary) -> FranchiseTeam:
 		if by_id.has(int(pid)):
 			t.players.append(by_id[int(pid)])
 	t.depth = DepthChart.from_dict(d.get("depth", {}))
+	var base := String(d.get("scheme", ""))
+	t.scheme = base if base in DefScheme.ALL else ""
+	var pick := String(d.get("scheme_pick", ""))
+	t.scheme_pick = pick if pick in DefScheme.ALL else ""
 	return t

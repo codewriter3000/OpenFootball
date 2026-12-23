@@ -29,6 +29,8 @@ var using_gamepad := false
 var last_pad := 0                    # the pad most recently used, for button names
 var menu := LineMenu.new()           # the quick menus at the line
 var _menu_press := false             # a menu has used this tick's button press
+var _keep := false                   # told, since the snap, to keep it on an option
+var _keep_press := false             # that has used this tick's button press
 var _hold: Array[float] = [-1.0, -1.0, -1.0, -1.0, -1.0]
 var _flick := Vector2.ZERO
 var _rs_moving := 99.0               # seconds since the right stick left centre
@@ -65,6 +67,10 @@ func style() -> int:
 
 func tick(g: FootballMatch, dt: float) -> void:
 	_menu_press = false
+	# One press any time from the snap to the handoff. The button also snaps the
+	# ball, so the press that did that does not count, however long it is held.
+	_keep_press = g.input == self and g.can_keep() and _pressed("keep")
+	_keep = _keep or _keep_press
 	if g.state != FootballMatch.State.PRE_SNAP:
 		menu.close()
 	for i in _hold.size():
@@ -77,6 +83,8 @@ func tick(g: FootballMatch, dt: float) -> void:
 
 func reset() -> void:
 	menu.close()
+	_keep = false
+	_keep_press = false
 	for i in _hold.size():
 		_hold[i] = -1.0
 	_flick = Vector2.ZERO
@@ -179,6 +187,22 @@ func line_call(g: FootballMatch) -> Dictionary:
 	return {}
 
 
+func flip_pressed() -> bool:
+	return menu.open == LineMenu.Open.NONE and not _menu_press and _pressed("flip")
+
+
+func at_menu() -> bool:
+	return menu.open != LineMenu.Open.NONE or ratings_held()
+
+
+func keep_called() -> bool:
+	return _keep
+
+
+func pitch_pressed() -> bool:
+	return _pressed("pitch")
+
+
 func confirm_pressed() -> bool:
 	return Input.is_action_just_pressed(prefix + "confirm")
 
@@ -187,8 +211,15 @@ func show_art_held() -> bool:
 	return Input.is_action_pressed(prefix + "show_art")
 
 
-func throw_request(_g: FootballMatch) -> Dictionary:
+## Not while a quick menu is open: the same button picks a receiver there.
+func ratings_held() -> bool:
+	return menu.open == LineMenu.Open.NONE and Input.is_action_pressed(prefix + "ratings")
+
+
+func throw_request(g: FootballMatch) -> Dictionary:
 	for i in _hold.size():
+		if g.receivers[i] == null:
+			continue        # nobody has this button, and it may mean something else
 		var action: String = prefix + FC.BUTTON_ACTIONS[i]
 		if Input.is_action_just_pressed(action):
 			_hold[i] = 0.0
@@ -208,6 +239,8 @@ func throw_away_pressed() -> bool:
 
 
 func carrier_move() -> int:
+	if _keep_press:
+		return Player.Move.NONE        # the same button lowers his shoulder
 	if Input.is_action_just_pressed(prefix + "juke_left"):
 		return Player.Move.JUKE_L
 	if Input.is_action_just_pressed(prefix + "juke_right"):

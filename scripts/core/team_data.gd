@@ -18,6 +18,7 @@ var trim := Color.GRAY           # sleeve stripes
 var pants_stripe := Color.GRAY
 var socks := Color.GRAY
 var roster := {}
+var scheme := DefScheme.DEFAULT  # the coverage its defense is built on
 
 
 func full_name() -> String:

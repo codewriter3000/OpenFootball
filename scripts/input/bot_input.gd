@@ -4,6 +4,7 @@ extends InputProvider
 ## field roughly the way a competent person would, so headless simulations
 ## produce football-like numbers and the game can demo itself.
 
+const FLIPS := 0.5          # how many of its plays it runs the other way
 const HANG := 0.5           # seconds in the air before a defender can run under it
 
 var rng := RandomNumberGenerator.new()
@@ -21,6 +22,8 @@ var _scramble := 0.0        # 0 = in the pocket, otherwise the side to run to
 var _catch: int = FC.CATCH_NONE
 var _catch_called := false
 var _line_called := false
+var _option := false        # keep it at the handoff, or pitch it now
+var _read := false          # it has made its read on this play
 
 
 func reset() -> void:
@@ -29,6 +32,8 @@ func reset() -> void:
 	_move_t = 0.0
 	_catch_called = false
 	_line_called = false
+	_option = false
+	_read = false
 
 
 func tick(g: FootballMatch, dt: float) -> void:
@@ -45,9 +50,14 @@ func tick(g: FootballMatch, dt: float) -> void:
 		FootballMatch.State.LIVE:
 			if g.phase == FootballMatch.Phase.AIR and g.input == self:
 				_call_catch(g)
+			if g.phase == FootballMatch.Phase.OPTION and g.input == self:
+				_read_option(g)
+				return
 			if g.user == null or g.ball_provider() != self:
 				return
-			if g.phase == FootballMatch.Phase.QB:
+			if g.phase == FootballMatch.Phase.QB and g.kept:
+				_keeper(g)
+			elif g.phase == FootballMatch.Phase.QB:
 				_qb(g, dt)
 			elif g.phase == FootballMatch.Phase.CARRIER:
 				_carrier(g, dt)
@@ -64,6 +74,12 @@ func snap_pressed() -> bool:
 
 func confirm_pressed() -> bool:
 	return true
+
+func keep_called() -> bool:
+	return _option
+
+func pitch_pressed() -> bool:
+	return _option
 
 func throw_request(_g: FootballMatch) -> Dictionary:
 	return _throw
@@ -113,15 +129,106 @@ func line_call(g: FootballMatch) -> Dictionary:
 func pick_play(g: FootballMatch) -> PlayData:
 	if g.state_t < think:
 		return null
+	var p: PlayData = null
 	if g.rules != null:
-		return PlayCaller.pick_offense(g.cpu_plays, g.specials, g.drive, g.rules, rng)
-	return g.plays[rng.randi() % g.plays.size()]
+		p = PlayCaller.pick_offense(g.cpu_plays, g.specials, g.drive, g.rules, rng)
+	else:
+		p = g.plays[rng.randi() % g.plays.size()]
+	return p.mirrored() if not p.is_kick() and rng.randf() < FLIPS else p
 
 
 func pick_defense(g: FootballMatch) -> DefPlayData:
 	if g.state_t < think:
 		return null
-	return PlayCaller.pick_defense(g.def_plays, g.drive, rng)
+	return PlayCaller.pick_defense(g.def_plays, g.def_team.scheme, g.drive, rng)
+
+
+## With the ball in the back's stomach: looks at the man he is reading, and at
+## the last moment decides. He gets it wrong now and then, less often the more
+## aware he is.
+func _read_option(g: FootballMatch) -> void:
+	if _read or g.ride_at < 0.0 or g.time < g.ride_at + FootballMatch.RIDE - 0.08:
+		return
+	_read = true
+	var kind: String = g.play.option["kind"]
+	var man := g.reader
+	var wrong := rng.randf() < (99 - g.qb.data.awareness) * 0.006
+	var at_back := false        # the man being read has gone for the back
+	if man != null:
+		var b := man.brain as DefenderBrain
+		if b != null and b.option_key and man != g.chaser:
+			at_back = not b.plays_qb and g.time > b.shows_at
+		elif b != null and b.kind == DefenderBrain.Kind.RUSH:
+			at_back = man.vel.dot(Steering.flat(g.runner.position - man.position).normalized()) > 1.6
+		else:
+			at_back = man.vel.z > 1.2 or g.los_z - man.position.z < 3.2
+	if wrong:
+		at_back = not at_back
+	if g.play.can_throw() and at_back:
+		var pick := _open_man(g, 3.1)
+		if pick >= 0:
+			_throw = {"index": pick, "power": 1.0}
+			return
+	_option = kind != "rpo" and at_back
+
+
+## The most open man he could throw to right now, or -1.
+func _open_man(g: FootballMatch, need: float) -> int:
+	var best := -1
+	var most := need
+	for i in g.receivers.size():
+		var r: Player = g.receivers[i]
+		if r == null or r.act != Player.Act.FREE:
+			continue
+		var sol := g.solve_pass(r, FC.BULLET)
+		var pt: Vector3 = sol["point"]
+		if absf(pt.x) > FC.HALF_WIDTH - 1.0 or pt.z < -(FC.GOAL_Z + FC.END_DEPTH) + 1.0 or g.los_z - pt.z > 14.0:
+			continue
+		var open := _openness(g, g.qb.position, pt, sol["time"])
+		if open > most:
+			most = open
+			best = i
+	return best
+
+
+## An RPO he has kept: round the end, throwing if somebody comes open.
+func _keeper(g: FootballMatch) -> void:
+	_follow_path(g, g.qb)
+	if rng.randf() < 0.15:
+		var pick := _open_man(g, 3.2)
+		if pick >= 0:
+			_throw = {"index": pick, "power": 1.0}
+
+
+## Along the path a run was drawn up on, until he is through the hole.
+func _follow_path(g: FootballMatch, c: Player) -> bool:
+	var pb := c.brain as PathBrain
+	if pb == null or not g.play.guided:
+		return false
+	while pb.idx < pb.points.size() and FieldGeo.hdist(pb.points[pb.idx], c.position) < 0.9:
+		pb.idx += 1
+	while pb.idx < pb.points.size() - 1 and pb.points[pb.idx].z > c.position.z + 0.5:
+		pb.idx += 1             # already past it
+	if pb.idx >= pb.points.size() - 1:
+		return false
+	var to := Steering.flat(pb.points[pb.idx] - c.position).normalized()
+	_mv = Vector2(to.x, -to.z)
+	_sprint = not _wait_for_it(g, c)
+	if not _sprint:
+		_mv *= 0.75
+	return true
+
+
+## Somebody is still on his way round to lead through the hole or open it.
+func _wait_for_it(g: FootballMatch, c: Player) -> bool:
+	if c.position.z < g.los_z + 0.8:
+		return false
+	for o: Player in g.offense:
+		var b := o.brain as Blocker
+		if b != null and b.job.get("block", "") in ["pull", "kick", "trap", "lead"] and not b.path.is_empty() and o.engaged_with == null:
+			if absf(o.position.x - g.ball_x - g.run_aim_x) < 5.0:
+				return true
+	return false
 
 
 func _qb(g: FootballMatch, dt: float) -> void:
@@ -281,8 +388,17 @@ func _carrier(g: FootballMatch, dt: float) -> void:
 	elif c.position.x < -FC.HALF_WIDTH + 3.5:
 		steer.x += 0.7
 	steer.x = clampf(steer.x, -1.2, 1.2)
-	_mv = steer.normalized()
-	_sprint = true
+	if g.can_pitch() and not _option:
+		# He makes the end commit to him, then gets rid of it.
+		var man: Player = g.off_by_role[g.play.option["pitch"]]
+		var open := 99.0
+		for d: Player in g.defense:
+			if d.act == Player.Act.FREE and d.engaged_with == null:
+				open = minf(open, FieldGeo.hdist(d.position, man.position))
+		_option = nearest != null and nd < 2.5 and nearest.position.z < c.position.z + 1.0 and open > nd + 0.3
+	if not (nd > 1.8 and _follow_path(g, c)):
+		_mv = steer.normalized()
+		_sprint = true
 
 	_move_t -= dt
 	if nearest != null and nd < 2.0 and _move_t <= 0.0 and c.move_cd <= 0.0:

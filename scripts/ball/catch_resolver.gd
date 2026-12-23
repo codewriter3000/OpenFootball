@@ -129,7 +129,7 @@ static func pressure(spot: Vector3, defenders: Array[Player]) -> float:
 			w = 1.3
 		elif d.ball_play == FC.PLAY_INT:
 			w = 0.7         # eyes on the ball, not on the man
-		pen += (1.0 - dd / CONTEST) * (0.34 + (d.data.coverage - 70) * 0.006) * w
+		pen += (1.0 - dd / CONTEST) * (0.34 + (DefenderBrain.cover_skill(d) - 70) * 0.006) * w
 	return pen
 
 
@@ -157,7 +157,7 @@ static func receiver_chance(recv: Player, rd: float, pen: float, style: int = FC
 ##   contested  the receiver is right there going for it too, so the defender
 ##              has a hand in the way rather than a clean look at it
 static func in_flight(d: Player, rng: RandomNumberGenerator, contested: bool = false) -> String:
-	var clean_int := maxf(0.03, 0.24 + (d.data.coverage - 60) * 0.008)
+	var clean_int := maxf(0.03, 0.24 + (DefenderBrain.cover_skill(d) - 60) * 0.008)
 	var p_int := clean_int
 	var p_def := 0.36
 	if contested:
@@ -244,7 +244,7 @@ static func at_arrival(recv: Player, spot: Vector3, defenders: Array[Player], rn
 
 	# Dropped, or nobody's: a defender who has not played it yet may come up with it.
 	if best_def != null and not def_first:
-		var p_int := best_c * (0.20 + (best_def.data.coverage - 70) * 0.004)
+		var p_int := best_c * (0.20 + (DefenderBrain.cover_skill(best_def) - 70) * 0.004)
 		if not in_reach:
 			p_int = best_c * 0.5
 		match best_def.ball_play:
@@ -263,7 +263,7 @@ static func at_arrival(recv: Player, spot: Vector3, defenders: Array[Player], rn
 ## "incomplete" (he knocked it away) or "interception". `alone` = the
 ## receiver is nowhere near it.
 static func _first_play(d: Player, c: float, alone: bool, rng: RandomNumberGenerator) -> String:
-	var p_int := c * (0.5 if alone else 0.30 + (d.data.coverage - 70) * 0.006)
+	var p_int := c * (0.5 if alone else 0.30 + (DefenderBrain.cover_skill(d) - 70) * 0.006)
 	var p_def := c * 0.40
 	match d.ball_play:
 		FC.PLAY_INT:

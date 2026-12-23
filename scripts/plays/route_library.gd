@@ -18,7 +18,7 @@ const LABELS := {
 	"in_5": "5-yard in", "in_10": "10-yard in", "out_5": "5-yard out", "out_10": "10-yard out",
 	"slant": "Slant", "curl": "Curl", "go": "Go", "crosser": "Crosser", "drag": "Drag",
 	"corner": "Corner", "skinny_post": "Skinny post", "fat_post": "Fat post", "hitch": "Hitch", "snag": "Snag",
-	"comeback": "Comeback", "fade": "Goalline fade", "wheel": "Wheel", "flat": "Flat",
+	"comeback": "Comeback", "fade": "Goalline fade", "wheel": "Wheel", "flat": "Flat", "bubble": "Bubble",
 	"swing_left": "Swing left", "swing_right": "Swing right", "flat_left": "Flat left",
 	"flat_right": "Flat right", "angle": "Angle", "bump": "Bump and release",
 	BLOCK: "Pass block",
@@ -28,7 +28,7 @@ const COMMON := [
 	"crosser", "drag", "corner", "skinny_post", "fat_post", "hitch", "snag",
 ]
 const WIDEOUT_ONLY := ["comeback", "fade"]
-const INSIDE_ONLY := ["wheel", "flat"]
+const INSIDE_ONLY := ["wheel", "flat", "bubble"]
 const BACK := [
 	"swing_left", "swing_right", "flat_left", "flat_right", "go",
 	"corner", "angle", "bump", "curl", "wheel",
@@ -139,6 +139,7 @@ static func shape(id: String) -> Array:
 		"fade": return Routes.fade()
 		"wheel": return Routes.wheel()
 		"flat": return Routes.flat()
+		"bubble": return Routes.bubble()
 	return Routes.go()
 
 

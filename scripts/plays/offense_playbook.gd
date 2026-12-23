@@ -3,7 +3,32 @@ extends RefCounted
 ## The offensive plays available in the slice.
 ## Receiver buttons: 0 = X/J, 1 = A/K, 2 = B/L, 3 = Y/I, 4 = RB/O.
 
+## Dropback passes that began as designer plays and are now in everybody's
+## playbook, the CPU's included: name -> the route each man runs, all from the
+## Shotgun. This is a fixed list. What a person saves in the designer stays in
+## their own playbook and is never added here.
+const REPERTOIRE := {
+	"Shallow Cross": {"X": "go", "H": "in_10", "Z": "fat_post", "Y": "drag", "RB": "bump"},
+	"Drive": {"X": "comeback", "H": "go", "Z": "drag", "Y": "in_10", "RB": "swing_right"},
+	"Post Wheel": {"X": "fat_post", "H": "wheel", "Z": "in_10", "Y": "wheel", "RB": "bump"},
+	"Strum": {"X": "comeback", "H": "go", "Z": "comeback", "Y": "go", "RB": "bump"},
+	"Texas": {"X": "go", "H": "fat_post", "Z": "curl", "Y": "corner", "RB": "angle"},
+	"Smash": {"X": "hitch", "H": "corner", "Z": "hitch", "Y": "corner", "RB": "pass_block"},
+	"Spot": {"X": "fat_post", "H": "in_10", "Z": "hitch", "Y": "corner", "RB": "flat_right"},
+	"Y Cross": {"X": "go", "H": "out_5", "Z": "curl", "Y": "crosser", "RB": "bump"},
+	"Ohio": {"X": "go", "H": "out_5", "Z": "fat_post", "Y": "hitch", "RB": "flat_right"},
+}
+
+
 static func all() -> Array[PlayData]:
+	var out := core()
+	out.append_array(repertoire())
+	out.append_array(RunPlays.options())
+	return out
+
+
+## The plays the game started with.
+static func core() -> Array[PlayData]:
 	var out: Array[PlayData] = [
 		inside_zone(), outside_toss(), slants(),
 		curl_flat(), four_verticals(), pa_post(),
@@ -11,10 +36,32 @@ static func all() -> Array[PlayData]:
 	return out
 
 
+static func repertoire() -> Array[PlayData]:
+	var out: Array[PlayData] = []
+	for name: String in REPERTOIRE:
+		out.append(custom_pass(name, "Shotgun", Formations.shotgun(), REPERTOIRE[name]))
+	return out
+
+
 ## Everything a person may call. The CPU sticks to `all()` in a full game.
 static func for_people() -> Array[PlayData]:
 	var out := all()
 	out.append_array([pa_naked(), pa_boot()])
+	return out
+
+
+## Everything a person may call along with the plays they saved themselves. A
+## saved play with the name of one in the repertoire stands in for it, so
+## whoever designed it sees their own version, once.
+static func with_saved(saved: Array[PlayData]) -> Array[PlayData]:
+	var theirs := {}
+	for p: PlayData in saved:
+		theirs[p.name.to_lower()] = true
+	var out: Array[PlayData] = []
+	for p: PlayData in for_people():
+		if not (REPERTOIRE.has(p.name) and theirs.has(p.name.to_lower())):
+			out.append(p)
+	out.append_array(saved)
 	return out
 
 
@@ -194,7 +241,7 @@ static func _kick_wall(p: PlayData) -> void:
 
 ## A dropback pass made in the designer. `routes` maps each eligible role to a
 ## RouteLibrary id. The caller checks that the formation and routes are legal.
-static func custom_pass(name: String, formation: String, positions: Dictionary, routes: Dictionary) -> PlayData:
+static func custom_pass(name: String, formation: String, positions: Dictionary, routes: Dictionary, motion: Dictionary = {}) -> PlayData:
 	var p := PlayData.new()
 	p.name = name
 	p.formation = formation
@@ -204,9 +251,12 @@ static func custom_pass(name: String, formation: String, positions: Dictionary, 
 	for role: String in FC.OL_ROLES:
 		p.assign[role] = {"type": "pass_block"}
 	p.assign["QB"] = {"type": "qb_pass"}
+	if not motion.is_empty() and Motions.LABELS.has(motion.get("kind", "")) and positions.has(motion.get("role", "")):
+		p.motion = Motions.build(motion["kind"], motion["role"], positions, float(motion.get("x", INF)))
+	var at := p.at_snap()
 	var parts: Array[String] = []
 	for role: String in routes:
-		p.assign[role] = RouteLibrary.build(routes[role], role, positions, RouteLibrary.BUTTONS[role])
+		p.assign[role] = RouteLibrary.build(routes[role], role, at, RouteLibrary.BUTTONS[role])
 		parts.append("%s %s" % [role, RouteLibrary.label(routes[role]).to_lower()])
 	p.blurb = ", ".join(parts)
 	return p

@@ -15,19 +15,22 @@ const LAST := [
 	"Wainwright", "Yarrow", "Zielinski", "Bellweather", "Cardoza", "Dunmore",
 ]
 
+## Speed comes in three groups: linemen, then linebackers, tight ends and
+## quarterbacks, then receivers and defensive backs. Ratings.SPEED_BAND keeps
+## them apart.
 const ARCH := {
 	"QB": {"speed": 76, "accel": 80, "agility": 78, "strength": 62, "awareness": 86, "throw_power": 90, "throw_acc": 87, "break_tackle": 52},
-	"RB": {"speed": 90, "accel": 92, "agility": 90, "strength": 74, "awareness": 80, "catching": 72, "break_tackle": 84, "pass_block": 58, "run_block": 50},
-	"WR": {"speed": 92, "accel": 91, "agility": 90, "strength": 60, "awareness": 82, "catching": 90, "break_tackle": 66, "run_block": 50},
-	"SLOT": {"speed": 90, "accel": 92, "agility": 93, "strength": 56, "awareness": 82, "catching": 87, "break_tackle": 68, "run_block": 46},
-	"TE": {"speed": 81, "accel": 81, "agility": 75, "strength": 80, "awareness": 80, "catching": 83, "break_tackle": 76, "pass_block": 68, "run_block": 74},
-	"OL": {"speed": 58, "accel": 66, "agility": 56, "strength": 90, "awareness": 80, "pass_block": 85, "run_block": 85},
-	"DE": {"speed": 77, "accel": 83, "agility": 72, "strength": 84, "awareness": 78, "tackle": 80, "pass_rush": 85, "coverage": 35},
-	"DT": {"speed": 66, "accel": 74, "agility": 60, "strength": 92, "awareness": 78, "tackle": 82, "pass_rush": 80, "coverage": 25},
-	"LB": {"speed": 82, "accel": 84, "agility": 77, "strength": 80, "awareness": 82, "tackle": 86, "pass_rush": 72, "coverage": 68, "catching": 55},
-	"CB": {"speed": 91, "accel": 91, "agility": 90, "strength": 58, "awareness": 80, "tackle": 66, "pass_rush": 40, "coverage": 86, "catching": 64},
+	"RB": {"speed": 87, "accel": 92, "agility": 90, "strength": 74, "awareness": 80, "catching": 72, "break_tackle": 84, "pass_block": 58, "run_block": 50, "route_running": 76},
+	"WR": {"speed": 92, "accel": 91, "agility": 90, "strength": 60, "awareness": 82, "catching": 90, "break_tackle": 66, "run_block": 50, "route_running": 88},
+	"SLOT": {"speed": 91, "accel": 92, "agility": 93, "strength": 56, "awareness": 82, "catching": 87, "break_tackle": 68, "run_block": 46, "route_running": 88},
+	"TE": {"speed": 77, "accel": 81, "agility": 75, "strength": 80, "awareness": 80, "catching": 83, "break_tackle": 76, "pass_block": 68, "run_block": 74, "route_running": 80},
+	"OL": {"speed": 56, "accel": 66, "agility": 56, "strength": 90, "awareness": 80, "pass_block": 85, "run_block": 85, "footwork": 82},
+	"DE": {"speed": 64, "accel": 86, "agility": 72, "strength": 84, "awareness": 78, "tackle": 80, "pass_rush": 85, "man_coverage": 35, "zone_coverage": 35, "footwork": 85},
+	"DT": {"speed": 60, "accel": 77, "agility": 60, "strength": 92, "awareness": 78, "tackle": 82, "pass_rush": 80, "man_coverage": 25, "zone_coverage": 25, "footwork": 79},
+	"LB": {"speed": 77, "accel": 89, "agility": 77, "strength": 80, "awareness": 82, "tackle": 86, "pass_rush": 72, "man_coverage": 66, "catching": 55, "zone_coverage": 70},
+	"CB": {"speed": 92, "accel": 91, "agility": 90, "strength": 58, "awareness": 80, "tackle": 66, "pass_rush": 40, "man_coverage": 86, "catching": 64, "zone_coverage": 86},
 	"K": {"speed": 62, "accel": 64, "agility": 62, "strength": 52, "awareness": 76, "kick_power": 86, "kick_acc": 85},
-	"S": {"speed": 88, "accel": 88, "agility": 84, "strength": 68, "awareness": 84, "tackle": 77, "pass_rush": 45, "coverage": 81, "catching": 66},
+	"S": {"speed": 89, "accel": 88, "agility": 84, "strength": 68, "awareness": 84, "tackle": 77, "pass_rush": 45, "man_coverage": 80, "catching": 66, "zone_coverage": 82},
 }
 
 const ROLE_ARCH := {
@@ -46,11 +49,9 @@ const ROLE_NUMBER := {
 	"K": 3,
 }
 
-const RATING_KEYS := [
-	"speed", "accel", "agility", "strength", "awareness", "throw_power", "throw_acc",
-	"catching", "break_tackle", "tackle", "coverage", "pass_block", "run_block", "pass_rush",
-	"kick_power", "kick_acc",
-]
+## Ratings that came later. They are drawn from a stream of their own, so the
+## players a seed has always made keep the ratings they had.
+const LATER := ["zone_coverage", "route_running", "footwork"]
 
 
 static func offense_team(rng: RandomNumberGenerator) -> TeamData:
@@ -58,6 +59,7 @@ static func offense_team(rng: RandomNumberGenerator) -> TeamData:
 	t.city = "Bay Harbor"
 	t.nickname = "Herons"
 	t.abbr = "BHH"
+	t.scheme = DefScheme.TAMPA_2
 	t.primary = Color(0.04, 0.40, 0.47)
 	t.secondary = Color(0.98, 0.60, 0.16)
 	Uniform.dress(t, Uniform.HOME)
@@ -71,6 +73,7 @@ static func defense_team(rng: RandomNumberGenerator) -> TeamData:
 	t.city = "Granite Ridge"
 	t.nickname = "Stags"
 	t.abbr = "GRS"
+	t.scheme = DefScheme.COVER_3
 	t.primary = Color(0.45, 0.08, 0.13)
 	t.secondary = Color(0.80, 0.66, 0.24)
 	Uniform.dress(t, Uniform.AWAY)
@@ -116,8 +119,12 @@ static func make_player(role: String, rng: RandomNumberGenerator) -> PlayerData:
 	d.full_name = "%s %s" % [FIRST[rng.randi() % FIRST.size()], LAST[rng.randi() % LAST.size()]]
 	d.skin = rng.randi() % 4
 	var arch: Dictionary = ARCH[ROLE_ARCH[role]]
-	for key: String in RATING_KEYS:
+	var later := RandomNumberGenerator.new()
+	later.seed = hash([d.full_name, role, rng.seed])
+	for key: String in PlayerData.RATINGS:
 		if arch.has(key):
 			var v: int = arch[key]
-			d.set(key, clampi(v + rng.randi_range(-3, 3), 20, 99))
+			var from := later if key in LATER else rng
+			d.set(key, clampi(v + from.randi_range(-3, 3), 20, 99))
+	Ratings.hold_speed(d)
 	return d

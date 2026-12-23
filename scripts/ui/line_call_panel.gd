@@ -2,10 +2,12 @@ class_name LineCallPanel
 extends Control
 ## Before the snap, for the person on offense: the protection the line is in,
 ## what the last call did, whichever quick menu is open, and a marker over the
-## linebacker who has been pointed out as the Mike.
+## linebacker who has been pointed out as the Mike. On an option play, a marker
+## over the defender to read, until it is settled who has the ball.
 
 const NOTE_TIME := 2.5
 const GOLD := Color(1.0, 0.86, 0.3)
+const RED := Color(1.0, 0.45, 0.38)
 const SOFT := Color(0.80, 0.84, 0.92)
 const W := 470.0
 
@@ -23,10 +25,13 @@ func _process(_dt: float) -> void:
 
 
 func _draw() -> void:
-	if game == null or not game.can_call():
+	if game == null or game.showing_ratings():
 		return
 	var who := game.input as HumanInput
 	if who == null:
+		return
+	_mark(game.man_to_read(), "READ", RED)
+	if not game.can_call():
 		return
 	var style := who.style()
 	var menu := who.menu
@@ -56,7 +61,7 @@ func _draw() -> void:
 			_protection(menu, style, x, y)
 		LineMenu.Open.HOT:
 			_hot(menu, style, x, y)
-	_mark_mike()
+	_mark(game.protection.mike, "MIKE", GOLD)
 
 
 func _text(text: String, x: float, y: float, fs: int, col: Color) -> void:
@@ -83,8 +88,8 @@ func _hot(menu: LineMenu, style: int, x: float, y: float) -> void:
 	_text("%s: Close" % Glyphs.label("lb", style), x, y + 80.0, 14, SOFT)
 
 
-func _mark_mike() -> void:
-	var m := game.protection.mike
+## A word over one defender.
+func _mark(m: Player, word: String, col: Color) -> void:
 	if m == null or camera == null:
 		return
 	var world := m.global_position + Vector3(0, 2.05, 0)
@@ -93,6 +98,6 @@ func _mark_mike() -> void:
 	var p := camera.unproject_position(world)
 	var font := ThemeDB.fallback_font
 	var at := p + Vector2(-40, -12)
-	draw_colored_polygon(PackedVector2Array([p, p + Vector2(-6, -9), p + Vector2(6, -9)]), GOLD)
-	draw_string_outline(font, at, "MIKE", HORIZONTAL_ALIGNMENT_CENTER, 80, 16, 6, Color(0, 0, 0, 0.85))
-	draw_string(font, at, "MIKE", HORIZONTAL_ALIGNMENT_CENTER, 80, 16, GOLD)
+	draw_colored_polygon(PackedVector2Array([p, p + Vector2(-6, -9), p + Vector2(6, -9)]), col)
+	draw_string_outline(font, at, word, HORIZONTAL_ALIGNMENT_CENTER, 80, 16, 6, Color(0, 0, 0, 0.85))
+	draw_string(font, at, word, HORIZONTAL_ALIGNMENT_CENTER, 80, 16, col)

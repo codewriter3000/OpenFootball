@@ -14,19 +14,25 @@ Everything here is original. The teams, players and art are fictional, and nothi
 - Full games: four quarters with a running clock, score, changes of possession, halftime, and sudden-death overtime.
 - Offense and defense are both playable. On defense you call the play, pick a defender, and chase, dive, shed blocks and play the ball yourself.
 - Keyboard, Xbox controllers and PlayStation controllers, with the right button names on screen for each. In a two-player game each person has their own device.
-- A play-call screen with play diagrams. Eight offensive plays from two formations, and eight defensive calls from a 4-3 front (Cover 2, Tampa 2, Cover 3, Cover 1 Man, Man Blitz, Cover 4, Cover 2 Man, Goal Line).
+- A play-call screen with play diagrams. Twenty-five offensive plays from two formations, and eight defensive calls from a 4-3 front (Cover 2, Tampa 2, Cover 3, Cover 1 Man, Man Blitz, Cover 4, Cover 2 Man, Goal Line).
 - Pass protection you can change at the line (slides, half-slides, man, fan, naked, boot and more), hot routes, and pass rushers with their own gaps, techniques and moves.
-- A play designer for both sides of the ball: make your own formations, dropback passes and defensive calls, save them, and call them in the game.
+- A play designer for both sides of the ball: make your own formations, passes, runs, option plays and defensive calls, save them, and call them in the game.
+- Any play flipped to the other side, when you call it or at the line.
+- Runs you block yourself: 25 kinds of block, with a direction, a gap, a target and a next job for each man, or one of 13 ready-made schemes.
+- Option plays: handoff options, pitch options, RPOs, and RPOs with a keeper. The defender to read is marked.
+- Pre-snap motion, drawn into a play in the designer.
 - Passing with a button per receiver: tap to lob, hold for a bullet. The ball is led to where the receiver will be.
 - Three ways to catch it (aggressive, on the run, possession) and three ways to defend it (intercept, swat, hit the receiver). Whoever gets his hands to the ball first makes the play on it.
 - Pocket movement on the right stick, with a sidestep to make a rusher miss.
 - Ball-carrier moves: sprint, juke, spin, truck, dive.
 - On defense: strafe, a big hit or a sure wrap-up tackle.
 - Blocking, pass rush, man and zone coverage, pursuit and tackling, all driven by player ratings. Zone defenders with nobody to cover come up on a quarterback who leaves the pocket.
+- Computer defenses with an identity: each is built on Tampa 2, Cover 3, Cover 4 or man coverage and mixes in the rest.
+- Everybody's ratings on the field before the snap, at the press of a button.
 - Punts, field goals and extra points, decided by the kicker's ratings. Interceptions are run back live.
 - Players built and animated entirely in code. No art files.
 
-Not in yet: live kickoff and punt returns, blocked kicks, penalties, fumbles, timeouts, audibles, running plays in the designer, sound. In the franchise: injuries, trades, contracts and player statistics.
+Not in yet: live kickoff and punt returns, blocked kicks, penalties, fumbles, timeouts, audibles, sound. In the franchise: injuries, trades, contracts and player statistics.
 
 ## Run it
 
@@ -83,6 +89,10 @@ The pages run along the top. **Q / E** (LB / RB) change page and **Esc** (B / Ci
 
 **The season.** Each week you can **play** your game on the field or **simulate** it. Every game you do not play is decided at once from the two line-ups, drive by drive, with scores to match what the real engine produces. Leaving a game from the pause menu puts it back unplayed. After the last week the playoffs are seeded by your rules; playoff games cannot end level.
 
+**One side of the ball.** Next to *Play the game* is **You play**: offense and defense, offense only, or defense only. With one side chosen the computer runs your other unit, and those possessions are run through in a few seconds while a panel lists each play. They are played by the same rules as the rest of the game, not simulated. The kicks belong to the offense, and if a pass is intercepted you play the return whichever side you chose. The choice is saved with the league and can be changed before any game.
+
+**Base defenses.** Every team's defense is built on one coverage: Tampa 2, Cover 3, Cover 4 or man. The computer teams get the one that suits their starters best compared with the rest of the league, and may change it after an offseason. The page for the week's game says what your opponent plays. Under **Base defense** you can choose your own team's, or leave it at the best fit; it is used whenever the computer calls your defense. Simulated games are worked out from the ratings alone and do not look at it.
+
 **The offseason.** Everybody is a year older. Young players grow toward their potential, players past thirty slow down, and some retire. Then comes the **rookie draft**, a snake draft with the worst record first and the champions last (or a random order), and after it every roster is cut back to 53: release players, sign free agents, or let the computer sort yours out. The other teams do their own. Then it is the preseason again, where the alignment, the games, the seeding rules and the bracket can all be changed before the next season starts. They are fixed while a season is being played.
 
 ## Controls
@@ -97,11 +107,15 @@ A PlayStation controller uses the same positions with its own names: Cross for A
 | Sprint | Shift | RT | R2 |
 | Pick a play | Arrows, then Enter or Space | Stick or D-pad, then A | Stick or D-pad, then Cross |
 | Open the play designer (while picking a play) | F | Y | Triangle |
+| Flip the play (while picking one, or at the line) | T | X | Square |
 | Snap | Space | A | Cross |
 | Show play art before the snap | Tab (hold) | LT | L2 |
+| Show everybody's ratings before the snap | V (hold) | Y (hold) | Triangle (hold) |
 | At the line: protection menu | Q | LB | L1 |
 | At the line: hot route menu | E | RB | R1 |
 | At the line: joker (flip the slide) | R | Click right stick | R3 |
+| Handoff option or RPO keeper, after the snap: keep it | F | A | Cross |
+| Pitch option: pitch it | F | LB | L1 |
 | Throw to a receiver | J K L I O | X A B Y RB | Square Cross Circle Triangle R1 |
 | Step around the pocket | | Right stick (hold) | Right stick (hold) |
 | Sidestep a rusher | Q / E | Right stick (flick) | Right stick (flick) |
@@ -176,6 +190,21 @@ In the hot route menu, press a receiver's throw button, then left for a slant, r
 
 When there are more rushers than blockers, the one left free is always the one furthest from the ball. On a naked it is the edge rusher on the side the quarterback rolls to.
 
+**Flipping.** The flip button mirrors a play: formation, routes, blocks, motion and protection. While you are choosing, it flips every diagram on the screen. At the line the players walk over to the new formation, and the ball cannot be snapped until they are set. A receiver keeps his button and his route. The defense's call mirrors with it. A play cannot be flipped once its man has gone in motion.
+
+**Option plays.** One defender is left unblocked, with a **READ** marker over him. Watch what he does.
+
+| Kind | Do nothing | Keep (F / A / Cross) | Pitch (F / LB / L1) | A receiver's button |
+|---|---|---|---|---|
+| Handoff option: Zone Read, Power Read | Hands off | The quarterback keeps it | | |
+| Pitch option: Speed Option, Orbit Option | The quarterback runs with it | | Pitches, any time until he is tackled | |
+| RPO: RPO Slant, RPO Bubble | Hands off | | | Pulls it and throws |
+| RPO with a keeper: RPO Flat Keeper, RPO Stick Keeper | Hands off | Keeps it, and can still throw until he crosses the line | | Pulls it and throws |
+
+To keep it, press the button once, any time between the snap and the handoff. The press that snapped the ball does not count, even if you are still holding it. On an RPO with a keeper no receiver is on A / Cross; a slot who would be gets RB / R1 instead. If the man you read goes for the back, keep it or throw it; if he waits for the quarterback, hand it off. The more aware he is, the harder he is to fool. A pitch always goes backward and is always caught.
+
+**Motion.** A man in motion goes by himself about a second after the team lines up, and waits while a line menu or the ratings are open. Snap early and the ball comes when he reaches his spot. In man coverage his defender follows him; in zone the defense only slides over, so motion tells you which it is.
+
 **Pass rush.** Every rusher has a gap (A to D, from the center out) and a technique, worked out from where he lines up. He goes through his gap with a bull rush, a speed rush, a swim or a rip, whichever suits him, and tries another if the first one stalls. How long a block lasts depends on both men's ratings, the move, the protection, and whether the blocker got square in front of him.
 
 **Catching.** Once the ball is away, the receiver it is going to shows three buttons. Press one before it arrives to tell him how to catch it; press nothing and he makes an ordinary catch.
@@ -183,6 +212,31 @@ When there are more rushers than blockers, the one left free is always the one f
 - **Aggressive**: he jumps and meets the ball early. Much the best in a crowd and against a defender in front of him, slightly worse when he is open, and he lands flat-footed.
 - **Run after catch**: he takes it in stride and keeps his speed. Costs nothing in space; in a crowd it is the likeliest to be dropped or knocked loose.
 - **Possession**: the surest hands, and the best when he has to stretch. He goes to ground with the ball, so the play ends where he caught it.
+
+**Computer defenses.** A defense calls its base coverage about half the time and mixes in the others, both man coverages and a blitz: more man and blitzing in short yardage, more Cover 4 when it is long. Regular Cover 2 leaves the deep middle open, so the computer only calls it with three yards or less to go. The numbers are in [def_scheme.gd](scripts/ai/def_scheme.gd). In an exhibition game the Herons are a Tampa 2 team and the Stags a Cover 3 team.
+
+**Route running and coverage.** Each has a rating of its own.
+
+- **Route running**: how soon a receiver gets into his cut, how much speed he keeps through it, and how long it fools the man on him.
+- **Man coverage**: how closely a defender follows a receiver's movement and how soon he recovers from a cut. It counts in man coverage and once a vertical hook is running with a slot.
+- **Zone coverage**: how early a defender sees a route coming into his zone, how tightly he sits on it, and how soon he breaks on the throw.
+
+Whichever coverage rating fits what the defender is doing also decides how well he contests the catch. None of this makes anybody faster. Linemen have **footwork**, which counts in speed rushes and swim moves, for the blocker as well as the rusher.
+
+**Ratings before the snap.** Hold the ratings button at the line to see every player's overall, with three ratings beside it that fit the play you called:
+
+| | Pass | Run |
+|---|---|---|
+| Quarterback | Speed, throw power, accuracy | The same |
+| Running back | Speed, route running, catching | Speed, agility, break tackle |
+| Receivers, tight end | Speed, route running, catching | Speed, strength, run block |
+| Offensive line | Strength, pass block, footwork | Strength, run block, footwork |
+| Defensive line | Strength, pass rush, footwork | Strength, tackle, footwork |
+| Linebackers, defensive backs | Speed, man coverage, zone coverage | Speed, strength, tackle |
+
+**Speed.** Players come in three groups that do not overlap: linemen, then linebackers, tight ends and quarterbacks, then receivers and defensive backs. A linebacker can stay with a tight end but not with a receiver. The limits for each position are `SPEED_BAND` in [ratings.gd](scripts/franchise/ratings.gd).
+
+**Footwork.** A player on the move who changes direction carries on the old way for a moment first: about 0.02 seconds for the best, 0.12 for the worst, by agility and awareness, or by route running for a receiver on his route (`TURN_DELAY_BEST` and `TURN_DELAY_WORST` in [player.gd](scripts/players/player.gd)). Strafing avoids it. Receivers sink and plant the outside foot to cut. In coverage, linebackers take short read steps up and defensive backs pedal before going to their assignment, sooner the more aware they are, and both plant and drive when they break on a pass or a runner.
 
 **Tuning the passes.** The ball speed for each kind of pass, and how long a button has to be held for each, are in [scripts/core/pass_tuning.gd](scripts/core/pass_tuning.gd). Change the numbers there and the next run uses them.
 
@@ -207,7 +261,8 @@ Press **F** (gamepad **Y** / Triangle) on the play-call screen. It opens on the 
 **Offense**
 
 - **Formations tab.** Start from a built-in formation and drag players, or pick one with Q / E (LB / RB) and move him with the arrows, D-pad or stick. You need one receiver on the line on each side; the designer says what is wrong until the formation is legal.
-- **Plays tab.** Choose a formation, then a route for each receiver.
+- **Plays tab.** Choose a formation, then **Pass**, **Run** or **Option**. For a pass, give each receiver a route.
+- **Motion**, under the diagram, works with all three. Pick the man (he has to start off the line), the kind, and for some kinds where he ends up: across and set, short, out and back, jet, or orbit (round behind the quarterback).
 
 The routes on offer depend on where a player lines up:
 
@@ -222,6 +277,21 @@ A player lined up next to the tackle always counts as a tight end. He and the ba
 
 When the ball is on or inside the opponent's 5, every wideout's go route becomes a goalline fade, in built-in plays too.
 
+**Runs.** Choose the kind of run (handoff, toss, draw, sneak, quarterback run or jet sweep), who carries it, his path and the hole. Then start from a blocking scheme and change any man, or set every man yourself. The schemes are Inside Zone, Outside Zone, Split Zone, Duo, Power, Counter, Trap, Iso, Sweep, Pin and Pull, Toss, Draw and Sneak. You can save your own under a name and use them on other runs.
+
+| Group | Blocks |
+|---|---|
+| At the line | Drive, inside zone, reach, down block, turn out, scoop, hinge, cut |
+| Two men | Double team, combo (a double team, then on to a linebacker) |
+| On the move | Trap, kick out, pull and lead, log, fold |
+| Second level | Climb |
+| Backs, tight ends, receivers | Lead, sift across, arc release, crack, stalk, run him off, fake the run |
+| Other | Draw set (looks like a pass first), leave him |
+
+Which blocks a man is offered depends on his position. Each also has a direction, a gap, a target (automatic, first man in the gap, a lineman, a linebacker or a defensive back) and what to do next (look for work, stay on him, climb). If the man he was meant for is not there, he takes the nearest threat.
+
+**Option plays** are a run with three more settings: the kind, the defender to read, and either the pitch man or the routes an RPO can be thrown to.
+
 **Defense**
 
 - **Formations tab.** Start from 4-3 Base, 4-3 Pressure or Prevent and move the eleven defenders. Nobody may be offside, more than 20 yards deep, or on top of a teammate.
@@ -232,12 +302,13 @@ When the ball is on or inside the opponent's 5, every wideout's go route becomes
 | Rush | Goes after the quarterback |
 | Man on X, H, Z, Y or RB | Covers that player. He lines up across from him, at the depth you gave him, wherever the offense puts him |
 | Deep third (left, middle, right), deep half (left, right) | Drops into a deep zone |
+| Vertical hook left, right | A hook that runs with a slot receiver or tight end who goes straight up through it, and lets him go if he breaks his route off short (the outside linebackers in Tampa 2) |
 | Deep middle hole | Runs back down the middle to 20 yards, under the safeties (the Tampa 2 linebacker) |
 | Flat (left, right), hook (left, right), middle hook, short middle | Drops into a short zone |
 
 A play can be saved once all eleven have a job. The diagram shows rushers in red, man coverage in purple, deep zones in blue and short zones in yellow.
 
-Plays are saved in `playbook.json` in Godot's user data folder (on Linux, `~/.local/share/godot/app_userdata/Open Football/`). Use `godot --path . -- --playbook=PATH` for a different file.
+Plays are saved in `playbook.json` in Godot's user data folder (on Linux, `~/.local/share/godot/app_userdata/Open Football/`). Use `godot --path . -- --playbook=PATH` for a different file. Files from earlier versions still load, and the old file is kept as `playbook.json.bak` the first time the new version saves. The computer never calls your saved plays.
 
 Bindings live in [scripts/input/input_setup.gd](scripts/input/input_setup.gd).
 
@@ -248,10 +319,10 @@ World units are yards. The offense always drives toward -Z. When the ball change
 | Folder | What is there |
 |---|---|
 | [scripts/core](scripts/core) | Constants, field maths, player and team data, the uniform pattern, the two exhibition teams |
-| [scripts/plays](scripts/plays) | Formations, route shapes, who may run which route, the built-in and custom playbooks |
-| [scripts/game](scripts/game) | The match state machine, drive rules, the game clock and score, kicking, blocking and tackling rules |
+| [scripts/plays](scripts/plays) | Formations, route shapes, who may run which route, every kind of block, runs and option plays, motion, the built-in and custom playbooks |
+| [scripts/game](scripts/game) | The match state machine, drive rules, the game clock and score, kicking, blocking and tackling rules, and [who blocks whom on a run](scripts/game/run_scheme.gd) |
 | [scripts/players](scripts/players) | Player movement and the code-built figure |
-| [scripts/ai](scripts/ai) | Route running, blocking, pass rush, coverage, pursuit, interception returns, CPU play calling |
+| [scripts/ai](scripts/ai) | Route running, blocking, pass rush, coverage, pursuit, interception returns, moving before the snap, pitches, CPU play calling (a quarter of its runs are options, an eighth of its passes RPOs, and half of its calls are flipped) |
 | [scripts/ball](scripts/ball) | Ball flight, pass leading, catch resolution |
 | [scripts/input](scripts/input) | Input bindings per player, button names per controller, the human input provider, and the bot |
 | [scripts/franchise](scripts/franchise) | The league: rules, schedule maker, standings, seeding, brackets, drafts, depth charts, aging, the quick game simulation, saving |
@@ -268,7 +339,7 @@ Three design choices matter if you want to change things:
 
 Each player in a two-player game gets a private copy of the input actions (`p1_snap`, `p2_snap`, ...) bound to their own device; see [input_setup.gd](scripts/input/input_setup.gd). Godot already maps Xbox and PlayStation controllers onto the same buttons, so only the names differ, and those are in [glyphs.gd](scripts/input/glyphs.gd).
 
-Adding a play is a few lines in [offense_playbook.gd](scripts/plays/offense_playbook.gd): pick a formation and give each player a route or a block. The play-call screen draws its diagram automatically, and the tests check it is a legal formation.
+Adding a play is a few lines in [offense_playbook.gd](scripts/plays/offense_playbook.gd): pick a formation and give each player a route or a block. The CPU calls the plays in `all()`, which includes the `REPERTOIRE` of passes first drawn in the designer; plays saved in the designer are never added to it. The play-call screen draws its diagram automatically, and the tests check it is a legal formation.
 
 ## Tests
 
@@ -276,7 +347,7 @@ Adding a play is a few lines in [offense_playbook.gd](scripts/plays/offense_play
 godot --headless -s tests/run_tests.gd      # unit tests for the rules and maths
 godot --headless -s tests/sim_drives.gd     # the bot plays 300 drives; checks the stats look like football
 godot --headless -s tests/sim_games.gd      # two bots play 20 full games; checks they finish and the totals are sane
-godot --headless -s tests/input_smoke.gd    # plays a practice drive through simulated keyboard and gamepad input
+godot --headless -s tests/input_smoke.gd    # plays a practice drive and makes plays in the designer through simulated keyboard and gamepad input
 godot --headless -s tests/game_smoke.gd     # menu, a two-player game on two devices, the defensive designer, one player vs CPU
 godot --headless -s tests/sim_franchise.gd  # leagues of 4, 7, 12 and 32 teams: draft, two seasons, playoffs, rookie draft, saving
 godot --headless -s tests/franchise_smoke.gd  # the franchise screens from new league to a second preseason, with one game played on the field
@@ -298,7 +369,7 @@ godot --headless -s tests/trace_play.gd -- --play="PA Post" --defense="Cover 3" 
 
 ## Roadmap
 
-Roughly in order: live kickoff and punt returns, penalties and fumbles, timeouts and clock management, changing the play at the line, line stunts, a bigger playbook (and running plays in the designer), injuries, trades and player statistics in the franchise, real models and animation, sound.
+Roughly in order: live kickoff and punt returns, penalties and fumbles, timeouts and clock management, changing the play at the line, line stunts, a bigger playbook, injuries, trades and player statistics in the franchise, real models and animation, sound.
 
 ## Contributing
 

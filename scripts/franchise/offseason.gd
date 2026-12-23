@@ -21,6 +21,7 @@ static func age_player(p: PlayerData, rng: RandomNumberGenerator) -> int:
 		var years := p.age - (33 if kicker else 29)
 		for key: String in ["speed", "accel", "agility"]:
 			p.set(key, clampi(int(p.get(key)) - rng.randi_range(0, mini(1 + years / 2, 3)), 20, 99))
+		Ratings.hold_speed(p)
 		Ratings.shift(p, -float(rng.randi_range(0, 2)))
 	Ratings.refresh(p)
 	p.potential = maxi(p.potential, p.ovr) if p.age <= 26 else p.ovr

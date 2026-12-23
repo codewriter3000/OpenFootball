@@ -35,6 +35,24 @@ func snap_pressed() -> bool:
 func line_call(_g: FootballMatch) -> Dictionary:
 	return {}
 
+## Run the play the other way (see FootballMatch.flip_play).
+func flip_pressed() -> bool:
+	return false
+
+## True while he is busy with a menu or the ratings at the line. A man in
+## motion waits until he is not.
+func at_menu() -> bool:
+	return false
+
+## Option plays: true once the quarterback has been told, since the snap, to
+## keep it instead of handing it off.
+func keep_called() -> bool:
+	return false
+
+## Option plays: pitch it, on the tick it is asked for.
+func pitch_pressed() -> bool:
+	return false
+
 ## The receiver whose button is being held, or -1: where the passer looks.
 func eyeing() -> int:
 	return -1
@@ -43,6 +61,10 @@ func confirm_pressed() -> bool:
 	return false
 
 func show_art_held() -> bool:
+	return false
+
+## Before the snap: show everybody's ratings.
+func ratings_held() -> bool:
 	return false
 
 ## {} or {"index": receiver button, "power": 0..1} (low = lob, high = bullet).

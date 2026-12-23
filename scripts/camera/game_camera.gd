@@ -4,6 +4,11 @@ extends Camera3D
 ## formation before the snap, backs up with the quarterback, and tightens on
 ## whoever has the ball.
 
+## Where it sits while the ratings are being shown.
+const RATINGS_BACK := 19.0
+const RATINGS_HEIGHT := 18.0
+const RATINGS_AHEAD := -5.0
+
 var game: FootballMatch
 var focus := Vector3.ZERO
 var back := 21.0
@@ -42,6 +47,12 @@ func _process(dt: float) -> void:
 				# The kicker stands a long way behind the line: make room for him.
 				tb = 30.0
 				th = 13.0
+			elif game.showing_ratings():
+				# Higher, so the two lines and the men behind them spread out.
+				tb = RATINGS_BACK
+				th = RATINGS_HEIGHT
+				ta = RATINGS_AHEAD
+				rate = 7.0
 		_:
 			var ball := game.ball
 			if game.returning and game.carrier != null and game.state == FootballMatch.State.LIVE:

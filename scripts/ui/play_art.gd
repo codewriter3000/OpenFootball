@@ -31,7 +31,38 @@ var resolve_def := true:
 		resolve_def = v
 		queue_redraw()
 
+## About where the man an option reads is standing, for the diagram.
+const READ_SPOTS := {
+	"edge_left": Vector2(-5.2, 0.9), "edge_right": Vector2(5.2, 0.9),
+	"tackle_left": Vector2(-1.6, 0.9), "tackle_right": Vector2(1.6, 0.9),
+	"backer_left": Vector2(-5.0, 4.7), "backer_right": Vector2(5.0, 4.7),
+}
+const BLOCK_COL := Color(0.80, 0.86, 0.92)
+
 static var _reference: PlayData = null
+
+
+## The way one man goes on this play, from where he is at the snap: a route, a
+## run, or the idea of a block. Empty when there is nothing to draw.
+static func trace(p: PlayData, role: String) -> Array[Vector2]:
+	var a: Dictionary = p.assign.get(role, {})
+	var start: Vector2 = p.at_snap()[role]
+	var pts: Array[Vector2] = [start]
+	match a.get("type", ""):
+		"route":
+			pts.append_array(a["points"])
+		"run", "fake", "qb_run", "qb_option":
+			pts.append_array(a["path"])
+		"pitch":
+			var s := signf(a["side"])
+			pts.append(Vector2(start.x + s * 3.0, start.y - 0.1))
+			pts.append(Vector2(s * 9.5, minf(start.y + 2.0, -2.0)))
+			pts.append(Vector2(s * 10.5, 4.0))
+		"block":
+			return RunBlocks.sketch(a, start, p.aim_x)
+		_:
+			pts.clear()
+	return pts
 
 
 ## The offense a defensive diagram is drawn against.
@@ -47,7 +78,7 @@ func shown_positions() -> Dictionary:
 	if def_play != null:
 		return def_play.resolve(reference()) if resolve_def else def_play.positions
 	if play != null:
-		return play.positions
+		return play.at_snap()
 	return {}
 
 
@@ -78,9 +109,12 @@ func _draw() -> void:
 func _draw_offense() -> void:
 	var s := _scale()
 	var white := Color(0.95, 0.95, 0.95)
+	var spots := play.at_snap()
+	if not play.motion.is_empty():
+		_draw_motion()
 	for role: String in play.assign:
 		var a: Dictionary = play.assign[role]
-		var start: Vector2 = play.positions[role]
+		var start: Vector2 = spots[role]
 		match a["type"]:
 			"route":
 				var button: int = a.get("button", -1)
@@ -89,11 +123,19 @@ func _draw_offense() -> void:
 				for v: Vector2 in a["points"]:
 					pts.append(_to_px(v))
 				_path(pts, col, 2.5, not a["settle"])
-			"run":
-				var pts := PackedVector2Array([_to_px(start)])
-				for v: Vector2 in a["path"]:
-					pts.append(_to_px(v))
-				_path(pts, white, 3.5, true)
+			"run", "qb_run":
+				_path(_px(trace(play, role)), white, 3.5, true)
+			"qb_option":
+				# Where he goes if he keeps it, dashed because he may not.
+				_dashes(_px(trace(play, role)), Color(1.0, 0.86, 0.3), 2.0)
+				if a.has("mesh"):
+					draw_dashed_line(_to_px(start), _to_px(a["mesh"]), white, 1.5, 4.0)
+			"pitch":
+				_dashes(_px(trace(play, role)), white, 2.5)
+			"fake":
+				_dashes(_px(trace(play, role)), white, 1.5)
+			"block":
+				_block(_px(trace(play, role)))
 			"pass_block":
 				_tee(_to_px(start), _to_px(start + Vector2(0, -1.6)), white)
 			"run_block", "stalk":
@@ -102,14 +144,19 @@ func _draw_offense() -> void:
 				var mesh: Vector2 = a["mesh"]
 				draw_dashed_line(_to_px(start), _to_px(mesh), white, 1.5, 4.0)
 			"qb_toss":
-				var rb_pos: Vector2 = play.positions["RB"]
-				draw_dashed_line(_to_px(start), _to_px(rb_pos + Vector2(3.0, 0.3)), white, 1.5, 4.0)
+				var rb_pos: Vector2 = spots[play.carrier]
+				var out := -3.0 if play.aim_x < 0.0 else 3.0
+				draw_dashed_line(_to_px(start), _to_px(rb_pos + Vector2(out, 0.3)), white, 1.5, 4.0)
 			"kick":
 				_path(PackedVector2Array([_to_px(start), _to_px(Vector2(start.x, Y_MAX - 1.0))]), Color(1.0, 0.86, 0.3), 2.5, true)
 
 	var r := maxf(3.0, s * 0.62)
+	if READ_SPOTS.has(play.option.get("read", "")):
+		var at := _to_px(READ_SPOTS[play.option["read"]])
+		var box := PackedVector2Array([at + Vector2(0, -r * 1.5), at + Vector2(r * 1.5, 0), at + Vector2(0, r * 1.5), at + Vector2(-r * 1.5, 0), at + Vector2(0, -r * 1.5)])
+		draw_polyline(box, RUSH_COL, 2.0, true)
 	for role: String in play.positions:
-		var p := _to_px(play.positions[role])
+		var p := _to_px(spots[role])
 		var col := white
 		var a: Dictionary = play.assign.get(role, {})
 		if a.get("type", "") == "route" and int(a.get("button", -1)) >= 0:
@@ -119,6 +166,39 @@ func _draw_offense() -> void:
 		else:
 			draw_circle(p, r, col)
 		draw_arc(p, r, 0.0, TAU, 16, Color(0, 0, 0, 0.6), 1.0)
+
+
+## The man in motion: a ring where he lines up and dashes to where he ends.
+func _draw_motion() -> void:
+	var col := Color(0.62, 0.90, 1.0)
+	var from: Vector2 = play.positions[play.motion["role"]]
+	var pts: Array[Vector2] = [from]
+	pts.append_array(play.motion["path"])
+	_dashes(_px(pts), col, 1.5)
+	draw_arc(_to_px(from), maxf(3.0, _scale() * 0.62), 0.0, TAU, 16, col, 1.5)
+
+
+func _px(pts: Array[Vector2]) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for v: Vector2 in pts:
+		out.append(_to_px(v))
+	return out
+
+
+func _dashes(pts: PackedVector2Array, col: Color, width: float) -> void:
+	for i in range(1, pts.size()):
+		draw_dashed_line(pts[i - 1], pts[i], col, width, 5.0)
+
+
+## A block: the way he goes, with a bar across the end of it.
+func _block(pts: PackedVector2Array) -> void:
+	if pts.size() < 2:
+		return
+	draw_polyline(pts, BLOCK_COL, 1.5, true)
+	var tip := pts[pts.size() - 1]
+	var dir := (tip - pts[pts.size() - 2]).normalized()
+	var side := Vector2(-dir.y, dir.x)
+	draw_line(tip - side * 4.0, tip + side * 4.0, BLOCK_COL, 2.0)
 
 
 ## The colour that says what a defender is doing.

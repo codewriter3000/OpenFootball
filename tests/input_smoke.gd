@@ -5,15 +5,17 @@ extends SceneTree
 ## simulated gamepad events. Proves both input paths work end to end without
 ## anyone at the controls. Last, it opens the play designer, makes a play with the
 ## keyboard and runs it, then makes a formation and a play with the gamepad.
+## Then an option play is flipped and kept, and a run and an option play are made,
+## one with each device.
 ## Saved plays go to a temporary file, never to the real playbook.
 ## It cannot prove a physical controller works. A real controller plugged in
 ## while it runs is ignored.
 ##
 ##   godot --headless -s tests/input_smoke.gd
 ##
-## Runs in real time (about 45 seconds). Exits non-zero on failure.
+## Runs in real time (about 80 seconds). Exits non-zero on failure.
 
-const TIMEOUT := 120.0
+const TIMEOUT := 180.0
 const PAD := 6                 # the device id of the simulated controller
 
 var main: Node
@@ -360,7 +362,8 @@ func _process(dt: float) -> bool:
 				steps = [[JOY_BUTTON_Y]]
 				for i in 9:
 					steps.append([JOY_BUTTON_DPAD_UP])
-				steps.append([JOY_BUTTON_DPAD_LEFT])
+				for i in 4:          # from Close, past Option, Run and Pass
+					steps.append([JOY_BUTTON_DPAD_LEFT])
 				_next("gamepad: opening the designer and going to the tabs")
 		25:
 			if _work_through_steps():
@@ -384,7 +387,110 @@ func _process(dt: float) -> bool:
 			if _work_through_steps() and stage_t > 0.4:
 				_expect(not designer.visible and not paused, "gamepad: B did not close the designer")
 				_expect(game.state == FootballMatch.State.PLAY_CALL, "gamepad: closing the designer called a play")
-				return _finish()
+				_next("on to flipping and options, with the keyboard")
+		28, 36:
+			if not _work_through_steps() or stage_t < 0.5:
+				return false
+			if _ready_to_call():
+				_expect(not designer.visible, "the designer is still open")
+				var with_pad := stage == 36
+				var screen := _find_play_call(main)
+				_expect(not screen.flipped, "the plays start out flipped")
+				_press_either(with_pad, KEY_T, JOY_BUTTON_X)
+				_next("%s: flipping the plays" % ("gamepad" if with_pad else "keyboard"))
+		29, 37:
+			if stage_t > 0.3:
+				var with_pad := stage == 37
+				var screen := _find_play_call(main)
+				_expect(screen.flipped, "the flip button did nothing on the play-call screen")
+				screen.selected = _card(screen, "Zone Read" if not with_pad else option_made)
+				_press_either(with_pad, KEY_ENTER, JOY_BUTTON_A)
+				_next("calling %s the other way round" % screen._items[screen.selected].name)
+		30, 38:
+			if game.state == FootballMatch.State.PRE_SNAP and game.state_t > 0.8:
+				_expect(game.play.flipped and not game.play.option.is_empty(), "a flipped option should be called, got %s" % game.play.name)
+				_press_either(stage == 38, KEY_T, JOY_BUTTON_X)
+				_next("at the line; flipping it back")
+			elif stage_t > 6.0:
+				_fail("the option play was never called")
+				_next("gave up")
+		31, 39:
+			if stage_t > 0.3 and not game.pre.busy():
+				_expect(not game.play.flipped, "the flip button did nothing at the line")
+				_expect(game.state == FootballMatch.State.PRE_SNAP, "flipping snapped the ball")
+				if stage == 39:
+					_pad(JOY_BUTTON_A, true)        # and holds it on past the snap
+				else:
+					_tap(KEY_SPACE)
+				_next("snapped it")
+		32, 40:
+			if game.state == FootballMatch.State.LIVE:
+				# The press that snapped it must not count as asking to keep it.
+				if keep_step == 0 and game.time > 0.15:
+					_expect(not game.input.keep_called(), "the snap itself kept the ball")
+					if stage == 40:
+						_pad(JOY_BUTTON_A, false)
+					keep_step = 1
+				elif keep_step == 1 and game.time > 0.25:
+					_press_either(stage == 40, KEY_F, JOY_BUTTON_A)
+					keep_step = 2
+				kept = kept or game.kept
+			if (stage_t > 0.5 and game.state != FootballMatch.State.LIVE and game.state != FootballMatch.State.PRE_SNAP) or stage_t > 25.0:
+				_expect(kept, "pressing the keep button did not keep the ball (step %d, asked %s): %s" % [keep_step, game.input.keep_called(), ", ".join(game.events)])
+				kept = false
+				keep_step = 0
+				if stage == 40:
+					_next("play over: %s" % game.last_result.summary())
+					return _finish()
+				_next("play over: %s" % game.last_result.summary())
+		33:  # A run with the keyboard.
+			if _ready_to_call():
+				steps = [KEY_F]
+				for i in 9:
+					steps.append(KEY_UP)
+				steps.append_array([KEY_LEFT, KEY_LEFT])      # from Close, past Option
+				_next("opening the designer and going to Run")
+		34:
+			if _work_through_steps() and not saving:
+				var f := root.gui_get_focus_owner() as Button
+				if not picked_kind:
+					_expect(f != null and f.text == "Run", "focus should be on Run, is on %s" % (f.text if f != null else "nothing"))
+					picked_kind = true
+					# Another block for the left tackle; the next man goes left.
+					steps = [KEY_ENTER, KEY_RIGHT, KEY_E, KEY_DOWN, KEY_LEFT]
+				else:
+					_expect(designer.play_kind == "run" and designer._on_run(), "Enter on Run did not make it a run")
+					_expect(designer.play_spec["blocks"]["LT"]["block"] == "reach", "Right did not change the block: %s" % designer.play_spec["blocks"]["LT"])
+					_expect(designer.play_spec["blocks"]["LG"]["way"] == -1, "Left did not change the direction: %s" % designer.play_spec["blocks"]["LG"])
+					_expect(not designer.save_button.disabled, "the run cannot be saved")
+					saving = true
+			if saving and _go_to_save(false):
+				_expect(designer.book.plays.size() == 2 and designer.book.plays[-1].has("spec"), "the run was not saved")
+				saving = false
+				picked_kind = false
+				steps = [KEY_ESCAPE]
+				_next("saved %s" % designer.play_name)
+		35:  # An option play with the gamepad.
+			if not _work_through_steps() or stage_t < 0.4:
+				return false
+			if not opened:
+				_expect(not designer.visible, "Esc did not close the designer")
+				opened = true
+				steps = [[JOY_BUTTON_Y]]
+				for i in 9:
+					steps.append([JOY_BUTTON_DPAD_UP])
+				# From Close to Option. Then the next man, and a different block for him.
+				steps.append_array([[JOY_BUTTON_DPAD_LEFT], [JOY_BUTTON_A], [JOY_BUTTON_RIGHT_SHOULDER], [JOY_BUTTON_DPAD_RIGHT]])
+			elif not saving and not designer.save_button.has_focus() and designer.visible and designer.book.plays.size() == 2:
+				_expect(designer.play_kind == "option", "gamepad: A on Option did not make it an option play")
+				_expect(designer.play_role == "LG" and designer.play_spec["blocks"]["LG"]["block"] == "reach", "gamepad: the block was not changed: %s" % designer.play_spec["blocks"]["LG"])
+				saving = true
+			elif saving and _go_to_save(true):
+				_expect(designer.book.plays.size() == 3, "gamepad: the option play was not saved")
+				option_made = designer.play_name
+				saving = false
+				steps = [[JOY_BUTTON_B]]
+				_next("gamepad: saved %s" % option_made)
 	if t > TIMEOUT:
 		_fail("timed out in stage %d" % stage)
 		return _finish()
@@ -397,6 +503,8 @@ var _calls_started := false
 ## receiver, flat. The last press is also the snap button, and must not snap.
 ## True once they have all been pressed and checked.
 func _calls_at_the_line(presses: Array, device: String) -> bool:
+	if not _ratings_at_the_line(device):
+		return false
 	if not _calls_started:
 		_calls_started = true
 		steps = presses
@@ -404,6 +512,7 @@ func _calls_at_the_line(presses: Array, device: String) -> bool:
 	if not _work_through_steps():
 		return false
 	_calls_started = false
+	_ratings_step = 0
 	_expect(game.state == FootballMatch.State.PRE_SNAP, "%s: picking a flat snapped the ball" % device)
 	_expect(game.protection.call_id == "slide_right", "%s: expected a slide flipped to the right, got %s" % [device, game.protection.call_id])
 	_expect(game.play.assign["X"].get("route", "") == "flat", "%s: X was not sent to the flat" % device)
@@ -411,11 +520,88 @@ func _calls_at_the_line(presses: Array, device: String) -> bool:
 	return true
 
 
+var _ratings_step := 0
+
+## Holds the ratings button, lets go of it, and checks that the ratings come
+## and go with it. True once that has been done.
+func _ratings_at_the_line(device: String) -> bool:
+	if _ratings_step == 3:
+		return true
+	if stage_t < 0.4 and _ratings_step > 0:
+		return false
+	match _ratings_step:
+		0:
+			_expect(not game.showing_ratings(), "%s: the ratings are up before the button is held" % device)
+			_hold_ratings(device, true)
+		1:
+			_expect(game.showing_ratings(), "%s: holding the ratings button shows nothing" % device)
+			_hold_ratings(device, false)
+		2:
+			_expect(not game.showing_ratings(), "%s: the ratings stay up after the button is let go" % device)
+			notes.append("%.1fs  %s: held the ratings button" % [t, device])
+	_ratings_step += 1
+	stage_t = 0.0
+	return false
+
+
+func _hold_ratings(device: String, down: bool) -> void:
+	if device == "gamepad":
+		_pad(JOY_BUTTON_Y, down)
+	else:
+		_key(KEY_V, down)
+
+
 func _force_defense(def_name: String) -> void:
 	for dp: DefPlayData in game.def_plays:
 		if dp.name == def_name:
 			game.def_play = dp
 	game._setup_play()
+
+
+var kept := false
+var keep_step := 0
+var saving := false
+var picked_kind := false
+var opened := false
+var option_made := "Zone Read"
+var _presses := 0
+
+
+func _press_either(with_pad: bool, key: Key, button: JoyButton) -> void:
+	if with_pad:
+		_pad_tap(button)
+	else:
+		_tap(key)
+
+
+func _card(screen: PlayCallScreen, play_name: String) -> int:
+	for i in screen._items.size():
+		if screen._items[i].name == play_name:
+			return i
+	_fail("there is no card for %s" % play_name)
+	return 0
+
+
+## Down the right-hand side of the designer to Save, then presses it. True once
+## that is done.
+func _go_to_save(with_pad: bool) -> bool:
+	if stage_t < 0.12:
+		return false
+	stage_t = 0.0
+	if _presses == -1:
+		_presses = 0
+		return true
+	if designer.save_button.has_focus():
+		_press_either(with_pad, KEY_ENTER, JOY_BUTTON_A)
+		_presses = -1
+		return false
+	_presses += 1
+	if _presses > 40:
+		_fail("Down never reached Save; it is on %s" % root.gui_get_focus_owner())
+		_presses = 0
+		return true
+	_press_either(with_pad, KEY_DOWN, JOY_BUTTON_DPAD_DOWN)
+	return false
 
 
 func _find_play_call(n: Node) -> PlayCallScreen:

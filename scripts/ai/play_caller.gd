@@ -1,37 +1,29 @@
 class_name PlayCaller
 extends RefCounted
 ## The CPU coordinators. Both are weighted random picks that lean on the
-## situation: more zone on long yardage, more pressure on short; run when it is
+## situation: more deep zone on long yardage, more pressure on short; run when it is
 ## short, throw when it is long, and kick when a kick is the sensible thing.
 
+const OPTION_SHARE := 0.25       # of its runs, how many are options
+const RPO_SHARE := 0.125         # and of its passes, how many are RPOs
 const FG_RANGE := 50.0           # the longest field goal the CPU will try by choice
 
-static func pick_defense(plays: Array[DefPlayData], drive: Drive, rng: RandomNumberGenerator) -> DefPlayData:
+
+## The defense leans on the coverage it is built on (see DefScheme) and mixes in
+## the rest. `scheme` is a DefScheme identity.
+static func pick_defense(plays: Array[DefPlayData], scheme: String, drive: Drive, rng: RandomNumberGenerator) -> DefPlayData:
 	var weights: Array[float] = []
 	var total := 0.0
-	var long_yardage := drive.down >= 2 and drive.to_go() >= 8.0
-	var short_yardage := drive.to_go() <= 3.0
 	for p: DefPlayData in plays:
-		var w := 1.0
-		match p.name:
-			"Cover 2":
-				w = 1.6 if long_yardage else 1.0
-			"Tampa 2":
-				w = 1.3 if long_yardage else 0.7
-			"Cover 3":
-				w = 1.5 if long_yardage else 1.1
-			"Cover 1 Man":
-				w = 1.4 if short_yardage else 1.0
-			"Man Blitz":
-				w = 1.2 if short_yardage else (0.5 if long_yardage else 0.7)
+		var w := DefScheme.weight(scheme, p.name, drive.down, drive.to_go())
 		weights.append(w)
 		total += w
 	var r := rng.randf() * total
 	for i in plays.size():
 		r -= weights[i]
-		if r <= 0.0:
+		if weights[i] > 0.0 and r <= 0.0:
 			return plays[i]
-	return plays[plays.size() - 1]
+	return plays[0]
 
 
 ## The offensive call in a full game. `specials` is OffensePlaybook.special_teams().
@@ -88,10 +80,20 @@ static func _from_scrimmage(plays: Array[PlayData], drive: Drive, hurry: bool, r
 	if hurry:
 		p_run = minf(p_run, 0.15)
 	var want := "run" if rng.randf() < p_run else "pass"
-	var pool: Array[PlayData] = []
-	for p: PlayData in plays:
-		if p.kind == want:
-			pool.append(p)
+	var special := rng.randf() < (OPTION_SHARE if want == "run" else RPO_SHARE)
+	var pool := _pool(plays, want, special)
+	if pool.is_empty():
+		pool = _pool(plays, want, not special)
 	if pool.is_empty():
 		pool = plays
 	return pool[rng.randi() % pool.size()]
+
+
+## The plays of one kind: the options (with a pass, the RPOs) or all the rest.
+static func _pool(plays: Array[PlayData], want: String, options: bool) -> Array[PlayData]:
+	var out: Array[PlayData] = []
+	for p: PlayData in plays:
+		var is_option := not p.option.is_empty()
+		if is_option == options and (p.kind == want or (want == "pass" and p.kind == "rpo")):
+			out.append(p)
+	return out

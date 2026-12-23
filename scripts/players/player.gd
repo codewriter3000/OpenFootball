@@ -22,11 +22,17 @@ const WRAP_TIME := 0.5
 const STRAFE_SPEED := 0.62        # share of top speed while shuffling
 const STRAFE_SPRINT := 0.82
 const READ_QUICK := 0.55          # how slowly a reading passer gets moving
+const TURN_ANGLE := 0.5           # radians: a sharper change of direction than this is a cut
+const TURN_DELAY_BEST := 0.02     # seconds before the best player acts on one,
+const TURN_DELAY_WORST := 0.12    # and the worst
+const TURN_LOSS := 0.4            # the share of his speed a right-angle turn costs
+const PLANT_TIME := 0.32          # how long the planted foot of a cut or break shows
 const STRAFE_QUICK := 2.2         # how much faster he changes direction when square
 
 var data: PlayerData
 var team: TeamData
 var role := ""
+var home_role := ""               # his own; `role` can be a teammate's for one snap
 var is_offense := true
 
 var vel := Vector3.ZERO
@@ -42,6 +48,7 @@ var stance := "stance2"
 
 # Blocking
 var engaged_with: Player = null
+var helper: Player = null         # defender: a second blocker on him as well
 var eng_speed := 1.0              # defender: how fast he can still drive forward
 var eng_push := Vector3.ZERO      # defender: where the blocker is moving him
 var eng_run := false
@@ -67,6 +74,9 @@ var jump_t := 0.0                 # off the ground, going up for the ball
 var jump_cd := 0.0
 var strafing := false             # square to the ball, shuffling
 var reading := false              # a passer set in the pocket, going through his reads
+var heeded := Vector3.ZERO        # the velocity he is acting on: `want_vel`, a moment late in a cut
+var turn_t := 0.0                 # how long he has been asked to go another way
+var cuts := 0                     # how many times he has cut on this play
 var ball_play: int = FC.PLAY_NONE # what a user has told him to do about a pass
 
 # Presentation
@@ -76,6 +86,11 @@ var timed_anim := ""
 var timed_left := 0.0
 var timed_total := 0.0
 var celebrate := false
+var steps := ""                   # "read_lb" or "read_db" while he takes his read steps
+var plant_anim := ""              # a cut or a break: the foot goes in the ground
+var plant_left := 0.0
+var plant_side := 1.0             # the way he is going out of it: -1 left, 1 right
+var plant_sharp := 0.0            # how hard a turn: 0 a bend, 1 straight back
 var play_side := 1.0              # the hand he plays a pass with: -1 left, 1 right
 var play_height := 0.0            # how high he plays it: 0 at the waist, 1 overhead
 var look_dir := Vector3.ZERO      # where he keeps facing while he knocks it away
@@ -87,6 +102,7 @@ var figure: PlayerFigure = null
 func setup(p_data: PlayerData, p_role: String, offense: bool, p_team: TeamData, visual: bool) -> void:
 	data = p_data
 	role = p_role
+	home_role = p_role
 	is_offense = offense
 	team = p_team
 	name = "%s_%s" % ["Off" if offense else "Def", p_role]
@@ -134,6 +150,8 @@ func time_to(to: Vector3) -> float:
 	var along := clampf(vel.dot(dir), -top, top)
 	# Momentum across the line has to be killed or turned first.
 	var t := (vel - dir * along).length() / rate * 0.5
+	if vel.length() > 1.5 and vel.angle_to(dir) > TURN_ANGLE:
+		t += turn_delay()
 	if along < 0.0:
 		dist += along * along / (2.0 * rate)
 		t += -along / rate
@@ -142,6 +160,46 @@ func time_to(to: Vector3) -> float:
 	if dist <= run_up:
 		return t + (sqrt(along * along + 2.0 * rate * dist) - along) / rate
 	return t + (top - along) / rate + (dist - run_up) / top
+
+
+## Seconds between being told to go another way and doing it. The better his
+## agility and awareness, or his route running on a route, the shorter.
+func turn_delay() -> float:
+	var skill := brain.turn_skill(self) if brain != null else (data.agility + data.awareness) * 0.5
+	return lerpf(TURN_DELAY_WORST, TURN_DELAY_BEST, clampf((skill - 45.0) / 54.0, 0.0, 1.0))
+
+
+## What he is trying to do this tick. A man on the move who is suddenly asked
+## to go another way carries on as he was for a moment first. Moves he makes on
+## purpose, a shuffle and a man tied up with a blocker are not held up.
+func _heed(dt: float) -> Vector3:
+	var free := engaged_with == null and not strafing and move == Move.NONE and lunge_t <= 0.0 and jump_t <= 0.0
+	if free and vel.length() > 1.5 and heeded.length() > 1.0 and want_vel.length() > 1.0:
+		var ang := heeded.angle_to(want_vel)
+		if ang > TURN_ANGLE:
+			if turn_t <= 0.0:
+				cuts += 1
+				plant(want_vel)
+			turn_t += dt
+			if turn_t < turn_delay():
+				return heeded
+	turn_t = 0.0
+	heeded = want_vel
+	return want_vel
+
+
+## Shows him putting a foot in the ground to go toward `way`.
+func plant(way: Vector3) -> void:
+	if plant_left > 0.0 or brain == null:
+		return
+	var named := brain.cut_anim(self)
+	if named == "":
+		return
+	var from := vel if vel.length() > 1.0 else forward()
+	plant_anim = named
+	plant_left = PLANT_TIME
+	plant_side = -1.0 if way.dot(Vector3(cos(heading), 0.0, -sin(heading))) < 0.0 else 1.0
+	plant_sharp = clampf(from.angle_to(way) / PI, 0.0, 1.0)
 
 
 func forward() -> Vector3:
@@ -160,6 +218,7 @@ func reset_for_play(pos: Vector3, face: float, p_stance: String) -> void:
 	stance = p_stance
 	stun_t = 0.0
 	engaged_with = null
+	helper = null
 	eng_push = Vector3.ZERO
 	block_target = null
 	block_cd = 0.0
@@ -181,6 +240,12 @@ func reset_for_play(pos: Vector3, face: float, p_stance: String) -> void:
 	jump_cd = 0.0
 	strafing = false
 	ball_play = FC.PLAY_NONE
+	heeded = Vector3.ZERO
+	turn_t = 0.0
+	cuts = 0
+	steps = ""
+	plant_anim = ""
+	plant_left = 0.0
 	timed_anim = ""
 	timed_left = 0.0
 	celebrate = false
@@ -193,7 +258,13 @@ func release_block() -> void:
 		var other := engaged_with
 		engaged_with = null
 		if other.engaged_with == self:
-			other.engaged_with = null
+			other.engaged_with = other.helper        # the second man, if there is one, has him now
+			other.helper = null
+		elif other.helper == self:
+			other.helper = null
+	if helper != null:
+		helper.engaged_with = null
+		helper = null
 	eng_push = Vector3.ZERO
 
 
@@ -335,6 +406,7 @@ func integrate(dt: float) -> void:
 	jump_cd = maxf(0.0, jump_cd - dt)
 	jump_t = maxf(0.0, jump_t - dt)
 	timed_left = maxf(0.0, timed_left - dt)
+	plant_left = maxf(0.0, plant_left - dt)
 	if move != Move.NONE and move != Move.DIVE:
 		move_t -= dt
 		if move_t <= 0.0:
@@ -369,7 +441,7 @@ func integrate(dt: float) -> void:
 
 
 func _integrate_free(dt: float) -> void:
-	var target := want_vel
+	var target := _heed(dt)
 	if move == Move.DIVE or lunge_t > 0.0 or jump_t > 0.0:
 		target = vel
 	elif move == Move.SIDESTEP:
@@ -408,7 +480,8 @@ func _integrate_free(dt: float) -> void:
 			var turn_rate := 2.5 + data.agility * 0.065
 			cur = cur.rotated(Vector3.UP, clampf(ang, -turn_rate * dt, turn_rate * dt))
 			var sharp := clampf(absf(ang) / (PI * 0.5), 0.0, 1.0)
-			sp = move_toward(sp, tl * (1.0 - 0.4 * sharp), rate * dt)
+			var loss := brain.turn_loss(self) if brain != null else TURN_LOSS
+			sp = move_toward(sp, tl * (1.0 - loss * sharp), rate * dt)
 			vel = cur * sp
 	position += vel * dt
 
@@ -458,6 +531,10 @@ func current_anim() -> String:
 		return "strafe"
 	if reading:
 		return "read"
+	if plant_left > 0.0:
+		return plant_anim
+	if steps != "":
+		return steps
 	return "run"
 
 

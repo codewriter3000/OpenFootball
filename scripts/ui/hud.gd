@@ -30,6 +30,10 @@ var _summary: PanelContainer
 var _summary_title: Label
 var _summary_body: Label
 var _summary_foot: Label
+var _away: ColorRect             # covers the field while the computer plays the other side
+var _away_title: Label
+var _away_body: Label
+var _away_from := -1             # plays run when it began; -1 = the person is on the field
 var _pause: PauseMenu
 var _panels: Array[PlayCallScreen] = []
 var _designer: PlayDesigner
@@ -55,6 +59,12 @@ func _ready() -> void:
 	line.camera = camera
 	root.add_child(line)
 
+	var ratings := RatingsOverlay.new()
+	ratings.game = game
+	ratings.camera = camera
+	root.add_child(ratings)
+
+	_build_away(root)
 	_build_scorebug(root)
 	_build_banner(root)
 	_build_hints(root)
@@ -100,11 +110,7 @@ func _exit_tree() -> void:
 
 ## The people playing, player one first.
 func humans() -> Array[InputProvider]:
-	var out: Array[InputProvider] = []
-	var all: Array = game.controllers if game.rules != null else [game.input]
-	for c: InputProvider in all:
-		if game.is_human(c):
-			out.append(c)
+	var out := game.people()
 	out.sort_custom(func(a: InputProvider, b: InputProvider) -> bool:
 		return (a as HumanInput).label < (b as HumanInput).label if a is HumanInput and b is HumanInput else false)
 	return out
@@ -312,6 +318,52 @@ func _build_summary(root: Control) -> void:
 	_summary.visible = false
 
 
+## What somebody who plays one side of the ball sees while the computer plays
+## the other: whose possession it is and how it is going. The scorebug stays on
+## top of it.
+func _build_away(root: Control) -> void:
+	_away = ColorRect.new()
+	_away.color = Color(0.03, 0.05, 0.08, 0.95)
+	_away.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_away.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_away.visible = false
+	root.add_child(_away)
+	var centre := CenterContainer.new()
+	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_away.add_child(centre)
+	var vb := VBoxContainer.new()
+	vb.custom_minimum_size = Vector2(620, 320)
+	vb.add_theme_constant_override("separation", 12)
+	centre.add_child(vb)
+	_away_title = _label("", 30, GOLD)
+	vb.add_child(_away_title)
+	_away_body = _label("", 17, Color(0.86, 0.89, 0.95))
+	vb.add_child(_away_body)
+
+
+func _update_away() -> void:
+	var on := game.skipping()
+	_away.visible = on
+	if on:
+		if _away_from < 0:
+			_away_from = game.play_log.size()
+		_summary.visible = false
+		_banner_t = 0.0
+		_away_title.text = "%s HAVE THE BALL" % game.off_team.nickname.to_upper()
+		var lines: Array[String] = []
+		for i in range(maxi(_away_from, game.play_log.size() - 9), game.play_log.size()):
+			lines.append("%s   %s" % [_down_short(game.play_log[i]), game.play_log[i].summary()])
+		_away_body.text = "\n".join(lines)
+	elif _away_from >= 0:
+		# Back on the field: say how it ended.
+		var n := game.play_log.size() - _away_from
+		_away_from = -1
+		if n > 0 and game.state != FootballMatch.State.GAME_OVER:
+			_banner.text = ""
+			_banner_sub.text = "%d play%s: %s" % [n, "" if n == 1 else "s", game.play_log.back().summary()]
+			_banner_t = 4.0
+
+
 func _on_play_ended(title: String, sub: String) -> void:
 	_banner.text = title
 	_banner_sub.text = sub
@@ -423,13 +475,18 @@ func _process(dt: float) -> void:
 		_drive.text = "Drive: %d plays, %d yds" % [d.plays, int(floor(d.yards_gained() + 0.5))]
 		_session.text = "Touchdowns: %d of %d drives" % [game.session["touchdowns"], game.session["drives"]]
 
+	_update_away()
 	_banner_t = maxf(0.0, _banner_t - dt)
 	var a := clampf(_banner_t / 0.5, 0.0, 1.0)
 	_banner.modulate.a = a
 	_banner_sub.modulate.a = a
 
 	for i in _hints.size():
-		_hints[i].text = _hint_text(_hint_for[i])
+		var text := _hint_text(_hint_for[i])
+		if _hints.size() > 1:
+			# Two of these share the bottom of the screen: set them tighter.
+			text = text.replace("   ·   ", "  ·  ").replace("Protection", "Protect").replace("Hot route", "Route").replace("Play art", "Art")
+		_hints[i].text = text
 
 
 func _g(who: HumanInput, control: String) -> String:
@@ -452,13 +509,30 @@ func _hint_text(who: InputProvider) -> String:
 			if game.input == who:
 				if human.menu.open != LineMenu.Open.NONE:
 					return ""
+				if game.can_call() and _hints.size() > 1:
+					# Half a screen each: the rest is in the pause menu.
+					return "%s%s: Snap   ·   %s: Protection   ·   %s: Hot route   ·   %s: Flip   ·   %s: Ratings" % [
+						tag, _g(human, "snap"), _g(human, "lb"), _g(human, "rb_line"), _g(human, "flip"), _g(human, "ratings")]
 				if game.can_call():
-					return "%s%s: Snap   ·   %s: Protection   ·   %s: Hot route   ·   %s: Joker   ·   %s: Play art" % [
-						tag, _g(human, "snap"), _g(human, "lb"), _g(human, "rb_line"), _g(human, "away"), _g(human, "art")]
-				return "%s%s: Snap   ·   %s: Play art   ·   %s: Pause" % [tag, _g(human, "snap"), _g(human, "art"), _g(human, "pause")]
+					return "%s%s: Snap   ·   %s: Protection   ·   %s: Hot route   ·   %s: Joker   ·   %s: Flip   ·   %s: Play art   ·   %s: Ratings" % [
+						tag, _g(human, "snap"), _g(human, "lb"), _g(human, "rb_line"), _g(human, "away"), _g(human, "flip"), _g(human, "art"), _g(human, "ratings")]
+				var kick := game.play != null and game.play.is_kick()
+				return "%s%s: Snap%s   ·   %s: Play art   ·   %s: Ratings   ·   %s: Pause" % [
+					tag, _g(human, "snap"), "" if kick else "   ·   %s: Flip" % _g(human, "flip"), _g(human, "art"), _g(human, "ratings"), _g(human, "pause")]
 			if chasing:
 				return "%s%s: Pick your defender   ·   %s: Pause" % [tag, _g(human, "bumpers"), _g(human, "pause")]
 		FootballMatch.State.LIVE:
+			if game.input == who and game.option_open() and not game.play.option.is_empty():
+				match game.play.option["kind"]:
+					"handoff":
+						return "%sDo nothing: Hand off   ·   %s: Keep it" % [tag, _g(human, "keep")]
+					"rpo":
+						return "%sDo nothing: Hand off   ·   A receiver's button: Pull it and throw" % tag
+					"rpo_keep":
+						return "%sDo nothing: Hand off   ·   %s: Keep it   ·   A receiver's button: Throw" % [tag, _g(human, "keep")]
+					"pitch":
+						return "%s%s: Pitch   ·   %s: Sprint   ·   %s: Juke   ·   %s: Dive" % [
+							tag, _g(human, "pitch"), _g(human, "sprint"), _g(human, "juke"), _g(human, "west")]
 			if on_ball and game.phase == FootballMatch.Phase.QB:
 				return "%sThrow: tap lob / press touch / hold bullet   ·   %s: Sidestep   ·   %s: Sprint   ·   %s: Throw away" % [
 					tag, _g(human, "pocket"), _g(human, "sprint"), _g(human, "away")]

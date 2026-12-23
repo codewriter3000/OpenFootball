@@ -2,10 +2,11 @@ class_name PlayerData
 extends RefCounted
 ## One player's identity and ratings (0-99).
 
+## Saved in this order, so a new one goes on the end.
 const RATINGS := [
 	"speed", "accel", "agility", "strength", "awareness", "throw_power", "throw_acc",
-	"catching", "break_tackle", "tackle", "coverage", "pass_block", "run_block", "pass_rush",
-	"kick_power", "kick_acc",
+	"catching", "break_tackle", "tackle", "man_coverage", "pass_block", "run_block", "pass_rush",
+	"kick_power", "kick_acc", "zone_coverage", "route_running", "footwork",
 ]
 
 var full_name := ""
@@ -29,7 +30,10 @@ var throw_acc := 30
 var catching := 40
 var break_tackle := 40
 var tackle := 40
-var coverage := 30
+var man_coverage := 30           # staying with one receiver
+var zone_coverage := 30          # reading routes and throws from a zone
+var route_running := 40          # how sharply he comes out of a cut
+var footwork := 40               # linemen: getting their feet where the rush is won
 var pass_block := 30
 var run_block := 30
 var pass_rush := 30

@@ -17,9 +17,14 @@ extends RefCounted
 
 enum Phase { SETUP, FANTASY_DRAFT, PRESEASON, REGULAR_SEASON, PLAYOFFS, OFFSEASON, ROOKIE_DRAFT, CUTS }
 
-const VERSION := 1
+## 1 had linebackers as fast as receivers (Ratings.update_speed); 2 had one
+## coverage rating, and no route running or footwork (Ratings.update_skills).
+const VERSION := 3
 const DIR := "user://franchises"
 const PHASE_NAMES := ["Setup", "Fantasy draft", "Preseason", "Regular season", "Playoffs", "Offseason", "Rookie draft", "Roster cuts"]
+## What a person can play of their own team's games. The computer plays the rest.
+const SIDES := ["both", "offense", "defense"]
+const SIDE_NAMES := {"both": "offense and defense", "offense": "offense only", "defense": "defense only"}
 const POOL_EXTRA := 1.12         # the first draft has this many times the players needed
 const FREE_AGENTS_PER_TEAM := 12
 
@@ -30,6 +35,7 @@ var phase: int = Phase.SETUP
 var rng := RandomNumberGenerator.new()
 var teams: Array[FranchiseTeam] = []
 var user_team := 0               # the id of the team a person runs
+var sides := "both"              # what they play themselves in their games: see SIDES
 var rules := LeagueRules.new()
 var free_agents: Array[PlayerData] = []
 var draft: SnakeDraft = null
@@ -261,6 +267,7 @@ func _check_draft_over() -> void:
 				Offseason.settle_roster(t, free_agents, rng, _new_id)
 		_trim_free_agents()
 		phase = Phase.PRESEASON
+		pick_schemes()
 		make_schedule()
 	else:
 		for t: FranchiseTeam in teams:
@@ -320,11 +327,49 @@ func auto_manage() -> void:
 		Offseason.settle_roster(user(), free_agents, rng, _new_id)
 
 
+## Settles the coverage each defense is built on, from who starts for it. The
+## person's team plays the one they asked for, if they asked for one.
+func pick_schemes() -> void:
+	var best := _best_schemes()
+	for i in teams.size():
+		teams[i].scheme = best[i]
+	_user_scheme()
+
+
+func _best_schemes() -> Array[String]:
+	var lineups: Array = []
+	var now: Array = []
+	for t: FranchiseTeam in teams:
+		lineups.append(t.lineup())
+		now.append(t.scheme)
+	return DefScheme.choose(lineups, now)
+
+
+## The person's own team only. Nobody else changes because they did.
+func _user_scheme() -> void:
+	var t := user()
+	if t.scheme_pick != "":
+		t.scheme = t.scheme_pick
+		return
+	t.scheme = ""            # what was being tried on before earns no loyalty
+	t.scheme = _best_schemes()[teams.find(t)]
+
+
+## Moves on to the next base defense for the person's team: the best fit for
+## the roster, then each of the four.
+func next_scheme() -> void:
+	var picks: Array = [""] + DefScheme.ALL
+	var t := user()
+	t.scheme_pick = picks[(picks.find(t.scheme_pick) + 1) % picks.size()]
+	_user_scheme()
+
+
 func finish_cuts() -> bool:
 	if phase != Phase.CUTS or not user().problems().is_empty():
 		return false
 	_trim_free_agents()
 	phase = Phase.PRESEASON
+	pick_schemes()
 	make_schedule()
 	return true
 
@@ -370,6 +415,7 @@ func start_season() -> bool:
 	for t: FranchiseTeam in teams:
 		if not t.is_human:
 			t.depth.auto(t.players)
+	_user_scheme()           # they may have changed their starters since
 	week = 0
 	champion = -1
 	playoffs = null
@@ -408,7 +454,13 @@ func game_setup(home: int, away: int, playoff: bool) -> Dictionary:
 	return {
 		"mode": "franchise", "teams": [h, a], "team": 0 if home == user_team else 1,
 		"quarter": rules.quarter_len, "overtime": rules.overtime or playoff, "must_have_winner": playoff,
+		"sides": sides,
 	}
+
+
+## Moves on to the next choice of what the person plays.
+func next_sides() -> void:
+	sides = SIDES[(SIDES.find(sides) + 1) % SIDES.size()]
 
 
 func _sim(home: int, away: int, playoff: bool) -> Dictionary:
@@ -575,7 +627,7 @@ func to_dict() -> Dictionary:
 	return {
 		"version": VERSION, "name": name, "season": season, "phase": phase,
 		"rng_seed": str(rng.seed), "rng_state": str(rng.state),
-		"user_team": user_team, "next_id": _next_id,
+		"user_team": user_team, "sides": sides, "next_id": _next_id,
 		"teams": team_list, "players": players, "free_agents": free_ids,
 		"draft": draft.to_dict() if draft != null and drafting() else {},
 		"rules": rules.to_dict(),
@@ -613,11 +665,19 @@ static func from_dict(d: Dictionary) -> Franchise:
 	f.rng.seed = int(String(d.get("rng_seed", "0")))
 	f.rng.state = int(String(d.get("rng_state", "0")))
 	f.user_team = int(d.get("user_team", 0))
+	var side := String(d.get("sides", "both"))
+	f.sides = side if side in SIDES else "both"
 	f._next_id = int(d.get("next_id", 1))
+	var version := int(d.get("version", 1))
 	var by_id := {}
 	for pd: Dictionary in d.get("players", []):
 		var p := PlayerData.from_dict(pd)
+		if version < 2:
+			Ratings.update_speed(p)
+		if version < 3:
+			Ratings.update_skills(p)
 		Ratings.refresh(p)
+		p.potential = maxi(p.potential, p.ovr)
 		by_id[p.id] = p
 	for td: Dictionary in d.get("teams", []):
 		f.teams.append(FranchiseTeam.from_dict(td, by_id))
@@ -654,6 +714,9 @@ static func from_dict(d: Dictionary) -> Franchise:
 			changes.append(_whole(e, ["age", "from", "to"]))
 		f.report = {"season": int(rep.get("season", f.season)), "retired": retired, "changes": changes}
 	f.last_results = _games(d.get("last_results", []))
+	# A league from before teams had a base defense.
+	if f.teams.any(func(t: FranchiseTeam) -> bool: return t.scheme == "" and not t.players.is_empty()) and not f.drafting():
+		f.pick_schemes()
 	return f
 
 

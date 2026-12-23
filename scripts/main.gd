@@ -164,7 +164,8 @@ func _person(slot: int, device: int, two: bool) -> HumanInput:
 
 ## Builds a game from a menu choice: {"mode", "devices", "team", "quarter"}.
 ## A franchise game also brings its own "teams" (home first) and says whether
-## there is "overtime" and whether the game "must_have_winner".
+## there is "overtime", whether the game "must_have_winner" and which "sides"
+## of the ball the person plays (see Franchise.SIDES).
 func start(config: Dictionary) -> void:
 	_clear_world()
 	if _menu_layer != null:
@@ -200,7 +201,16 @@ func start(config: Dictionary) -> void:
 			game.controllers[mine] = _person(1, devs[0], true)
 			game.controllers[1 - mine] = _person(2, devs[1], true)
 		else:
-			game.controllers[mine] = _person(1, InputSetup.DEV_ANY, false)
+			# In a franchise a person may play one side of the ball only.
+			var me := _person(1, InputSetup.DEV_ANY, false)
+			match String(config.get("sides", "both")):
+				"offense":
+					game.controllers[mine] = me
+					game.def_controllers[mine] = _bot(game.rng)
+				"defense":
+					game.def_controllers[mine] = me
+				_:
+					game.controllers[mine] = me
 		# The computer takes any side nobody is playing.
 		for i in 2:
 			if game.controllers[i] == null:
@@ -218,7 +228,7 @@ func start(config: Dictionary) -> void:
 		push_warning(problem)
 	var g := game
 	var use_book := func() -> void:
-		g.plays = OffensePlaybook.for_people() + book.play_data()
+		g.plays = OffensePlaybook.with_saved(book.play_data())
 		g.user_def_plays = DefensePlaybook.for_people() + book.def_play_data()
 	use_book.call()
 	book.changed.connect(use_book)

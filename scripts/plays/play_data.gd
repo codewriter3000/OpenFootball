@@ -20,10 +20,18 @@ extends RefCounted
 ##               fake: which way the fake goes, -1 left or 1 right
 ##   run         path: Array[Vector2] (followed until the exchange)
 ##   kick        the kicker: takes the snap and kicks (punt, field goal, extra point)
+##
+## Plays from the run builder (see RunPlays) also use:
+##   block       a job from RunBlocks: block, way, gap, who, then
+##   fake        path: Array[Vector2], sells a handoff he does not get
+##   pitch       side: which way he keeps outside the quarterback
+##   qb_run      path: Array[Vector2], delay: seconds before he takes off
+##   qb_option   mesh: Vector2 (none on a pitch play), path: where he keeps it
+## and `run` and `qb_handoff` may have a wait and a delay, in seconds.
 
 var name := ""
 var formation := ""
-var kind := "pass"          # "run", "pass", "punt", "field_goal" or "pat"
+var kind := "pass"          # "run", "pass", "rpo", "punt", "field_goal" or "pat"
 var play_action := false
 var blurb := ""
 var positions := {}         # role -> Vector2
@@ -32,6 +40,17 @@ var qb_drop := -7.0         # play-space y the QB drops to when left alone
 var fake_time := 0.95       # play action: seconds until the user gets the QB
 var aim_x := 0.0            # run plays: x of the point of attack
 var protection := "man"     # pass plays: a PassProtection line call
+var carrier := "RB"         # run plays: who is handed the ball
+var pass_look := false      # a draw: a run that is made to look like a pass
+var guided := false         # made by the run builder: the blocks and the path are drawn up in full
+## Before the snap: {"role", "kind": a Motions id, "path": Array[Vector2]}, or
+## empty. He starts at his place in `positions` and is at the end of the path
+## when the ball is snapped, so his assignment is drawn from there.
+var motion := {}
+## {"kind": "handoff", "pitch", "rpo" or "rpo_keep", "read": a RunPlays.READS id
+## or "", "pitch": the pitch man's role or ""}, or empty.
+var option := {}
+var flipped := false        # this is the mirror image of the play as it was drawn
 
 
 ## Returns a list of problems; empty means the play is legal.
@@ -61,8 +80,10 @@ func validate() -> Array[String]:
 			if buttons.has(b):
 				errs.append("%s: button %d used twice" % [name, b])
 			buttons[b] = true
-	if kind == "pass" and buttons.is_empty():
+	if can_throw() and buttons.is_empty():
 		errs.append("%s: pass play with no receivers" % name)
+	if not motion.is_empty():
+		errs.append_array(Motions.check(motion, positions).map(func(e: String) -> String: return "%s: %s" % [name, e]))
 	return errs
 
 
@@ -80,7 +101,98 @@ func copy() -> PlayData:
 	p.fake_time = fake_time
 	p.aim_x = aim_x
 	p.protection = protection
+	p.carrier = carrier
+	p.pass_look = pass_look
+	p.guided = guided
+	p.motion = motion.duplicate(true)
+	p.option = option.duplicate(true)
+	p.flipped = flipped
 	return p
+
+
+## True when the quarterback may throw it.
+func can_throw() -> bool:
+	return kind == "pass" or kind == "rpo"
+
+
+## True when the line fires out to block for a run, whatever comes of it.
+func run_look() -> bool:
+	return kind == "run" or kind == "rpo"
+
+
+## True when a defender watching the line would see a run coming.
+func reads_run() -> bool:
+	return run_look() and not pass_look
+
+
+## True for a drawn-up run that is plainly going outside from the first step.
+func shows_wide() -> bool:
+	if not guided:
+		return false
+	return assign["QB"]["type"] == "qb_toss" or option.get("kind", "") == "pitch"
+
+
+## Where everybody is when the ball is snapped, once any motion is over.
+func at_snap() -> Dictionary:
+	if motion.is_empty():
+		return positions
+	var out := positions.duplicate()
+	var path: Array = motion["path"]
+	out[motion["role"]] = path[path.size() - 1]
+	return out
+
+
+# ------------------------------------------------------------------ flipping
+
+const SWAP := {"LT": "RT", "RT": "LT", "LG": "RG", "RG": "LG"}
+const SIDES := {
+	"swing_left": "swing_right", "swing_right": "swing_left",
+	"flat_left": "flat_right", "flat_right": "flat_left",
+}
+
+
+## The same play run the other way. The linemen stay where they are and trade
+## jobs; everybody else trades sides, and keeps his route and his button.
+func mirrored() -> PlayData:
+	var p := copy()
+	if is_kick():
+		return p
+	p.flipped = not flipped
+	p.aim_x = -aim_x
+	p.protection = PassProtection.FLIP.get(protection, protection)
+	for role: String in positions:
+		if role not in FC.OL_ROLES:
+			p.positions[role] = _turn(positions[role])
+	for role: String in assign:
+		p.assign[role] = mirror_job(assign[SWAP.get(role, role)])
+	if not motion.is_empty():
+		p.motion["path"] = _turn(motion["path"])
+	if String(option.get("read", "")) != "":
+		p.option["read"] = RunPlays.other_side(option["read"])
+	return p
+
+
+## One man's assignment, mirrored.
+static func mirror_job(a: Dictionary) -> Dictionary:
+	var out := a.duplicate(true)
+	for key: String in ["points", "path", "mesh", "to"]:
+		if out.has(key):
+			out[key] = _turn(out[key])
+	for key: String in ["fake", "way", "gap", "side"]:
+		if out.has(key):
+			out[key] = -out[key]
+	if out.has("route"):
+		out["route"] = SIDES.get(out["route"], out["route"])
+	return out
+
+
+static func _turn(v: Variant) -> Variant:
+	if v is Vector2:
+		return Vector2(-v.x, v.y)
+	var pts: Array[Vector2] = []
+	for q: Vector2 in v:
+		pts.append(Vector2(-q.x, q.y))
+	return pts
 
 
 ## Play action: the side the quarterback rolls to on a naked or boot, away

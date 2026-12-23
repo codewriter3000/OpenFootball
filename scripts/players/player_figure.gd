@@ -12,7 +12,7 @@ const SKIN := [
 ]
 const KEYS := [
 	"hips_y", "hips_pitch", "hips_roll", "torso",
-	"lh", "rh", "lk", "rk", "ls", "rs", "lsz", "rsz", "le", "re", "head", "hands_in",
+	"lh", "rh", "lk", "rk", "ls", "rs", "lsz", "rsz", "le", "re", "head", "hands_in", "lhz", "rhz",
 ]
 
 static var _meshes := {}
@@ -206,6 +206,32 @@ func _run_cycle(t: Dictionary, p: Player, dt: float, scale: float) -> void:
 		t["rs"] = 0.45
 		t["re"] = 1.95
 		t["rsz"] = -0.15
+
+
+## Hips down by `sink`, the foot away from where he is going out wide in the
+## ground and the other coming up to step that way. `hold` fades it out.
+func _plant_leg(t: Dictionary, side: float, hold: float, sink: float) -> void:
+	var out := "l" if side > 0.0 else "r"
+	var step := "r" if side > 0.0 else "l"
+	t["hips_y"] = lerpf(t["hips_y"], HIP_Y - sink, hold)
+	t[out + "h"] = lerpf(t[out + "h"], 0.45, hold)
+	t[out + "k"] = lerpf(t[out + "k"], -1.05, hold)
+	t[out + "hz"] = 0.42 * hold
+	t[step + "h"] = lerpf(t[step + "h"], 1.05, hold)
+	t[step + "k"] = lerpf(t[step + "k"], -1.75, hold)
+
+
+## Short steps on bent knees, whether or not he is going anywhere.
+func _read_feet(t: Dictionary, p: Player, quick: float, hips_y: float) -> void:
+	var beat := sin(clock * quick)
+	phase += p.vel.length() * 0.02
+	t["hips_y"] = hips_y + 0.012 * absf(beat)
+	t["lh"] = 0.55 + 0.22 * maxf(0.0, beat)
+	t["rh"] = 0.55 + 0.22 * maxf(0.0, -beat)
+	t["lk"] = -1.0 - 0.5 * maxf(0.0, beat)
+	t["rk"] = -1.0 - 0.5 * maxf(0.0, -beat)
+	t["lhz"] = 0.14
+	t["rhz"] = 0.14
 
 
 func tick(dt: float, p: Player) -> void:
@@ -419,6 +445,76 @@ func tick(dt: float, p: Player) -> void:
 			t["le"] = 1.5
 			t["rs"] = 1.6
 			t["re"] = 1.6
+		"cut":
+			# A receiver's cut: he sinks, sticks the outside foot in the ground
+			# and comes out of it leaning the new way, arms still driving.
+			_run_cycle(t, p, dt, 0.7)
+			rate = 26.0
+			var u := 1.0 - p.plant_left / Player.PLANT_TIME
+			var hold := clampf((1.0 - u) / 0.6, 0.0, 1.0)
+			_plant_leg(t, p.plant_side, hold, 0.16 + 0.08 * p.plant_sharp)
+			t["hips_roll"] = -lerpf(0.36, 0.14, p.plant_sharp) * p.plant_side * hold
+			# Coming back to the ball he has to sit down to stop first.
+			t["torso"] = lerpf(-0.42, lerpf(-0.30, -0.05, p.plant_sharp), hold)
+			t["head"] = -0.7 * p.plant_side * hold
+			if not p.has_ball:
+				t["rs"] = 0.75 * p.plant_side
+				t["re"] = 1.5
+			t["ls"] = -0.75 * p.plant_side
+			t["le"] = 1.5
+		"read_lb":
+			# A linebacker's read steps: low and square, short quick steps in
+			# place, hands ready in front of him.
+			_read_feet(t, p, 13.0, 0.88)
+			t["torso"] = -0.42
+			t["ls"] = 0.75
+			t["rs"] = 0.75
+			t["lsz"] = 0.3
+			t["rsz"] = 0.3
+			t["le"] = 1.25
+			t["re"] = 1.25
+		"read_db":
+			# A defensive back's: a pedal, weight over his toes, arms pumping.
+			_read_feet(t, p, 16.0, 0.90)
+			var pump := sin(clock * 16.0)
+			t["torso"] = -0.34
+			t["ls"] = 0.25 - 0.45 * pump
+			t["rs"] = 0.25 + 0.45 * pump
+			t["le"] = 1.5
+			t["re"] = 1.5
+		"break_lb":
+			# Out of his stance and downhill: a hard first step, pads low, the
+			# near arm ripping through as if there were a blocker there.
+			_run_cycle(t, p, dt, 0.9)
+			rate = 24.0
+			var u := 1.0 - p.plant_left / Player.PLANT_TIME
+			var hold := clampf((1.0 - u) / 0.55, 0.0, 1.0)
+			_plant_leg(t, p.plant_side, hold, 0.17)
+			t["hips_roll"] = -0.2 * p.plant_side * hold
+			t["torso"] = lerpf(-0.45, -0.68, hold)
+			var near := "r" if p.plant_side > 0.0 else "l"
+			var far := "l" if p.plant_side > 0.0 else "r"
+			t[near + "s"] = lerpf(1.3, -0.5, hold)
+			t[near + "e"] = 1.3
+			t[far + "s"] = 0.9 * hold
+			t[far + "e"] = 1.1
+		"break_db":
+			# Out of the pedal: the back foot sticks behind him, hips open to
+			# where he is going, and he drives off it.
+			_run_cycle(t, p, dt, 0.9)
+			rate = 28.0
+			var u := 1.0 - p.plant_left / Player.PLANT_TIME
+			var hold := clampf((1.0 - u) / 0.6, 0.0, 1.0)
+			_plant_leg(t, p.plant_side, hold, 0.13)
+			var back := "l" if p.plant_side > 0.0 else "r"
+			t[back + "h"] = lerpf(t[back + "h"], -0.35, hold)
+			t[back + "k"] = lerpf(t[back + "k"], -0.55, hold)
+			t["hips_roll"] = -0.28 * p.plant_side * hold
+			t["torso"] = lerpf(-0.36, -0.52, hold)
+			t["ls"] = 0.8 * p.plant_side
+			t["rs"] = -0.8 * p.plant_side
+			t["le"] = 1.6
+			t["re"] = 1.6
 		"wrap":
 			# Breaking down to tackle: low, arms wide.
 			_run_cycle(t, p, dt, 0.8)
@@ -508,8 +604,8 @@ func _apply(spin_yaw: float) -> void:
 	hips.rotation = Vector3(cur["hips_pitch"], spin_yaw, cur["hips_roll"])
 	torso.rotation.x = cur["torso"]
 	head.rotation.y = cur["head"]
-	l_hip.rotation.x = cur["lh"]
-	r_hip.rotation.x = cur["rh"]
+	l_hip.rotation = Vector3(cur["lh"], 0.0, -cur["lhz"])
+	r_hip.rotation = Vector3(cur["rh"], 0.0, cur["rhz"])
 	l_knee.rotation.x = cur["lk"]
 	r_knee.rotation.x = cur["rk"]
 	l_sh.rotation = Vector3(cur["ls"], -cur["hands_in"], -cur["lsz"])

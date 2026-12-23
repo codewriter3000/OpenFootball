@@ -12,11 +12,30 @@ var last_dir := Vector3(0, 0, -1)
 var helper := Blocker.new()
 
 const CUT_COST := 0.9        # yards lost in a 90 degree cut, for leading passes
+## Route running: the rating at which a cut costs what it costs anybody, and how
+## much of his speed each point above or below that is worth.
+const ROUTE_PAR := 85.0
+const ROUTE_STEP := 0.007
 const BLOCK_REACTION := 0.5  # seconds before a receiver turns into a blocker
 
 
 func _init() -> void:
 	helper.mode = Blocker.Mode.RUN
+
+
+func cut_anim(_p: Player) -> String:
+	return "cut"
+
+
+## On his route it is his route running that counts; with the ball it is not.
+func turn_skill(p: Player) -> float:
+	return super(p) if p.has_ball else float(p.data.route_running)
+
+
+func turn_loss(p: Player) -> float:
+	if p.has_ball:
+		return super(p)
+	return clampf(Player.TURN_LOSS - (p.data.route_running - ROUTE_PAR) * ROUTE_STEP, 0.25, 0.65)
 
 
 func tick(p: Player, g: FootballMatch, dt: float) -> void:
@@ -35,7 +54,7 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 		return
 
 	# A teammate is running with it: after a moment to see it, find someone to block.
-	if g.phase == FootballMatch.Phase.CARRIER and g.carrier != null and g.carrier != p and g.carrier != g.qb:
+	if g.block_for_runner() and g.carrier != p:
 		if g.time > g.run_declared_at + BLOCK_REACTION:
 			helper.tick(p, g, dt)
 			return
@@ -86,13 +105,14 @@ func predict(p: Player, t: float) -> Vector3:
 	remaining = maxf(remaining, 0.0)
 	var i := idx
 	var dir := last_dir
+	var cost := CUT_COST * turn_loss(p) / Player.TURN_LOSS + top * p.turn_delay()
 	while i < points.size() and remaining > 0.0:
 		var seg := Steering.flat(points[i] - pos)
 		var d := seg.length()
 		if d > 0.001:
 			var nd := seg / d
 			if i > idx:
-				remaining -= CUT_COST * clampf(dir.angle_to(nd) / (PI * 0.5), 0.0, 1.5)
+				remaining -= cost * clampf(dir.angle_to(nd) / (PI * 0.5), 0.0, 1.5)
 			dir = nd
 		if d >= remaining:
 			return pos + dir * maxf(remaining, 0.0)

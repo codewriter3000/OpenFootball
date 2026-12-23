@@ -9,7 +9,11 @@ extends RefCounted
 ##          he lines up), move: DefenderBrain.Rush (optional)
 ##   man    target: offensive role
 ##   zone   at: Vector2 landmark, deep: bool, radius: float,
-##          max_depth: float (optional; a deep zone that stops this far downfield)
+##          max_depth: float (optional; a deep zone that stops this far downfield),
+##          carry: bool (optional; a vertical hook: he runs with a slot receiver
+##          or tight end who goes straight up through his zone)
+
+const SWAP := {"DE1": "DE2", "DE2": "DE1", "DT1": "DT2", "DT2": "DT1"}
 
 var name := ""
 var formation := ""
@@ -17,6 +21,28 @@ var blurb := ""
 var positions := {}   # role -> Vector2
 var align := {}       # role -> {"over": offensive role, "depth": float, "shade": float}
 var assign := {}      # role -> Dictionary
+
+
+## The same call set to the other side, for an offense that has flipped its
+## play: its strong side still faces the tight end. The down linemen stay where
+## they are and trade jobs; everybody behind them trades sides.
+func mirrored() -> DefPlayData:
+	var p := DefPlayData.new()
+	p.name = name
+	p.formation = formation
+	p.blurb = blurb
+	p.align = align.duplicate(true)
+	for role: String in positions:
+		var v: Vector2 = positions[SWAP.get(role, role)]
+		p.positions[role] = Vector2(-v.x, v.y)
+	for role: String in assign:
+		var a: Dictionary = (assign[SWAP.get(role, role)] as Dictionary).duplicate(true)
+		if a.has("at"):
+			a["at"] = Vector2(-(a["at"] as Vector2).x, (a["at"] as Vector2).y)
+		if a.has("gap"):
+			a["gap"] = -int(a["gap"])
+		p.assign[role] = a
+	return p
 
 
 ## Final alignment against a given offensive play.

@@ -27,7 +27,9 @@ func _process(_dt: float) -> void:
 
 
 func _showing() -> bool:
-	if game == null or game.play == null or game.play.kind != "pass":
+	if game == null or game.play == null or not game.play.can_throw():
+		return false
+	if game.showing_ratings():
 		return false
 	# With a person on defense and the computer throwing, the icons would only
 	# tell the defender it is a pass.
@@ -37,7 +39,7 @@ func _showing() -> bool:
 		return true
 	if game.state != FootballMatch.State.LIVE:
 		return false
-	return game.phase in [FootballMatch.Phase.SNAP, FootballMatch.Phase.MESH, FootballMatch.Phase.QB]
+	return game.phase in [FootballMatch.Phase.SNAP, FootballMatch.Phase.MESH, FootballMatch.Phase.OPTION, FootballMatch.Phase.QB]
 
 
 ## True while a pass thrown by a person is on its way to somebody.
@@ -57,6 +59,7 @@ func _draw() -> void:
 	if _in_the_air():
 		_draw_catch(style)
 		return
+	_draw_option(human)
 	if not _showing():
 		return
 	for i in game.receivers.size():
@@ -74,6 +77,30 @@ func _draw() -> void:
 			var kind := PassTuning.style_for_hold(held * PassTuning.bullet_from)
 			draw_arc(p, 22.0, -PI * 0.5, -PI * 0.5 + TAU * held, 32, PASS_COLORS[kind], 5.0, true)
 			_word(PASS_NAMES[kind], p + Vector2(0, -30), 13, PASS_COLORS[kind])
+
+
+## The keep and pitch buttons: over the man who can be pitched to, or over
+## the quarterback while he can still keep it.
+func _draw_option(human: HumanInput) -> void:
+	if human == null or game.state != FootballMatch.State.LIVE:
+		return
+	var over: Player = null
+	var says := ""
+	var button := "keep"
+	if game.can_pitch():
+		over = game.off_by_role[game.play.option["pitch"]]
+		says = "PITCH"
+		button = "pitch"
+	elif game.can_keep():
+		over = game.qb
+		says = "KEEPING IT" if human.keep_called() else "KEEP"
+	if over == null:
+		return
+	var world := over.global_position + Vector3(0, 2.75, 0)
+	if camera.is_position_behind(world):
+		return
+	var p := camera.unproject_position(world)
+	_word("%s  %s" % [Glyphs.label(button, human.style()), says], p, 16, Color(1.0, 0.86, 0.3))
 
 
 ## One receiver button: a coloured disc with the key, letter or shape on it.

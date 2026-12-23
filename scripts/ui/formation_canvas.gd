@@ -11,6 +11,7 @@ const NUDGE := 0.5
 const STICK_REPEAT := 0.12
 
 var movable := false
+var line_too := false            # the linemen can be picked as well (for blocking)
 var selected := ""
 var _dragging := false
 var _stick := Vector2.ZERO
@@ -46,7 +47,7 @@ func _from_px(p: Vector2) -> Vector2:
 func _selectable(role: String) -> bool:
 	if def_play != null:
 		return true
-	return role in Formations.ELIGIBLE or (movable and role == "QB")
+	return role in Formations.ELIGIBLE or (movable and role == "QB") or (line_too and role in FC.OL_ROLES)
 
 
 func _draw() -> void:
@@ -70,7 +71,7 @@ func _draw() -> void:
 
 
 func _gui_input(e: InputEvent) -> void:
-	if _empty():
+	if _empty() or not InputSetup.hears(e):
 		return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		_dragging = false

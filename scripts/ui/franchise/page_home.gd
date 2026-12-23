@@ -27,6 +27,31 @@ func _big(parent: Node, text: String, action: Callable, key: String) -> Button:
 	return b
 
 
+## Which side of the ball the person plays in the games they play.
+func _sides(parent: Node) -> void:
+	var b := FrUI.choice(parent, "You play", Franchise.SIDE_NAMES[fr.sides], func() -> void:
+		fr.next_sides()
+		touch(), "sides")
+	b.custom_minimum_size = Vector2(360, 34)
+	if fr.sides != "both":
+		FrUI.note(parent, "The computer plays your %s. Those possessions are run through quickly." % ("defense" if fr.sides == "offense" else "offense"))
+
+
+## The coverage the person's defense is built on when the computer calls it.
+func _scheme(parent: Node) -> void:
+	var me := fr.user()
+	var text: String = DefScheme.NAMES.get(me.scheme, "")
+	if me.scheme_pick == "":
+		text = "best fit (%s)" % text
+	FrUI.choice(parent, "Base defense", text, func() -> void:
+		fr.next_scheme()
+		touch(), "scheme").custom_minimum_size = Vector2(360, 34)
+
+
+func _their_scheme(parent: Node, them: FranchiseTeam) -> void:
+	FrUI.label(parent, "Their base defense is %s." % DefScheme.NAMES.get(them.scheme, "not known"), FrUI.FONT, FrUI.SOFT)
+
+
 func _preseason() -> void:
 	FrUI.heading(self, "SEASON %d  ·  PRESEASON" % fr.season)
 	FrUI.note(self, "Before the first game you can change the alignment, the games, the seeding rules and the playoff bracket on their pages, look over the schedule, and set your depth chart on the Roster page.", Color.WHITE, 16)
@@ -37,6 +62,7 @@ func _preseason() -> void:
 	for line: String in fr.schedule_notes:
 		FrUI.note(self, "•  %s" % line, FrUI.GOLD)
 	FrUI.gap(self)
+	_scheme(self)
 	_big(self, "Start the season", func() -> void:
 		if fr.start_season():
 			touch(), "start").disabled = not problems.is_empty()
@@ -74,8 +100,11 @@ func _season() -> void:
 		FrUI.label(left, "%s  %s" % ["At home to" if home else "Away at", them.full_name()], 20)
 		FrUI.label(left, "They are %s, starters rated %d.  You are %s, rated %d." % [
 			table.record(them.id), them.overall(), table.record(fr.user_team), fr.user().overall()], FrUI.FONT, FrUI.SOFT)
+		_their_scheme(left, them)
 		FrUI.gap(left, 4)
 		_big(left, "Play the game", func() -> void: screen.play(int(g["h"]), int(g["a"]), false), "play")
+		_sides(left)
+		_scheme(left)
 		_big(left, "Simulate it, and the rest of the week", func() -> void:
 			fr.sim_week()
 			touch(), "sim week")
@@ -104,7 +133,10 @@ func _playoffs() -> void:
 		var them := fr.team(int(e["away"]) if home else int(e["home"]))
 		FrUI.label(left, "%s  %s" % ["At home to" if home else "Away at", them.full_name()], 20)
 		FrUI.note(left, "Win or go home. A level game goes on until somebody scores.")
+		_their_scheme(left, them)
 		_big(left, "Play the game", func() -> void: screen.play(int(e["home"]), int(e["away"]), true), "play")
+		_sides(left)
+		_scheme(left)
 	elif not po.made_it(fr.user_team):
 		FrUI.note(left, "Your team did not make the playoffs.", Color.WHITE, 17)
 	elif po.waiting(fr.user_team):

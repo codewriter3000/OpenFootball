@@ -3,16 +3,16 @@ extends RefCounted
 ## The built-in defensive calls, all from a 4-3 front, and the builder for
 ## calls made in the play designer.
 
+## What the CPU calls from. How often it calls each is up to DefScheme.
 static func all() -> Array[DefPlayData]:
-	var out: Array[DefPlayData] = [cover_2(), tampa_2(), cover_3(), cover_1(), man_blitz()]
+	var out: Array[DefPlayData] = [cover_2(), tampa_2(), cover_3(), cover_1(), man_blitz(), cover_4(), cover_2_man()]
 	return out
 
 
-## Everything a person may call. The CPU sticks to `all()`, which is what the
-## drive simulation is tuned against.
+## Everything a person may call. The CPU sticks to `all()`.
 static func for_people() -> Array[DefPlayData]:
 	var out := all()
-	out.append_array([cover_4(), cover_2_man(), goal_line()])
+	out.append(goal_line())
 	return out
 
 
@@ -58,15 +58,16 @@ static func cover_2() -> DefPlayData:
 
 
 ## Cover 2 with the middle linebacker running back down the middle of the
-## field, to close the hole between the two safeties.
+## field, to close the hole between the two safeties. The outside linebackers
+## play vertical hooks: a slot receiver going deep does not get through free.
 static func tampa_2() -> DefPlayData:
 	var p := cover_2()
 	p.name = "Tampa 2"
 	p.positions["MLB"] = Vector2(0.0, 5.6)
-	p.assign["WLB"] = _zone(Vector2(-6.0, 7.5), false, 6.0)
+	p.assign["WLB"] = DefAssign.build("vhook_left")
 	p.assign["MLB"] = _zone(Vector2(0.0, 14.0), true, 9.5, 20.0)
-	p.assign["SLB"] = _zone(Vector2(6.0, 7.5), false, 6.0)
-	p.blurb = "Cover 2 with the middle linebacker dropping deep down the middle. Soft underneath him."
+	p.assign["SLB"] = DefAssign.build("vhook_right")
+	p.blurb = "Cover 2 with the middle linebacker dropping deep and the other two running with the slots."
 	return p
 
 

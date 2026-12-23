@@ -195,6 +195,8 @@ func _process(dt: float) -> bool:
 		8:
 			if stage_t > 0.3:
 				_expect(not fr.user_game().is_empty(), "the person has no game in week 1")
+				_press("scheme")
+				_expect(fr.user().scheme == DefScheme.TAMPA_2, "Base defense did not move on from the best fit")
 				_press("play")
 				_next()
 		9:

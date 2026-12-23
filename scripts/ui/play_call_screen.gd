@@ -25,6 +25,8 @@ var blurb: Label
 var arts: Array[PlayArt] = []
 var _items: Array = []           # PlayData or DefPlayData, one per card
 var _defense := false
+var flipped := false             # the plays are shown, and called, the other way round
+var _flip_button: Button
 var _signature := ""
 var _grid: GridContainer
 var _scroll: ScrollContainer
@@ -90,6 +92,10 @@ func build() -> void:
 	title.clip_text = true
 	var head := HBoxContainer.new()
 	head.add_child(title)
+	_flip_button = Button.new()
+	_flip_button.focus_mode = Control.FOCUS_NONE
+	_flip_button.pressed.connect(flip)
+	head.add_child(_flip_button)
 	_designer_button = Button.new()
 	_designer_button.focus_mode = Control.FOCUS_NONE      # Enter and Space call plays here
 	_designer_button.pressed.connect(func() -> void: designer_requested.emit(_defense))
@@ -233,7 +239,27 @@ func _tag(it: Variant) -> String:
 			return "Special teams"
 	if game.drive != null and game.drive.is_try:
 		return "2 points"
-	return "%s · %s" % [p.formation, p.kind.capitalize()]
+	return "%s · %s" % [p.formation, kind_label(p)]
+
+
+static func kind_label(p: PlayData) -> String:
+	if p.kind == "rpo":
+		return "RPO"
+	return "Option" if not p.option.is_empty() else p.kind.capitalize()
+
+
+## Turns every play round, or back again. Kicks have no other way round.
+func flip() -> void:
+	if _defense or _locked():
+		return
+	flipped = not flipped
+	_shown_spot = Vector2.INF
+	_refresh_art()
+
+
+## A play as it is shown and will be called.
+func _as_shown(p: PlayData) -> PlayData:
+	return p.mirrored() if flipped and not p.is_kick() else p
 
 
 func _scroll_to_selected() -> void:
@@ -249,7 +275,7 @@ func _refresh_art() -> void:
 	_shown_spot = spot
 	for i in arts.size():
 		if _items[i] is PlayData:
-			arts[i].play = GoalLine.adapt(_items[i], spot.x, spot.y)
+			arts[i].play = GoalLine.adapt(_as_shown(_items[i]), spot.x, spot.y)
 
 
 func _refresh() -> void:
@@ -298,7 +324,7 @@ func _call() -> void:
 	if _defense:
 		game.call_defense(_items[selected])
 	else:
-		game.call_play(_items[selected])
+		game.call_play(_as_shown(_items[selected]))
 
 
 ## The card reached by moving one step. Wraps at the edges; a part-filled last
@@ -321,8 +347,12 @@ func _pressed(action: String) -> bool:
 
 
 func _process(dt: float) -> void:
-	visible = game.state == FootballMatch.State.PLAY_CALL
+	# Somebody who plays one side of the ball has nothing to call on the other.
+	visible = game.state == FootballMatch.State.PLAY_CALL and not game.skipping()
 	if not visible:
+		if flipped:
+			flipped = false          # each play starts out the way it was drawn
+			_shown_spot = Vector2.INF
 		return
 	_cool = maxf(0.0, _cool - dt)
 	if _sign(_list()) != _signature:
@@ -334,6 +364,8 @@ func _process(dt: float) -> void:
 		style = (who as HumanInput).style()
 	_designer_button.visible = human
 	_designer_button.text = "Play designer  (F / Y)" if _prefix() == "" else "Play designer  (%s)" % Glyphs.label("designer", style)
+	_flip_button.visible = human and not _defense
+	_flip_button.text = "%s  (%s)" % ["Flipped" if flipped else "Flip", "T / X" if _prefix() == "" else Glyphs.label("flip", style)]
 	_refresh_art()
 	var what := "CHOOSE A DEFENSE" if _defense else "CHOOSE A PLAY"
 	if game.drive.is_try and not _defense:
@@ -372,5 +404,7 @@ func _process(dt: float) -> void:
 		return
 	if _pressed("designer"):
 		designer_requested.emit(_defense)
+	elif _pressed("flip"):
+		flip()
 	elif _pressed("confirm"):
 		_call()

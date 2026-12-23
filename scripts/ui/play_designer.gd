@@ -1,7 +1,8 @@
 class_name PlayDesigner
 extends Control
 ## Full-screen editor for formations and plays on both sides of the ball:
-## dropback passes for the offense, coverage and blitz calls for the defense.
+## passes, runs and option plays for the offense (runs are set up in RunEditor),
+## coverage and blitz calls for the defense.
 ## Opened from the play-call screen; the game is paused while it is up.
 ##
 ## Each side has a Plays tab and a Formations tab, and each of the four edits
@@ -12,6 +13,10 @@ signal closed(saved_play: String)
 
 enum Tab { PLAYS, FORMATIONS }
 enum Side { OFFENSE, DEFENSE }
+
+const KINDS := ["pass", "run", "option"]
+const KIND_LABELS := ["Pass", "Run", "Option"]
+const KIND_NAMES := ["Custom Pass", "Custom Run", "Custom Option"]
 
 const NEW_NAMES := ["Custom Pass", "Custom Formation", "Custom Defense", "Custom Front"]
 
@@ -36,6 +41,13 @@ var play_routes := {}                # role -> route id; kept even while illegal
 var play_name := ""
 var play_editing := ""               # saved name being edited, or ""
 var play_role := "X"
+var play_kind := "pass"
+## Runs and options: see RunPlays. The motion in it is used by every kind of play.
+var play_spec := RunPlays.empty_spec()
+var editor: RunEditor
+var motion_man := Stepper.new("Motion")
+var motion_kind := Stepper.new("Kind")
+var motion_spot := Stepper.new("Ends")
 
 # The formation being edited.
 var form_positions := {}
@@ -62,6 +74,11 @@ var _armed := ""                     # an action waiting for a second press
 var _last_play := ""
 var _tab_buttons: Array[Button] = []
 var _side_buttons: Array[Button] = []
+var _kind_buttons: Array[Button] = []
+var _kind_row: HBoxContainer
+var _motion_row: HBoxContainer
+var _editor_scroll: ScrollContainer
+var _close_button: Button
 var _list: VBoxContainer
 var _form_row: HBoxContainer
 var _form_label: Label
@@ -108,12 +125,18 @@ func build() -> void:
 		var b := _button(["Plays", "Formations"][i], head, _on_tab.bind(i))
 		b.toggle_mode = true
 		_tab_buttons.append(b)
+	_kind_row = HBoxContainer.new()
+	_kind_row.add_theme_constant_override("separation", 8)
+	head.add_child(_kind_row)
+	_kind_row.add_child(_label("   ", 24))
+	for i in KINDS.size():
+		var b := _button(KIND_LABELS[i], _kind_row, _on_kind.bind(i))
+		b.toggle_mode = true
+		_kind_buttons.append(b)
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(gap)
-	var close_button := _button("Close", head, _on_close)
-	close_button.focus_neighbor_left = close_button.get_path_to(_tab_buttons[1])
-	_tab_buttons[1].focus_neighbor_right = _tab_buttons[1].get_path_to(close_button)
+	_close_button = _button("Close", head, _on_close)
 
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 14)
@@ -137,6 +160,13 @@ func build() -> void:
 	canvas.player_selected.connect(_select)
 	canvas.player_moved.connect(_on_player_moved)
 	mid.add_child(canvas)
+	_motion_row = HBoxContainer.new()
+	mid.add_child(_motion_row)
+	for s: Stepper in [motion_man, motion_kind, motion_spot]:
+		_motion_row.add_child(s)
+	motion_man.chosen.connect(_on_motion_man)
+	motion_kind.chosen.connect(_on_motion_kind)
+	motion_spot.chosen.connect(_on_motion_spot)
 	_status = _label("", 16)
 	_status.custom_minimum_size.y = 48
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -170,6 +200,17 @@ func build() -> void:
 	_routes_box.columns = 2
 	_routes_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(_routes_box)
+	_editor_scroll = ScrollContainer.new()
+	_editor_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_editor_scroll.follow_focus = true
+	_editor_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(_editor_scroll)
+	editor = RunEditor.new()
+	editor.book = book
+	editor.build()
+	editor.changed.connect(_changed)
+	editor.told.connect(func(text: String, good: bool) -> void: _say(text, GREEN if good else GOLD))
+	_editor_scroll.add_child(editor)
 	save_button = _button("Save", right, _on_save.bind(false))
 	var row := HBoxContainer.new()
 	right.add_child(row)
@@ -238,7 +279,7 @@ func _confirm(action: String, warning: String) -> bool:
 
 
 func _typing() -> bool:
-	return name_edit.is_editing()
+	return name_edit.is_editing() or editor.scheme_name.is_editing()
 
 
 func _input(e: InputEvent) -> void:
@@ -324,9 +365,16 @@ func _roles() -> Array:
 	if _on_defense():
 		return FC.DEF_ROLES.duplicate()
 	var roles: Array = Formations.ELIGIBLE.duplicate()
+	if _on_run():
+		roles = FC.OL_ROLES + roles
 	if tab == Tab.FORMATIONS:
 		roles.append("QB")
 	return roles
+
+
+## True when a run or an option play is being edited, not a pass.
+func _on_run() -> bool:
+	return _k() == 0 and play_kind != "pass"
 
 
 ## The formations a play on this side can be built from.
@@ -354,6 +402,8 @@ func _new_play() -> void:
 		play_positions = Formations.shotgun()
 		play_routes = {}
 		play_role = "X"
+		play_kind = "pass"
+		play_spec = RunPlays.empty_spec()
 	_dirty[side * 2 + Tab.PLAYS] = false
 
 
@@ -369,7 +419,15 @@ func _load_play(e: Dictionary) -> void:
 		play_name = e["name"]
 		play_formation = e["formation"]
 		play_positions = e["positions"].duplicate()
-		play_routes = e["routes"].duplicate()
+		play_spec = RunPlays.empty_spec()
+		if e.has("spec"):
+			play_kind = "run" if e["spec"]["option"].is_empty() else "option"
+			play_spec = e["spec"].duplicate(true)
+			play_routes = {}
+		else:
+			play_kind = "pass"
+			play_routes = e["routes"].duplicate()
+			play_spec["motion"] = e["motion"].duplicate()
 	_dirty[side * 2 + Tab.PLAYS] = false
 
 
@@ -409,7 +467,10 @@ func _load_formation(e: Dictionary) -> void:
 
 func _errors() -> Array[String]:
 	match _k():
-		0: return CustomPlaybook.check_play(play_positions, play_routes)
+		0:
+			if _on_run():
+				return RunPlays.check(play_positions, editor.finished())
+			return CustomPlaybook.check_play(play_positions, play_routes, play_spec["motion"])
 		1: return Formations.validate(form_positions)
 		2: return CustomPlaybook.check_def_play(dplay_positions, dplay_assigns)
 	return DefFormations.validate(dform_positions)
@@ -425,11 +486,22 @@ func _show_tab(t: int) -> void:
 	canvas.movable = tab == Tab.FORMATIONS
 	canvas.focus_mode = Control.FOCUS_ALL if canvas.movable else Control.FOCUS_NONE
 	_form_row.visible = tab == Tab.PLAYS
+	_kind_row.visible = _k() == 0
+	_motion_row.visible = _k() == 0
+	# Left and right along the top row, whatever is showing in it.
+	var last: Button = _kind_buttons[2] if _kind_row.visible else _tab_buttons[1]
+	_close_button.focus_neighbor_left = _close_button.get_path_to(last)
+	last.focus_neighbor_right = last.get_path_to(_close_button)
+	if _kind_row.visible:
+		_tab_buttons[1].focus_neighbor_right = _tab_buttons[1].get_path_to(_kind_buttons[0])
+		_kind_buttons[0].focus_neighbor_left = _kind_buttons[0].get_path_to(_tab_buttons[1])
 	var what := "job" if _on_defense() else "route"
 	if tab == Tab.PLAYS:
 		_help.text = "Pick a player: click him, or Q / E, LB / RB.   Then pick his %s: click, or arrows and Enter, D-pad and (A).   Back: Esc / (B)" % what
 	else:
 		_help.text = "Drag players, or pick one with Q / E, LB / RB and move him with arrows, D-pad or stick while the diagram is outlined.   Done moving: Esc / (B)"
+	if _k() == 0:
+		_help.text += "\nRuns and options: up and down move between the lines on the right, left and right change one. Motion is under the diagram."
 	if _on_defense() and tab == Tab.PLAYS:
 		_help.text += "\nRed rushes, purple covers a man, blue is a deep zone, yellow a short one. A man defender lines up across from his man."
 	_refresh_all()
@@ -443,6 +515,7 @@ func _refresh_all() -> void:
 	_armed = ""
 	_refresh_list()
 	name_edit.text = _name()
+	_show_kind()
 	_select(_role())
 
 
@@ -488,6 +561,19 @@ static func _clear(box: Container) -> void:
 		c.queue_free()
 
 
+## Puts the right controls up for a pass, a run or an option.
+func _show_kind() -> void:
+	for i in KINDS.size():
+		_kind_buttons[i].set_pressed_no_signal(KINDS[i] == play_kind)
+	_routes_box.visible = not _on_run()
+	_editor_scroll.visible = _on_run()
+	canvas.line_too = _on_run()
+	if _on_run():
+		editor.edit(play_spec, play_positions, play_kind == "option")
+	elif _k() == 0 and play_role in FC.OL_ROLES:
+		play_role = "X"
+
+
 func _select(role: String) -> void:
 	_set_role(role)
 	if tab == Tab.PLAYS:
@@ -517,8 +603,11 @@ func _choice() -> String:
 func _refresh_routes() -> void:
 	_clear(_routes_box)
 	route_buttons.clear()
+	if _on_run():
+		editor.show_player(play_role)
+		return
 	var group := ButtonGroup.new()
-	var ids: Array[String] = DefAssign.ids() if _on_defense() else RouteLibrary.allowed(play_role, play_positions)
+	var ids: Array[String] = DefAssign.ids() if _on_defense() else RouteLibrary.allowed(play_role, _spots())
 	for id: String in ids:
 		var text := DefAssign.label(id) if _on_defense() else RouteLibrary.label(id)
 		var b := _button(text, _routes_box, _on_route.bind(id))
@@ -529,7 +618,15 @@ func _refresh_routes() -> void:
 		route_buttons[id] = b
 
 
+## Where everybody is at the snap in the play being edited, motion and all.
+func _spots() -> Dictionary:
+	return RunPlays.spots(play_positions, play_spec["motion"])
+
+
 func _focus_route() -> void:
+	if _on_run():
+		editor.focus_first()
+		return
 	var id := _choice()
 	if not route_buttons.has(id):
 		id = route_buttons.keys()[0]
@@ -542,12 +639,17 @@ func _refresh() -> void:
 	var role := _role()
 	match _k():
 		0:
-			var shown := {}
-			for r: String in play_routes:
-				if play_routes[r] in RouteLibrary.allowed(r, positions):
-					shown[r] = play_routes[r]
+			_refresh_motion()
+			positions = _spots()
 			canvas.def_play = null
-			canvas.play = OffensePlaybook.custom_pass(play_name, play_formation, positions, shown)
+			if _on_run():
+				canvas.play = RunPlays.build(play_name, play_formation, play_positions, _drawable())
+			else:
+				var shown := {}
+				for r: String in play_routes:
+					if play_routes[r] in RouteLibrary.allowed(r, positions):
+						shown[r] = play_routes[r]
+				canvas.play = OffensePlaybook.custom_pass(play_name, play_formation, play_positions, shown, play_spec["motion"])
 		1:
 			var p := PlayData.new()
 			p.positions = positions
@@ -574,6 +676,8 @@ func _refresh() -> void:
 		_player_label.text = role if job == "" else "%s   %s" % [role, job]
 	elif role == "QB":
 		_player_label.text = "QB"
+	elif role in FC.OL_ROLES:
+		_player_label.text = "%s   %s" % [role, RunBlocks.label(play_spec["blocks"].get(role, {}).get("block", ""))]
 	else:
 		_player_label.text = "%s   %s" % [role, RouteLibrary.kind_label(RouteLibrary.receiver_kind(role, positions))]
 
@@ -591,6 +695,37 @@ func _refresh() -> void:
 		_say("  ".join(errs.slice(0, 2)), RED)
 
 
+## The run being edited, less anything that cannot be drawn yet.
+func _drawable() -> Dictionary:
+	var out := editor.finished()
+	for r: String in out["routes"].keys():
+		if out["routes"][r] != "" and out["routes"][r] not in RouteLibrary.allowed(r, _spots()):
+			out["routes"].erase(r)
+	return out
+
+
+func _refresh_motion() -> void:
+	var m: Dictionary = play_spec["motion"]
+	var who: String = m.get("role", "")
+	var men: Array = [["", "Nobody"]]
+	for r: String in Motions.movers(play_positions):
+		men.append([r, r])
+	motion_man.offer(men, who)
+	if motion_man.at < 0:
+		motion_man.text = "◀  Motion: %s (on the line)  ▶" % who
+	motion_kind.visible = who != ""
+	motion_spot.visible = who != "" and Motions.has_spot(m.get("kind", ""))
+	if who == "":
+		return
+	motion_kind.offer(Motions.KINDS.map(func(k: String) -> Array: return [k, Motions.LABELS[k]]), m.get("kind", ""))
+	motion_kind.tooltip_text = Motions.HELP.get(m.get("kind", ""), "")
+	var spots: Array = []
+	for x in range(-int(Formations.MAX_X), int(Formations.MAX_X) + 1):
+		var side := "in the middle" if x == 0 else ("%d yd %s" % [absi(x), "left" if x < 0 else "right"])
+		spots.append([x, side])
+	motion_spot.offer(spots, int(roundf(m.get("x", 0.0))))
+
+
 func _say(text: String, col: Color) -> void:
 	_status.text = text
 	_status.add_theme_color_override("font_color", col)
@@ -605,6 +740,56 @@ func _on_tab(t: int) -> void:
 func _on_side(to: int) -> void:
 	side = to
 	_show_tab(tab)
+
+
+func _on_kind(i: int) -> void:
+	if KINDS[i] == play_kind:
+		_show_kind()
+		return
+	# A name nobody has chosen follows the kind of play.
+	var given := play_editing != "" or not KIND_NAMES.any(func(n: String) -> bool: return play_name.begins_with(n + " "))
+	play_kind = KINDS[i]
+	if not given:
+		play_name = CustomPlaybook.free_name(book.plays, KIND_NAMES[i])
+		name_edit.text = play_name
+	if _on_run() and play_role in ["X", "RB"]:
+		play_role = "LT"
+	_show_kind()
+	_dirty[_k()] = true
+	_armed = ""
+	_select(play_role)
+	_focus_route()
+
+
+func _on_motion_man(who: String) -> void:
+	var kind: String = play_spec["motion"].get("kind", "short")
+	play_spec["motion"] = {} if who == "" else _motion(who, kind)
+	_motion_changed()
+
+
+func _on_motion_kind(kind: String) -> void:
+	play_spec["motion"] = _motion(play_spec["motion"]["role"], kind)
+	_motion_changed()
+
+
+func _on_motion_spot(x: int) -> void:
+	play_spec["motion"]["x"] = float(x)
+	_motion_changed()
+
+
+func _motion(who: String, kind: String) -> Dictionary:
+	var m := {"role": who, "kind": kind}
+	if Motions.has_spot(kind):
+		m["x"] = roundf(Motions.usual_x(kind, who, play_positions))
+	return m
+
+
+## He may be somewhere else now, with other routes and blocks open to him.
+func _motion_changed() -> void:
+	if _on_run():
+		editor.settle()
+	_refresh_routes()
+	_changed()
 
 
 func _changed() -> void:
@@ -647,6 +832,7 @@ func _step_formation(by: int) -> void:
 	else:
 		play_formation = f["name"]
 		play_positions = f["positions"].duplicate()
+		_show_kind()
 	_dirty[side * 2 + Tab.PLAYS] = true
 	_armed = ""
 	_refresh_routes()
@@ -660,11 +846,15 @@ func _on_save(as_new: bool) -> void:
 	var n := _name().strip_edges()
 	if as_new:
 		if n.to_lower() == editing.to_lower():
-			n = CustomPlaybook.free_name(list, NEW_NAMES[_k()])
+			n = CustomPlaybook.free_name(list, KIND_NAMES[KINDS.find(play_kind)] if _k() == 0 else NEW_NAMES[_k()])
 		editing = ""
 	var err := ""
 	match _k():
-		0: err = book.save_play(n, play_formation, play_positions, play_routes, editing)
+		0:
+			if _on_run():
+				err = book.save_run(n, play_formation, play_positions, editor.finished(), editing)
+			else:
+				err = book.save_play(n, play_formation, play_positions, play_routes, editing, play_spec["motion"])
 		1: err = book.save_formation(n, form_positions, editing)
 		2: err = book.save_def_play(n, dplay_formation, dplay_positions, dplay_assigns, editing)
 		3: err = book.save_def_formation(n, dform_positions, editing)
