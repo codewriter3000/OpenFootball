@@ -20,6 +20,7 @@ signal state_changed(new_state: int)
 signal play_ended(title: String, sub: String)
 signal snapped
 signal possession_changed
+signal finished                # the game is over and the people playing have moved on (see `replay`)
 
 enum State { PLAY_CALL, PRE_SNAP, LIVE, POST_PLAY, DRIVE_OVER, BREAK, GAME_OVER }
 enum Phase { DEAD, SNAP, MESH, QB, AIR, CARRIER, KICK, RETURN }
@@ -40,6 +41,7 @@ var visual := true
 var manual_step := false       # true = the owner calls step() itself
 var post_time := 2.6           # seconds the result stays up before the next play
 var break_time := 1.0          # seconds a quarter or halftime panel stays up at least
+var replay := true             # after the final whistle: true = play again, false = emit `finished`
 var rng := RandomNumberGenerator.new()
 var input: InputProvider       # whoever runs the offense
 var def_input: InputProvider   # whoever runs the defense; null = the CPU, with no say
@@ -117,6 +119,7 @@ var stuck_plays := 0
 var trace := false             # collect a text log of events (tests and tuning)
 var events: Array[String] = []
 var _is_setup := false
+var _finished_sent := false
 var _kicker_in := false
 var _int_yards := 0.0
 var _shed_cd := 0.0
@@ -392,8 +395,12 @@ func step(dt: float) -> void:
 				_apply_step(rules.next_step())
 		State.GAME_OVER:
 			_coast(dt)
-			if state_t > 1.5 and _person_confirms():
-				new_game()
+			if replay:
+				if state_t > 1.5 and _person_confirms():
+					new_game()
+			elif state_t > 1.5 and not _finished_sent and _anyone_confirms():
+				_finished_sent = true
+				finished.emit()
 	if visual:
 		var over := state == State.DRIVE_OVER or state == State.GAME_OVER
 		# The ring marks the player a person is steering. With nobody at the

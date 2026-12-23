@@ -38,6 +38,13 @@ func _initialize() -> void:
 		"test_gaps_and_techniques", "test_only_the_furthest_rusher_is_free", "test_slides_and_fan",
 		"test_line_calls", "test_hot_routes", "test_calls_are_refused", "test_tom_chips_the_edge",
 		"test_naked_and_boot", "test_reading_quarterback", "test_line_menu", "test_saved_play_keeps_its_name",
+		"test_uniform_pattern", "test_overtime_options", "test_schedules", "test_schedule_edits",
+		"test_standings_and_tiebreakers", "test_seeding_rules", "test_brackets", "test_conference_playoffs",
+		"test_snake_draft", "test_depth_chart", "test_quick_sim", "test_aging", "test_alignment_edits",
+		"test_franchise_round_trip",
+		"test_conference_schedules",
+		"test_shared_brackets",
+		"test_rescue",
 	]:
 		_current = t
 		call(t)
@@ -2910,3 +2917,991 @@ func test_saved_play_keeps_its_name() -> void:
 	again.load_file()
 	_ok(again.problems.is_empty() and again.plays.size() == 1, "one saved before that is still loaded %s" % [again.problems])
 	_remove_playbook(path)
+
+
+# ---------------------------------------------------------------- franchise
+
+func test_uniform_pattern() -> void:
+	for e: Array in TeamNames.POOL:
+		var t := TeamData.new()
+		t.primary = Color.html(e[3])
+		t.secondary = Color.html(e[4])
+		_ok(Uniform.problems(t.primary, t.secondary).is_empty(), "%s: the two colours can be told apart" % e[1])
+		Uniform.dress(t, Uniform.HOME)
+		_ok(t.jersey == t.primary and t.helmet == t.primary and t.accent == t.secondary, "%s wear their primary at home" % e[1])
+		_ok(Uniform.contrast(t.numbers, t.jersey) >= Uniform.MIN_CONTRAST, "%s home numbers can be read" % e[1])
+		_ok(t.trim == t.secondary and t.pants == t.secondary and t.pants_stripe == t.primary, "%s home trim follows the pattern" % e[1])
+		Uniform.dress(t, Uniform.AWAY)
+		_ok(t.jersey == Uniform.WHITE and t.helmet == t.primary, "%s wear white away, same helmet" % e[1])
+		_ok(Uniform.contrast(t.numbers, t.jersey) >= Uniform.MIN_CONTRAST, "%s away numbers can be read" % e[1])
+		_ok(t.pants == t.primary and t.pants_stripe == t.secondary, "%s away pants follow the pattern" % e[1])
+	_ok(not Uniform.problems(Color(0.1, 0.2, 0.6), Color(0.12, 0.22, 0.58)).is_empty(), "two near-identical colours are refused")
+	# A home team in white: the visitors do not wear white too.
+	var home := TeamData.new()
+	home.primary = Color(0.96, 0.96, 0.96)
+	home.secondary = Color(0.1, 0.1, 0.4)
+	var away := TeamData.new()
+	away.primary = Color(0.7, 0.1, 0.1)
+	away.secondary = Color(0.9, 0.8, 0.2)
+	Uniform.dress_game(home, away)
+	_ok(not Uniform.alike(home.jersey, away.jersey), "two white jerseys never meet")
+	_ok(away.jersey == away.primary, "the visitors wear their colours against a white home side")
+	var usual := TeamData.new()
+	usual.primary = Color(0.1, 0.3, 0.7)
+	usual.secondary = Color(0.9, 0.9, 0.9)
+	Uniform.dress_game(usual, away)
+	_ok(away.jersey == Uniform.WHITE and usual.jersey == usual.primary, "otherwise home wears colour and away wears white")
+	var both := Teams.both(RandomNumberGenerator.new())
+	_ok(both[0].kit == Uniform.HOME and both[1].kit == Uniform.AWAY, "the exhibition teams wear the same pattern")
+
+
+func test_overtime_options() -> void:
+	# Overtime switched off: level after four is a tie.
+	var gs := GameState.new(120.0, 0)
+	gs.overtime = false
+	gs.start()
+	gs.quarter = 4
+	gs.clock = 1.0
+	var step := _play_out(gs, Drive.new(40.0), _result("incomplete", 40.0), 2.0)
+	_ok(step["kind"] == "over" and gs.over and gs.winner() == -1, "with overtime off a level game ends as a tie")
+
+	# A playoff game goes to overtime even so, and keeps going.
+	gs = GameState.new(120.0, 0)
+	gs.overtime = false
+	gs.must_have_winner = true
+	gs.start()
+	gs.quarter = 4
+	gs.clock = 1.0
+	step = _play_out(gs, Drive.new(40.0), _result("incomplete", 40.0), 2.0)
+	_ok(step["kind"] == "break" and gs.quarter == GameState.OVERTIME and not gs.over, "a game that must have a winner goes to overtime")
+	step = gs.next_step()
+	_ok(step["kind"] == "drive" and step["team"] == 0, "the opening receiver gets the ball first")
+	gs.clock = 1.0
+	step = _play_out(gs, Drive.new(40.0), _result("incomplete", 40.0), 2.0)
+	_ok(step["kind"] == "break" and not gs.over and gs.quarter == GameState.OVERTIME + 1, "level after overtime: another period")
+	_ok(gs.quarter_text() == "OT" and gs.clock == 120.0, "with a fresh clock")
+	step = gs.next_step()
+	_ok(step["kind"] == "drive" and step["team"] == 1, "and the other team gets the ball first this time")
+	var kick := _result("field_goal", 70.0)
+	kick.good = true
+	kick.kick_dist = 47.0
+	step = _play_out(gs, Drive.new(70.0), kick)
+	_ok(step["kind"] == "over" and gs.winner() == 1, "the first score still wins")
+
+	# Without the flag one overtime period is all there is.
+	gs = GameState.new(120.0, 0)
+	gs.start()
+	gs.quarter = GameState.OVERTIME
+	gs.clock = 1.0
+	step = _play_out(gs, Drive.new(40.0), _result("incomplete", 40.0), 2.0)
+	_ok(step["kind"] == "over" and gs.winner() == -1, "an ordinary game can still end level after overtime")
+
+
+func _league(n: int) -> LeagueRules:
+	var ids: Array[int] = []
+	for i in n:
+		ids.append(i)
+	return LeagueRules.defaults(ids)
+
+
+func _played(home: int, away: int, hs: int, as_: int) -> Dictionary:
+	var g := ScheduleMaker.game(home, away)
+	g["hs"] = hs
+	g["as"] = as_
+	g["done"] = true
+	return g
+
+
+func test_schedules() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	for n: int in [4, 5, 6, 8, 9, 12, 16, 17, 24, 32]:
+		var rules := _league(n)
+		var made := ScheduleMaker.build(rules, rng)
+		var weeks: Array = made["weeks"]
+		var notes: Array = made["notes"]
+		_ok(ScheduleMaker.problems(weeks).is_empty(), "%d teams: nobody plays twice in a week" % n)
+		var per := ScheduleMaker.games_per_team(weeks)
+		var short := 0
+		for id: int in rules.team_ids():
+			if int(per.get(id, 0)) != rules.games:
+				short += 1
+		_ok(short == (1 if (n * rules.games) % 2 == 1 else 0), "%d teams: everybody plays %d games (%d do not)" % [n, rules.games, short])
+		_ok(weeks.size() >= rules.games, "%d teams: at least as many weeks as games" % n)
+		# Division rivals meet as often as asked, when there was room for it.
+		var left_out := false
+		for line: String in notes:
+			if line.contains("left out"):
+				left_out = true
+		if not left_out:
+			var meetings := {}
+			for week: Array in weeks:
+				for g: Dictionary in week:
+					var key := "%d-%d" % [mini(g["h"], g["a"]), maxi(g["h"], g["a"])]
+					meetings[key] = int(meetings.get(key, 0)) + 1
+			var wrong := 0
+			var ids := rules.team_ids()
+			for i in ids.size():
+				for j in range(i + 1, ids.size()):
+					if rules.same_division(ids[i], ids[j]) and int(meetings.get("%d-%d" % [ids[i], ids[j]], 0)) < rules.division_games:
+						wrong += 1
+			_ok(wrong == 0, "%d teams: division rivals meet %d times (%d pairs do not)" % [n, rules.division_games, wrong])
+
+	# Weeks off.
+	var rules := _league(8)
+	rules.byes = 1
+	var made := ScheduleMaker.build(rules, rng)
+	var weeks: Array = made["weeks"]
+	_ok(weeks.size() == rules.games + 1, "one week off each makes the season a week longer (%d weeks)" % weeks.size())
+	var off := {}
+	for week: Array in weeks:
+		var busy := {}
+		for g: Dictionary in week:
+			busy[g["h"]] = true
+			busy[g["a"]] = true
+		for id: int in rules.team_ids():
+			if not busy.has(id):
+				off[id] = int(off.get(id, 0)) + 1
+	var each := true
+	for id: int in rules.team_ids():
+		if int(off.get(id, 0)) != 1:
+			each = false
+	_ok(each, "and every team has exactly one week off: %s" % [off])
+	_ok((weeks[0] as Array).size() == 4 and (weeks.back() as Array).size() == 4, "nobody is off in the first or the last week")
+
+	# More division and conference games than fit: said so, and still playable.
+	rules = _league(12)
+	rules.games = 6
+	rules.division_games = 2
+	rules.conference_games = 2
+	made = ScheduleMaker.build(rules, rng)
+	_ok(not (made["notes"] as Array).is_empty(), "games that cannot fit are reported")
+	var per := ScheduleMaker.games_per_team(made["weeks"])
+	var six := true
+	for id: int in rules.team_ids():
+		if int(per.get(id, 0)) != 6:
+			six = false
+	_ok(six, "and every team still plays six")
+
+	# Home and away come out about even.
+	rules = _league(10)
+	made = ScheduleMaker.build(rules, rng)
+	var homes := {}
+	for week: Array in made["weeks"]:
+		for g: Dictionary in week:
+			homes[g["h"]] = int(homes.get(g["h"], 0)) + 1
+	var fair := true
+	for id: int in rules.team_ids():
+		if absi(2 * int(homes.get(id, 0)) - rules.games) > 3:
+			fair = false
+	_ok(fair, "home games are shared out: %s of %d" % [homes, rules.games])
+
+
+func test_schedule_edits() -> void:
+	var weeks: Array = [[ScheduleMaker.game(0, 1), ScheduleMaker.game(2, 3)], [_played(1, 0, 7, 3)]]
+	_ok(ScheduleMaker.flip(weeks, 0, 0) and weeks[0][0]["h"] == 1 and weeks[0][0]["a"] == 0, "flip swaps home and away")
+	_ok(ScheduleMaker.swap(weeks, 0, 0, 1), "two games of a week can trade visitors")
+	_ok(weeks[0][0]["h"] == 1 and weeks[0][0]["a"] == 3 and weeks[0][1]["h"] == 2 and weeks[0][1]["a"] == 0, "and they do: %s" % [weeks[0]])
+	_ok(ScheduleMaker.problems(weeks).is_empty(), "the week is still playable")
+	_ok(not ScheduleMaker.flip(weeks, 1, 0), "a game that has been played cannot be changed")
+	_ok(not ScheduleMaker.swap(weeks, 0, 0, 0) and not ScheduleMaker.swap(weeks, 0, 0, 5) and not ScheduleMaker.flip(weeks, 9, 0), "nonsense is refused")
+	_ok(not ScheduleMaker.problems([[ScheduleMaker.game(0, 1), ScheduleMaker.game(1, 2)]]).is_empty(), "a team twice in a week is a problem")
+
+
+## Four teams, divisions [0, 1] and [2, 3]. Teams 0 and 1 finish 2-1: 1 beat 0,
+## but 0 has much the better point difference.
+func _table_rules() -> LeagueRules:
+	var rules := LeagueRules.new()
+	rules.conferences = [{"name": "League", "divisions": [{"name": "A", "teams": [0, 1]}, {"name": "B", "teams": [2, 3]}]}]
+	return rules
+
+
+func _table_games() -> Array:
+	return [[
+		_played(1, 0, 14, 13), _played(0, 2, 30, 0), _played(0, 3, 28, 0),
+		_played(1, 2, 10, 7), _played(3, 1, 17, 3),
+	]]
+
+
+func test_standings_and_tiebreakers() -> void:
+	var rules := _table_rules()
+	var t := Standings.compute(rules, _table_games())
+	_ok(t.record(0) == "2-1" and t.record(1) == "2-1" and t.record(2) == "0-2" and t.record(3) == "1-1", "records add up")
+	_near(t.win_pct(0), 2.0 / 3.0, "win percentage")
+	_ok(t.rows[0]["pf"] == 71 and t.rows[0]["pa"] == 14, "points for and against")
+	_ok(t.rows[0]["dw"] == 0 and t.rows[0]["dl"] == 1 and t.rows[1]["dw"] == 1, "division records")
+	_ok(t.streak(0) == "W2" and t.streak(1) == "L1", "streaks: %s %s" % [t.streak(0), t.streak(1)])
+	_near(t.stat(0, "pd_pg"), 19.0, "point difference per game")
+	_near(t.stat(0, "sos"), (2.0 / 3.0 + 0.0 + 0.5) / 3.0, "strength of schedule is the opponents' win percentage")
+	_near(t.stat(0, "sov"), 0.25, "strength of victory is that of the teams beaten")
+	_ok(t.rank([0, 1, 2, 3]) == [1, 0, 3, 2], "head-to-head comes first: %s" % [t.rank([0, 1, 2, 3])])
+
+	# Take head-to-head and division record away and point difference decides.
+	rules.tiebreakers[0]["on"] = false
+	rules.tiebreakers[1]["on"] = false
+	_ok(Standings.compute(rules, _table_games()).rank([0, 1, 2, 3]) == [0, 1, 3, 2], "then point difference")
+	# The order of the list is the order they are tried in.
+	rules = _table_rules()
+	var diff: Dictionary = rules.tiebreakers[3]
+	rules.tiebreakers.remove_at(3)
+	rules.tiebreakers.insert(0, diff)
+	_ok(diff["id"] == "diff" and Standings.compute(rules, _table_games()).rank([0, 1]) == [0, 1], "moving a tiebreaker up makes it count first")
+
+	# Nothing left but the coin: the same answer every time.
+	rules = _table_rules()
+	for tb: Dictionary in rules.tiebreakers:
+		tb["on"] = false
+	var a := Standings.compute(rules, _table_games(), 7).rank([0, 1])
+	_ok(a == Standings.compute(rules, _table_games(), 7).rank([0, 1]), "the coin flip is repeatable")
+
+	# Table points: three for a win, one for a tie.
+	rules = _table_rules()
+	rules.points = [3.0, 1.0, 0.0]
+	var games := _table_games()
+	(games[0] as Array).append(_played(2, 3, 10, 10))
+	t = Standings.compute(rules, games)
+	_near(t.table_points(3), 4.0, "three for a win and one for a tie")
+	_ok(t.record(3) == "1-1-1" and t.record(2) == "0-2-1", "ties are counted")
+	_near(t.score(3), 4.0 / 3.0, "ranked on points per game")
+
+	# A formula of one's own.
+	rules = _table_rules()
+	rules.seed_mode = "formula"
+	for term: Dictionary in rules.formula:
+		term["weight"] = 1.0 if term["stat"] == "pd_pg" else 0.0
+	t = Standings.compute(rules, _table_games())
+	_near(t.score(0), 19.0, "the formula score")
+	_ok(t.rank([0, 1, 2, 3]) == [0, 1, 3, 2], "point difference alone: %s" % [t.rank([0, 1, 2, 3])])
+	for term: Dictionary in rules.formula:
+		term["weight"] = {"win_pct": 1.0, "pa_pg": -0.1}.get(term["stat"], 0.0)
+	t = Standings.compute(rules, _table_games())
+	_near(t.score(1), 2.0 / 3.0 - 0.1 * (37.0 / 3.0), "weights can be negative")
+	for term: Dictionary in rules.formula:
+		term["weight"] = 0.0
+	_ok(not rules.problems([0, 1, 2, 3]).is_empty(), "a formula with no weights is a problem")
+
+
+func test_seeding_rules() -> void:
+	var rules := _table_rules()
+	rules.playoff_teams = 2
+	var t := Standings.compute(rules, _table_games())
+	_ok(t.division_winners([0, 1, 2, 3]) == [1, 3], "division winners: %s" % [t.division_winners([0, 1, 2, 3])])
+	_ok(Seeding.field(t, [0, 1, 2, 3]) == [1, 3], "division winners are in ahead of a better runner-up")
+	rules.winners_qualify = false
+	_ok(Seeding.field(t, [0, 1, 2, 3]) == [1, 0], "unless that is switched off")
+	rules.winners_qualify = true
+	rules.playoff_teams = 3
+	_ok(Seeding.field(t, [0, 1, 2, 3]) == [1, 3, 0], "winners are seeded first")
+	rules.winners_first = false
+	_ok(Seeding.field(t, [0, 1, 2, 3]) == [1, 0, 3], "or where their record puts them")
+	rules.playoff_teams = 9
+	_ok(Seeding.field(t, [0, 1, 2, 3]).size() == 4, "a field cannot be bigger than the league")
+
+
+func test_brackets() -> void:
+	_ok(LeagueRules.standard_slots(2) == [1, 2] and LeagueRules.standard_slots(4) == [1, 4, 2, 3], "small brackets")
+	_ok(LeagueRules.standard_slots(8) == [1, 8, 4, 5, 2, 7, 3, 6], "1 v 8, 4 v 5, 2 v 7, 3 v 6")
+	_ok(LeagueRules.bracket_size(6) == 8 and LeagueRules.bracket_size(8) == 8 and LeagueRules.bracket_size(2) == 2, "bracket sizes")
+	var rules := LeagueRules.new()
+	var seeds := [10, 11, 12, 13, 14, 15]
+
+	# Six teams, fixed: the top two have byes.
+	var b := Bracket.make("Test", seeds, rules.layout(6), false, "seed", {})
+	_ok(b.rounds[0].size() == 4 and b.pending() == [1, 3], "two games to play, two byes: %s" % [b.pending()])
+	_ok(b.rounds[0][0]["win"] == 0 and b.rounds[0][2]["win"] == 1, "the top two seeds go through")
+	_ok(not b.record(1, 14, 14), "a level playoff score is refused")
+	_ok(b.record(1, 20, 10) and b.record(3, 3, 30), "results go in")
+	_ok(b.rounds.size() == 2 and b.rounds[1][0]["a"] == 0 and b.rounds[1][0]["b"] == 3, "seed 1 meets the 4 v 5 winner")
+	_ok(b.rounds[1][1]["a"] == 1 and b.rounds[1][1]["b"] == 5, "seed 2 meets the 3 v 6 winner, here the sixth seed")
+	_ok(b.eliminated(14) and b.eliminated(12) and not b.eliminated(15) and not b.eliminated(10), "losers are out")
+	b.record(0, 7, 10)
+	b.record(1, 21, 20)
+	_ok(b.rounds.size() == 3 and b.pending() == [0] and b.champion() == -1, "then the final")
+	b.record(0, 6, 9)
+	_ok(b.finished() and b.champion() == 11, "and a champion: %d" % b.champion())
+
+	# The same results reseeded: the top seed gets the worst survivor.
+	b = Bracket.make("Test", seeds, rules.layout(6), true, "seed", {})
+	b.record(1, 20, 10)
+	b.record(3, 3, 30)
+	_ok(b.rounds[1][0]["a"] == 0 and b.rounds[1][0]["b"] == 5, "reseeded: 1 v 6")
+	_ok(b.rounds[1][1]["a"] == 1 and b.rounds[1][1]["b"] == 3, "reseeded: 2 v 4")
+
+	# A hand-made first round.
+	rules.slots = [1, 2, 3, 4]
+	b = Bracket.make("Test", [10, 11, 12, 13], rules.layout(4), false, "seed", {})
+	_ok(b.rounds[0][0]["a"] == 0 and b.rounds[0][0]["b"] == 1 and b.rounds[0][1]["a"] == 2, "a layout made by hand is used")
+	_ok(rules.layout(8) == LeagueRules.standard_slots(8), "but not for a bracket of another size")
+	rules.slots = [1, 1, 2, 3]
+	_ok(rules.layout(4) == [1, 4, 2, 3], "and not if it is not a proper layout")
+
+	# Who is at home.
+	b = Bracket.make("Test", [10, 11], [1, 2], false, "seed", {10: 5, 11: 2})
+	_ok(b.sides(b.rounds[0][0]) == [0, 1], "the higher seed is at home")
+	b = Bracket.make("Test", [10, 11], [1, 2], false, "record", {10: 5, 11: 2})
+	_ok(b.sides(b.rounds[0][0]) == [1, 0], "or the team with the better record")
+
+	# Saved and loaded half-way.
+	b = Bracket.make("Test", seeds, LeagueRules.standard_slots(8), false, "seed", {})
+	b.record(1, 20, 10)
+	var again := Bracket.from_dict(JSON.parse_string(JSON.stringify(b.to_dict())))
+	_ok(again.pending() == [3] and again.seeds == b.seeds and again.rounds[0][1]["win"] == 3, "a bracket survives being saved")
+	_ok(Bracket.round_name(1) == "Final" and Bracket.round_name(2) == "Semifinals" and Bracket.round_name(8) == "Round of 16", "round names")
+
+
+func test_conference_playoffs() -> void:
+	var rules := _league(8)
+	_ok(rules.conferences.size() == 2 and rules.scope == "conference", "eight teams: two conferences, a bracket each")
+	rules.playoff_teams = 2
+	var t := Standings.compute(rules, [])
+	var po := Playoffs.start(t)
+	_ok(po.brackets.size() == 2 and po.final == null and po.pending().size() == 2, "two conference finals to play")
+	_ok(po.stage() == "Conference final", "called that: %s" % po.stage())
+	for e: Dictionary in po.pending():
+		_ok(rules.same_conference(e["home"], e["away"]), "between teams of the same conference")
+		po.record(e, 24, 17)
+	_ok(po.final != null and po.champion() == -1 and po.pending().size() == 1, "then the champions meet")
+	_ok(po.stage() == "Championship", "in the championship")
+	var last: Dictionary = po.pending()[0]
+	_ok(not rules.same_conference(last["home"], last["away"]), "one from each conference")
+	po.record(last, 10, 13)
+	_ok(po.champion() == last["away"], "and the winner is the champion")
+	_ok(po.made_it(last["home"]) and not po.alive(last["home"]) and po.alive(last["away"]), "the loser is out")
+	var again := Playoffs.from_dict(JSON.parse_string(JSON.stringify(po.to_dict())))
+	_ok(again.champion() == po.champion() and again.brackets.size() == 2, "the playoffs survive being saved")
+
+	rules.scope = "league"
+	rules.playoff_teams = 6
+	po = Playoffs.start(t)
+	_ok(po.brackets.size() == 1 and po.brackets[0].seeds.size() == 6 and po.pending().size() == 2, "or one bracket for the whole league")
+
+
+func _roster(rng: RandomNumberGenerator, first_id: int = 1) -> FranchiseTeam:
+	var team := FranchiseTeam.new()
+	var id := first_id
+	for p: PlayerData in PlayerGen.pool(1, 1.0, false, rng):
+		p.id = id
+		id += 1
+		team.add(p, rng)
+	team.depth.auto(team.players)
+	return team
+
+
+func test_snake_draft() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2
+	var players := PlayerGen.pool(3, 1.1, false, rng)
+	for i in players.size():
+		players[i].id = i + 1
+	var d := SnakeDraft.make("fantasy", [7, 8, 9], Ratings.ROSTER_SIZE, players)
+	var order: Array[int] = []
+	for n in 9:
+		order.append(d.team_at(n))
+	_ok(order == [7, 8, 9, 9, 8, 7, 7, 8, 9], "the order turns round every round: %s" % [order])
+	_ok(d.pool[0].ovr >= d.pool[1].ovr and d.pool[1].ovr >= d.pool[50].ovr, "the board is best first")
+	var teams := {}
+	for id: int in [7, 8, 9]:
+		var t := FranchiseTeam.new()
+		t.id = id
+		teams[id] = t
+	_ok(not d.pick(teams[8], d.pool[0], rng), "nobody picks out of turn")
+	_ok(d.pick(teams[7], d.pool[0], rng) and d.on_clock() == 8 and d.picks_until(7) == 4 and d.picks_until(8) == 0, "a pick moves the draft on")
+	while not d.done():
+		var t: FranchiseTeam = teams[d.on_clock()]
+		d.pick(t, d.choice(t, rng), rng)
+	for id: int in teams:
+		var t: FranchiseTeam = teams[id]
+		_ok(t.players.size() == Ratings.ROSTER_SIZE, "team %d drafted %d" % [id, t.players.size()])
+		_ok(t.counts() == Ratings.QUOTA, "team %d filled every position: %s" % [id, t.counts()])
+	_ok(Ratings.QUOTA.values().reduce(func(a: int, b: int) -> int: return a + b) == Ratings.ROSTER_SIZE, "the quota adds up to 53")
+
+	# With only as many picks as jobs to fill, each pick must fill one.
+	players = PlayerGen.pool(1, 1.5, false, rng)
+	for i in players.size():
+		players[i].id = i + 1
+	var total := 0
+	for pos: String in Ratings.MINIMUM:
+		total += int(Ratings.MINIMUM[pos])
+	d = SnakeDraft.make("fantasy", [1], total, players)
+	var solo := FranchiseTeam.new()
+	solo.id = 1
+	var qbs: Array[PlayerData] = []
+	for p: PlayerData in d.pool:
+		if p.pos == "QB":
+			qbs.append(p)
+	_ok(d.can_pick(solo, qbs[0]) and d.pick(solo, qbs[0], rng), "the first quarterback is fine")
+	_ok(not d.can_pick(solo, qbs[1]) and not d.pick(solo, qbs[1], rng), "a second is not, with no pick to spare")
+	while not d.done():
+		d.pick(solo, d.choice(solo, rng), rng)
+	solo.depth.auto(solo.players)
+	_ok(solo.depth.problems(solo.players).is_empty(), "23 picks are enough to field a team: %s" % [solo.depth.problems(solo.players)])
+
+	# Rookies: anyone can be taken, and it survives a save.
+	d = SnakeDraft.make("rookie", [1, 2], 3, PlayerGen.pool(1, 0.3, true, rng))
+	_ok(d.total() == 6 and d.can_pick(solo, d.pool[0]), "a rookie draft has no such rule")
+	var by_id := {}
+	for i in d.pool.size():
+		d.pool[i].id = 900 + i
+		by_id[900 + i] = d.pool[i]
+	var again := SnakeDraft.from_dict(JSON.parse_string(JSON.stringify(d.to_dict())), by_id)
+	_ok(again.kind == "rookie" and again.order == d.order and again.pool.size() == d.pool.size() and again.rounds == 3, "a draft survives being saved")
+
+
+func test_depth_chart() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var team := _roster(rng)
+	_ok(team.players.size() == Ratings.ROSTER_SIZE and team.problems().is_empty(), "a full roster can play: %s" % [team.problems()])
+	var line := team.lineup()
+	_ok(line.size() == 23, "23 starters")
+	var seen := {}
+	for role: String in line:
+		var p: PlayerData = line[role]
+		_ok(DepthChart.allowed(role, p), "%s can play %s" % [p.pos, role])
+		_ok(not seen.has(p.id), "nobody starts twice")
+		seen[p.id] = true
+	var numbers := {}
+	for p: PlayerData in team.players:
+		numbers[p.number] = true
+	_ok(numbers.size() == Ratings.ROSTER_SIZE, "53 different shirt numbers")
+	_ok(team.overall() > 50 and team.overall() < 99, "the starters have an overall: %d" % team.overall())
+
+	# The best quarterback starts; promoting the backup swaps them.
+	var qbs: Array = team.depth.slots["QB"]
+	_ok(qbs.size() == 3, "three quarterbacks on the chart")
+	var first := team.find(qbs[0])
+	var second := team.find(qbs[1])
+	_ok(first.ovr >= second.ovr, "the better one starts")
+	_ok(team.depth.place("QB", second.id, 0, team.players) and team.depth.starter("QB") == second.id, "a backup can be made the starter")
+	_ok(team.depth.slots["QB"][1] == first.id, "and the old starter is next up")
+	team.depth.move("QB", 1, -1, team.players)
+	_ok(team.depth.starter("QB") == first.id, "moving a man up works too")
+	var wr := team.find(team.depth.starter("X"))
+	_ok(not team.depth.place("QB", wr.id, 0, team.players), "a receiver cannot play quarterback")
+
+	# Starting the X receiver in the slot takes him out of X.
+	_ok(team.depth.place("H", wr.id, 0, team.players) and team.depth.starter("H") == wr.id, "a starter can be moved to another place")
+	_ok(team.depth.starter("X") != wr.id and team.depth.starter("X") >= 0, "and somebody else takes his old one")
+	_ok(team.depth.problems(team.players).is_empty(), "the chart is still whole")
+	# A man playing his own position is preferred to a better one borrowed
+	# from somewhere else, so no position is robbed to fill another.
+	for role: String in DepthChart.ORDER:
+		var starter := team.find(team.depth.starter(role))
+		if role != "H":
+			_ok(starter.pos == DepthChart.ALLOWED[role][0], "%s is played by a %s" % [role, DepthChart.ALLOWED[role][0]])
+
+	# Losing the only kicker leaves a hole that is reported.
+	var k := team.find(team.depth.starter("K"))
+	team.remove(k.id)
+	_ok(not team.problems().is_empty() and team.lineup().size() == 22, "no kicker, no game: %s" % [team.problems()])
+	team.depth.auto(team.players)
+	var again := DepthChart.from_dict(JSON.parse_string(JSON.stringify(team.depth.to_dict())))
+	_ok(again.starter("QB") == team.depth.starter("QB") and again.slots["CB1"] == team.depth.slots["CB1"], "a chart survives being saved")
+
+
+func test_quick_sim() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var good := {}
+	var poor := {}
+	for role: String in FC.OFF_ROLES + FC.DEF_ROLES + [FC.KICKER]:
+		good[role] = PlayerGen.make(Ratings.ROLE_POS[role], 88, 27, 0, rng)
+		poor[role] = PlayerGen.make(Ratings.ROLE_POS[role], 62, 27, 0, rng)
+		_ok(absi((good[role] as PlayerData).ovr - 88) <= 2, "a player can be made to order (%s: %d)" % [role, (good[role] as PlayerData).ovr])
+	var ug := Ratings.units(good)
+	var up := Ratings.units(poor)
+	_ok(ug["offense"] > up["offense"] + 10.0 and ug["defense"] > up["defense"] + 10.0, "better players make better units")
+	var wins := 0
+	var points := 0
+	for i in 300:
+		var r := QuickSim.play(good, poor, 300.0, true, true, rng)
+		_ok(r["hs"] != r["as"], "a game that must have a winner has one")
+		wins += int(r["hs"] > r["as"])
+		points += int(r["hs"]) + int(r["as"])
+	_ok(wins > 255, "the much better team nearly always wins (%d of 300)" % wins)
+	var ties := 0
+	var even := 0
+	points = 0
+	for i in 600:
+		var r := QuickSim.play(good, good, 300.0, false, false, rng)
+		ties += int(r["hs"] == r["as"])
+		even += int(r["hs"] > r["as"])
+		points += int(r["hs"]) + int(r["as"])
+		_ok(not r["ot"], "no overtime when it is switched off")
+	_ok(ties > 0 and ties < 60, "level games happen now and then without overtime (%d of 600)" % ties)
+	_ok(even > 250 and even < 400, "even teams split their games, home a little ahead (%d of 600)" % even)
+	_near(float(points) / 1200.0, 28.0, "even teams score like the real engine does", 7.0)
+	var short := 0
+	for i in 200:
+		var r := QuickSim.play(good, good, 120.0, true, false, rng)
+		short += int(r["hs"]) + int(r["as"])
+	_ok(float(short) / 400.0 < float(points) / 1200.0 * 0.6, "shorter quarters mean fewer points")
+
+
+func test_aging() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 6
+	var young := 0
+	var old := 0
+	for i in 200:
+		var kid := PlayerGen.make("WR", 65, 22, 12, rng)
+		young += Offseason.age_player(kid, rng)
+		_ok(kid.age == 23 and kid.ovr <= kid.potential, "a year older, and not past his ceiling")
+		var vet := PlayerGen.make("WR", 80, 33, 0, rng)
+		old += Offseason.age_player(vet, rng)
+	_ok(young > 150, "young players with room improve (%+d over 200)" % young)
+	_ok(old < -100, "old players decline (%+d over 200)" % old)
+	var p := PlayerGen.make("RB", 75, 28, 0, rng)
+	_ok(not Offseason.retires(p, rng), "nobody retires at 28")
+	var years := 0
+	while not Offseason.retires(p, rng) and years < 30:
+		Offseason.age_player(p, rng)
+		years += 1
+	_ok(p.age >= 31 and p.age <= 40, "everybody retires in the end (at %d)" % p.age)
+	var rookies := PlayerGen.pool(4, 0.2, true, rng)
+	var room := 0
+	for r: PlayerData in rookies:
+		room += r.potential - r.ovr
+		_ok(r.age >= 21 and r.age <= 23, "rookies are young")
+	_ok(room > rookies.size() * 5, "and have room to grow")
+
+	# The computer brings any roster back to the quota.
+	var team := _roster(rng)
+	var free: Array[PlayerData] = PlayerGen.pool(1, 0.5, false, rng)
+	var next := [5000]
+	for f: PlayerData in free:
+		f.id = next[0]
+		next[0] += 1
+	for i in 6:
+		team.remove(team.players[0].id)
+	for extra: PlayerData in PlayerGen.pool(1, 0.2, true, rng):
+		extra.id = next[0]
+		next[0] += 1
+		team.add(extra, rng)
+	var made := Offseason.settle_roster(team, free, rng, func() -> int:
+		next[0] += 1
+		return next[0])
+	_ok(team.players.size() == Ratings.ROSTER_SIZE and team.counts() == Ratings.QUOTA, "back to 53, right at every position")
+	_ok(team.problems().is_empty() and not (made["signed"] as Array).is_empty(), "and able to play")
+
+
+func test_alignment_edits() -> void:
+	var rules := _league(12)
+	_ok(rules.conferences.size() == 2 and rules.team_ids().size() == 12 and rules.problems(rules.team_ids()).is_empty(), "twelve teams line up")
+	var ids := rules.team_ids()
+	_ok(rules.same_division(0, 1) and not rules.same_conference(0, 11), "teams know their division and conference")
+	rules.swap_teams(0, 11)
+	_ok(rules.same_division(11, 1) and not rules.same_division(0, 1) and rules.team_ids().size() == 12, "two teams can swap places")
+	rules.add_division(0)
+	_ok(not rules.problems(ids).is_empty(), "an empty division is a problem")
+	rules.move_team(5, 0, (rules.conferences[0]["divisions"] as Array).size() - 1)
+	_ok(rules.problems(ids).is_empty() and rules.division_teams(5) == [5], "until a team is moved into it")
+	rules.remove_division(0, (rules.conferences[0]["divisions"] as Array).size() - 1)
+	_ok(rules.team_ids().size() == 12 and rules.problems(ids).is_empty(), "removing a division keeps its teams")
+	rules.add_conference()
+	rules.move_team(3, 2, 0)
+	rules.move_team(4, 2, 0)
+	_ok(rules.conferences.size() == 3 and rules.scopes().size() == 3 and rules.problems(ids).is_empty(), "a third conference gets its own bracket")
+	rules.remove_conference(2)
+	_ok(rules.conferences.size() == 2 and rules.team_ids().size() == 12, "removing a conference keeps its teams")
+	rules.balance()
+	var sizes: Array[int] = []
+	for c: Dictionary in rules.conferences:
+		for d: Dictionary in c["divisions"]:
+			sizes.append((d["teams"] as Array).size())
+	_ok(sizes.max() - sizes.min() <= 1, "evening out leaves divisions within one of each other: %s" % [sizes])
+	rules.sync_teams([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 20, 21, 22])
+	_ok(rules.team_ids().size() == 13 and rules.where(10)[0] == -1 and rules.where(22)[0] >= 0, "teams can come and go")
+	var again := LeagueRules.from_dict(JSON.parse_string(JSON.stringify(rules.to_dict())))
+	_ok(JSON.stringify(again.to_dict()) == JSON.stringify(rules.to_dict()), "the rules survive being saved")
+
+
+func test_franchise_round_trip() -> void:
+	var f := Franchise.create("Round Trip", 6, 99)
+	_ok(f.phase == Franchise.Phase.SETUP and f.teams.size() == 6 and f.user().is_human, "a new league is in setup with a team for the person")
+	_ok(f.setup_problems().is_empty(), "and has nothing wrong with it: %s" % [f.setup_problems()])
+	f.teams[1].nickname = f.teams[0].nickname
+	f.teams[1].city = f.teams[0].city
+	_ok(not f.team_problems().is_empty() and not f.begin_fantasy_draft(), "two teams with one name cannot draft")
+	TeamNames.apply(f.teams[1], TeamNames.unused(f.teams))
+	f.teams[2].secondary = f.teams[2].primary
+	_ok(not f.team_problems().is_empty(), "nor a team whose two colours are the same")
+	f.teams[2].secondary = Color(0.95, 0.95, 0.2)
+	f.set_team_count(5)
+	f.set_team_count(6)
+	_ok(f.teams.size() == 6 and f.setup_problems().is_empty(), "teams can be taken away and added")
+	_ok(f.colour_clashes().is_empty(), "the ready-made teams are easy to tell apart: %s" % [f.colour_clashes()])
+	var own_colour := f.teams[4].primary
+	f.teams[4].primary = f.teams[3].primary.lightened(0.04)
+	_ok(f.colour_clashes().size() == 1 and f.colour_clashes(f.teams[4].id).size() == 1 and f.colour_clashes(f.teams[0].id).is_empty(),
+		"two teams in nearly the same colour are pointed out, to those two only")
+	_ok(f.setup_problems().is_empty(), "but that does not stop the league")
+	f.teams[4].primary = own_colour
+	_ok(f.begin_fantasy_draft(), "then the draft starts")
+	_ok(JSON.stringify(Franchise.from_dict(JSON.parse_string(JSON.stringify(f.to_dict()))).to_dict()) == JSON.stringify(f.to_dict()), "a draft in progress survives being saved")
+	f.draft_finish()
+	_ok(f.start_season(), "and the season")
+	f.sim_week()
+	f.sim_week()
+	var text := JSON.stringify(f.to_dict())
+	var again := Franchise.from_dict(JSON.parse_string(text))
+	_ok(JSON.stringify(again.to_dict()) == text, "a season in progress survives being saved")
+	_ok(again.standings().record(again.user_team) == f.standings().record(f.user_team), "with the same standings")
+	f.sim_season()
+	f.sim_playoffs()
+	_ok(f.phase == Franchise.Phase.OFFSEASON and not (f.report.get("changes", []) as Array).is_empty(), "the offseason reports what changed")
+	text = JSON.stringify(f.to_dict())
+	_ok(JSON.stringify(Franchise.from_dict(JSON.parse_string(text)).to_dict()) == text, "an offseason survives being saved")
+	_ok(not f.release_player(f.user().players[0].id), "players cannot be released in the offseason")
+	var last_table := f.standings().rank(f.team_ids())
+	var champs := f.champion
+	f.begin_rookie_draft()
+	var first_round: Array[int] = []
+	for i in f.teams.size():
+		first_round.append(f.draft.team_at(i))
+	last_table.erase(champs)
+	_ok(first_round[-1] == champs and first_round[0] == last_table[-1], "the rookie draft goes worst record first, champions last")
+	_ok(f.draft.team_at(f.teams.size()) == champs, "and turns round for the second round")
+	f.draft_finish()
+	_ok(f.phase == Franchise.Phase.CUTS and f.user().players.size() > Ratings.ROSTER_SIZE, "after the rookie draft the roster is too big")
+	var worst: PlayerData = f.user().players[0]
+	for p: PlayerData in f.user().players:
+		if p.pos == "LB" and (worst.pos != "LB" or p.ovr < worst.ovr):
+			worst = p
+	var free_before := f.free_agents.size()
+	_ok(f.release_player(worst.id) and f.user().find(worst.id) == null and f.free_agents.size() == free_before + 1, "a released player becomes a free agent")
+	_ok(f.sign_player(worst.id) and f.user().find(worst.id) != null and worst.number > 0, "and can be signed back")
+	f.auto_manage()
+	_ok(f.finish_cuts() and f.phase == Franchise.Phase.PRESEASON, "then on to the preseason")
+	_ok(f.status().contains("Season 2"), "of season two: %s" % f.status())
+
+
+## Three conferences of `per` teams, each one division.
+func _three_conferences(per: int) -> LeagueRules:
+	var rules := LeagueRules.new()
+	rules.conferences = []
+	for ci in 3:
+		var teams: Array = []
+		for k in per:
+			teams.append(ci * per + k)
+		rules.conferences.append({"name": ["East", "West", "North"][ci], "divisions": [{"name": "All", "teams": teams}]})
+	return rules
+
+
+## Per team id: [games in the division, other conference games, games outside].
+func _mix(rules: LeagueRules, weeks: Array) -> Dictionary:
+	var out := {}
+	for id: int in rules.team_ids():
+		out[id] = [0, 0, 0]
+	for week: Array in weeks:
+		for g: Dictionary in week:
+			var kind := 0 if rules.same_division(g["h"], g["a"]) else (1 if rules.same_conference(g["h"], g["a"]) else 2)
+			out[g["h"]][kind] += 1
+			out[g["a"]][kind] += 1
+	return out
+
+
+func _meetings(weeks: Array, a: int, b: int) -> int:
+	var count := 0
+	for week: Array in weeks:
+		for g: Dictionary in week:
+			if (g["h"] == a and g["a"] == b) or (g["h"] == b and g["a"] == a):
+				count += 1
+	return count
+
+
+func test_conference_schedules() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	# Every conference keeps to itself: a double round robin and nothing else.
+	for per: int in [6, 7, 9]:
+		var rules := _three_conferences(per)
+		rules.division_games = 2
+		rules.outside_games = 0
+		rules.games = 2 * (per - 1)
+		var made := ScheduleMaker.build(rules, rng)
+		var mix := _mix(rules, made["weeks"])
+		var wrong := 0
+		for id: int in mix:
+			if mix[id] != [2 * (per - 1), 0, 0]:
+				wrong += 1
+		_ok(wrong == 0 and ScheduleMaker.problems(made["weeks"]).is_empty(), "three closed conferences of %d: only division games (%d teams wrong)" % [per, wrong])
+		_ok(_meetings(made["weeks"], 0, 1) == 2 and _meetings(made["weeks"], per, 2 * per - 1) == 2, "and everybody meets twice")
+		if per % 2 == 0:
+			_ok((made["weeks"] as Array).size() == rules.games and (made["notes"] as Array).is_empty(), "in as many weeks as games: %s" % [made["notes"]])
+
+	# More than four meetings, and a season that grows to hold them.
+	var big := _three_conferences(8)
+	big.games = 10
+	big.division_games = 2
+	big.outside_games = 0
+	for k in 4:
+		big.step_sched(-1, "division_games", 1)
+	_ok(big.division_games == 6 and big.games == 40, "six meetings each makes it %d games" % big.games)
+	for k in 10:
+		big.step_sched(-1, "division_games", 1)
+	_ok(big.division_games == LeagueRules.MAX_MEETINGS, "up to %d meetings" % LeagueRules.MAX_MEETINGS)
+	big.step_sched(-1, "outside_games", -1)
+	_ok(big.outside_games == -1, "games outside can go back to 'what is left over'")
+
+	# A set number of games outside for everybody.
+	var rules := _three_conferences(6)
+	rules.games = 13
+	rules.division_games = 2
+	rules.outside_games = 3
+	var made := ScheduleMaker.build(rules, rng)
+	var mix := _mix(rules, made["weeks"])
+	var wrong := 0
+	for id: int in mix:
+		if mix[id] != [10, 0, 3]:
+			wrong += 1
+	_ok(wrong == 0 and (made["notes"] as Array).is_empty(), "three games outside each: %d teams wrong, %s" % [wrong, made["notes"]])
+
+	# Each conference with numbers of its own: the East keeps to itself, the
+	# other two play each other twice more.
+	rules.set_split_games(true)
+	_ok(rules.sched(0) == rules.sched(-1), "a conference starts from the league's numbers")
+	rules.step_sched(0, "outside_games", -3)
+	rules.step_sched(0, "games", -3)
+	rules.step_sched(1, "outside_games", -1)
+	rules.step_sched(1, "games", -1)
+	rules.step_sched(2, "outside_games", -1)
+	rules.step_sched(2, "games", -1)
+	_ok(rules.sched(0)["games"] == 10 and rules.sched(0)["outside_games"] == 0 and rules.sched(1)["games"] == 12 and rules.most_games() == 12, "each conference has its own")
+	_ok(rules.games == 13, "and the league's numbers are left alone")
+	made = ScheduleMaker.build(rules, rng)
+	mix = _mix(rules, made["weeks"])
+	wrong = 0
+	for id: int in mix:
+		var want: Array = [10, 0, 0] if rules.where(id)[0] == 0 else [10, 0, 2]
+		if mix[id] != want:
+			wrong += 1
+	_ok(wrong == 0 and ScheduleMaker.problems(made["weeks"]).is_empty(), "the East plays ten at home, the others twelve: %d teams wrong, %s" % [wrong, made["notes"]])
+	var again := LeagueRules.from_dict(JSON.parse_string(JSON.stringify(rules.to_dict())))
+	_ok(JSON.stringify(again.to_dict()) == JSON.stringify(rules.to_dict()) and again.sched(0)["games"] == 10, "which survives being saved")
+
+	# Games outside that nobody is free to play are played at home, and said so.
+	rules.step_sched(1, "outside_games", -2)
+	rules.step_sched(2, "outside_games", -2)
+	rules.step_sched(0, "outside_games", 2)
+	_ok(rules.sched(0)["games"] == 12, "asking for games outside makes room for them")
+	made = ScheduleMaker.build(rules, rng)
+	mix = _mix(rules, made["weeks"])
+	wrong = 0
+	for id: int in mix:
+		if mix[id] != [12, 0, 0]:
+			wrong += 1
+	var said := false
+	for note: String in made["notes"]:
+		if note.begins_with("East"):
+			said = true
+	_ok(wrong == 0 and said, "nobody to play outside: twelve at home (%d wrong) and a note: %s" % [wrong, made["notes"]])
+
+	# One conference with two divisions and one without.
+	var two := LeagueRules.new()
+	two.conferences = [
+		{"name": "East", "divisions": [{"name": "A", "teams": [0, 1, 2]}, {"name": "B", "teams": [3, 4, 5]}]},
+		{"name": "West", "divisions": [{"name": "All", "teams": [6, 7, 8, 9, 10, 11]}]},
+	]
+	two.division_games = 2
+	two.conference_games = 1
+	two.outside_games = 1
+	two.games = 2
+	two.step_sched(-1, "conference_games", 1)
+	_ok(two.games == 11, "the biggest ask sets the season: %d" % two.games)
+	two.games = 11
+	made = ScheduleMaker.build(two, rng)
+	mix = _mix(two, made["weeks"])
+	_ok(mix[0] == [4, 6, 1] and mix[6] == [10, 0, 1], "divisions where there are some: %s and %s" % [mix[0], mix[6]])
+
+
+## Twelve teams in three conferences. In each, the lower number beats the
+## higher; every East team also beats its opposite numbers in the West and
+## North, and every West team its opposite in the North.
+func _three_way_table(rules: LeagueRules) -> Standings:
+	var games: Array = []
+	for ci in 3:
+		for i in 4:
+			for j in range(i + 1, 4):
+				games.append(_played(ci * 4 + i, ci * 4 + j, 21, 10))
+	for i in 4:
+		games.append(_played(i, 4 + i, 21, 10))
+		games.append(_played(i, 8 + i, 21, 10))
+		games.append(_played(4 + i, 8 + i, 21, 10))
+	return Standings.compute(rules, [games])
+
+
+func test_shared_brackets() -> void:
+	var rules := _three_conferences(4)
+	rules.scope = "league"
+	rules.playoff_teams = 4
+	var t := _three_way_table(rules)
+	_ok(t.record(0) == "5-0" and t.record(1) == "4-1" and t.record(8) == "3-2" and t.record(11) == "0-5", "the table: %s %s %s" % [t.record(0), t.record(1), t.record(8)])
+	_ok(rules.scopes().size() == 1 and rules.shares_brackets(), "one bracket for three conferences")
+	var seeded := Seeding.detail(t, rules.team_ids())
+	var field: Array[int] = seeded["field"]
+	_ok(field.size() == 4 and field.has(0) and field.has(4) and field.has(8) and field.has(1), "the three winners and the best of the rest: %s" % [field])
+	_ok(seeded["why"][8] == Seeding.DIVISION and seeded["why"][1] == Seeding.WILD, "a wild card from any conference")
+	_ok(field[3] == 1, "seeded behind the teams owed a place")
+
+	rules.winners_qualify = false
+	rules.playoff_teams = 3
+	field = Seeding.field(t, rules.team_ids())
+	_ok(field.has(0) and field.has(1) and field.has(4) and not field.has(8), "nothing owed: the North misses out: %s" % [field])
+	rules.conference_berths = 1
+	seeded = Seeding.detail(t, rules.team_ids())
+	field = seeded["field"]
+	_ok(field.has(0) and field.has(4) and field.has(8), "a place kept for each conference: %s" % [field])
+	_ok(seeded["why"][8] == Seeding.CONFERENCE, "and called that")
+	rules.playoff_teams = 5
+	seeded = Seeding.detail(t, rules.team_ids())
+	field = seeded["field"]
+	_ok(field.size() == 5 and field.has(1) and seeded["why"][1] == Seeding.WILD, "the places left are open to all: %s" % [field])
+	rules.conference_berths = 2
+	_ok(not rules.problems(rules.team_ids()).is_empty(), "six places cannot be kept in a bracket of five")
+	rules.playoff_teams = 6
+	_ok(rules.problems(rules.team_ids()).is_empty(), "but they can in one of six")
+	field = Seeding.field(t, rules.team_ids())
+	_ok(field.has(9) and field.has(5) and not field.has(2), "two from each, whatever their records: %s" % [field])
+	var po := Playoffs.start(t)
+	var mixed := false
+	for e: Dictionary in po.pending():
+		if not rules.same_conference(e["home"], e["away"]):
+			mixed = true
+	_ok(po.brackets.size() == 1 and mixed, "and teams of different conferences meet from the first round")
+
+	# Two conferences share a bracket and the third has its own.
+	rules.scope = "groups"
+	_ok(rules.scopes().size() == 3, "to begin with every conference is in its own bracket")
+	rules.next_bracket(0)
+	_ok(rules.bracket_of(0) == 1 and rules.scopes().size() == 2, "the East joins the West")
+	var groups := rules.scopes()
+	_ok(groups[0]["name"] == "East & West" and (groups[0]["teams"] as Array).size() == 8 and groups[1]["name"] == "North", "brackets: %s, %s" % [groups[0]["name"], groups[1]["name"]])
+	rules.playoff_teams = 4
+	rules.conference_berths = 1
+	_ok(rules.problems(rules.team_ids()).is_empty(), "nothing wrong with that")
+	po = Playoffs.start(t)
+	_ok(po.brackets.size() == 2 and po.shared and po.stage() == "Bracket semifinals", "two brackets: %s" % po.stage())
+	var east := 0
+	var west := 0
+	for id: int in po.brackets[0].seeds:
+		if rules.where(id)[0] == 0:
+			east += 1
+		elif rules.where(id)[0] == 1:
+			west += 1
+	_ok(east + west == 4 and east >= 1 and west >= 1 and po.brackets[0].seeds.has(0) and po.brackets[0].seeds.has(4), "the shared one has both conferences in it: %s" % [po.brackets[0].seeds])
+	var north := true
+	for id: int in po.brackets[1].seeds:
+		if rules.where(id)[0] != 2:
+			north = false
+	_ok(north and po.brackets[1].seeds.size() == 4, "the other is the North's alone")
+	var again := LeagueRules.from_dict(JSON.parse_string(JSON.stringify(rules.to_dict())))
+	_ok(again.scopes().size() == 2 and again.conference_berths == 1 and again.bracket_of(0) == 1, "the brackets survive being saved")
+	rules.next_bracket(2)
+	rules.next_bracket(2)
+	_ok(rules.scopes().size() == 1 and rules.scopes()[0]["name"] == "League", "all three together is the whole league")
+	rules.remove_conference(2)
+	_ok(rules.scopes().size() == 1, "and with two conferences left there is nothing to share out")
+
+
+func test_rescue() -> void:
+	var rules := LeagueRules.new()
+	_ok(rules.slots_for(6) == 8 and rules.rescue_rule() == "", "without the rescue, six teams need two byes")
+	rules.rescue = true
+	_ok(rules.slots_for(6) == 6 and rules.slots_for(5) == 6 and rules.slots_for(8) == 8, "with it only an odd field has one")
+	_ok(rules.layout(6) == [1, 6, 2, 5, 3, 4], "1 v 6, 2 v 5, 3 v 4: %s" % [rules.layout(6)])
+	_ok(LeagueRules.standard_slots(12) == [1, 12, 4, 9, 5, 8, 2, 11, 3, 10, 6, 7], "twelve: %s" % [LeagueRules.standard_slots(12)])
+	var seeds := [10, 11, 12, 13, 14, 15]
+	var b := Bracket.make("Test", seeds, rules.layout(6), false, "seed", {}, rules.rescue_rule())
+	_ok(b.pending().size() == 3 and b.round_sizes() == [3, 2, 1], "three games, then two, then the final: %s" % [b.round_sizes()])
+	b.record(1, 21, 20)              # 11 beat 14 by one
+	_ok(b.waiting(14) and not b.eliminated(14), "a loser waits while the round goes on")
+	b.record(0, 30, 10)              # 10 beat 15
+	b.record(2, 14, 28)              # 13 beat 12
+	_ok(b.rounds.size() == 2 and b.rounds[1].size() == 2, "four teams go on")
+	_ok(not b.eliminated(14) and not b.waiting(14) and b.eliminated(15) and b.eliminated(12), "the one beaten by least is back")
+	var first: Dictionary = b.rounds[1][0]
+	_ok(b.team(first["a"]) == 10 and b.team(first["b"]) == 14 and b.came_back(first["b"], 1) and not b.came_back(first["b"], 0), "as the lowest seed, against the best")
+	_ok(b.sides(first) == [0, 4], "away from home")
+	_ok(b.team(b.rounds[1][1]["a"]) == 11 and b.team(b.rounds[1][1]["b"]) == 13, "and the rest in seed order")
+	b.record(0, 7, 9)                # the rescued team wins
+	b.record(1, 20, 10)
+	_ok(b.eliminated(10) and b.rounds.size() == 3 and b.pending().size() == 1, "nobody is rescued when the numbers are even")
+	_ok(b.team(b.sides(b.rounds[2][0])[1]) == 14, "it is still the away team in the final")
+	b.record(0, 6, 3)                # side a is the winner of the first semifinal
+	_ok(b.finished() and b.champion() == 14, "a rescued team can win it all")
+	var again := Bracket.from_dict(JSON.parse_string(JSON.stringify(b.to_dict())))
+	_ok(again.champion() == 14 and again.came_back(4, 1) and again.rescue == "margin", "and that survives being saved")
+
+	# Not straight back to the team that beat it.
+	b = Bracket.make("Test", seeds, rules.layout(6), false, "seed", {}, "margin")
+	b.record(0, 21, 20)              # 10 beat 15 by one
+	b.record(1, 30, 10)
+	b.record(2, 30, 10)
+	var rematch := false
+	for g: Dictionary in b.rounds[1]:
+		if (b.team(g["a"]) == 10 and b.team(g["b"]) == 15) or (b.team(g["a"]) == 15 and b.team(g["b"]) == 10):
+			rematch = true
+	_ok(not b.eliminated(15) and not rematch, "the rescued team is kept away from the one that beat it")
+
+	# The other way to choose.
+	b = Bracket.make("Test", seeds, rules.layout(6), false, "seed", {}, "points")
+	b.record(0, 40, 35)
+	b.record(1, 7, 6)
+	b.record(2, 30, 10)
+	_ok(not b.eliminated(15) and b.eliminated(14), "or the loser who scored the most")
+
+	# An odd field: one bye, then a rescue.
+	b = Bracket.make("Test", [10, 11, 12, 13, 14], rules.layout(5), false, "seed", {}, "margin")
+	_ok(b.pending().size() == 2, "five teams: the top seed sits out the first round")
+	b.record(b.pending()[0], 20, 10)
+	b.record(b.pending()[0], 20, 17)
+	_ok(b.rounds[1].size() == 2 and b.pending().size() == 2, "and four play the second")
+
+	# Three conference winners and the best of the beaten finalists.
+	rules = _three_conferences(4)
+	rules.scope = "conference"
+	rules.playoff_teams = 2
+	var t := Standings.compute(rules, [])
+	var po := Playoffs.start(t)
+	_ok(po.brackets.size() == 3 and po.pending().size() == 3, "three conference finals")
+	for e: Dictionary in po.pending():
+		po.record(e, 24, 17)
+	_ok(po.final != null and po.final.seeds.size() == 3 and po.pending().size() == 1, "without the rescue the best winner has a bye")
+
+	rules.rescue = true
+	po = Playoffs.start(t)
+	# The closest final is the one the best-placed home team is in.
+	var finals := po.pending()
+	var top := 0
+	for i in finals.size():
+		if int(po.ranks[finals[i]["home"]]) < int(po.ranks[finals[top]["home"]]):
+			top = i
+	var unlucky: int = finals[top]["away"]
+	var beat_it: int = finals[top]["home"]
+	po.record(finals[top], 20, 19)
+	_ok(po.waiting(unlucky) and po.alive(unlucky) and po.final == null, "a beaten finalist waits on the other finals")
+	for i in finals.size():
+		if i != top:
+			po.record(finals[i], 30, 3)
+			_ok(not po.waiting(finals[i]["away"]) or po.final == null, "the others wait too, until the last final")
+	_ok(po.final != null and po.final.seeds.size() == 4 and po.final.seeds[3] == unlucky, "the one who lost by a point makes it four")
+	_ok(po.final.came_back(3, 0) and po.pending().size() == 2 and po.stage() == "Championship semifinals", "two semifinals: %s" % po.stage())
+	_ok(po.alive(unlucky) and not po.waiting(unlucky) and not po.alive(finals[(top + 1) % 3]["away"]), "the other finalists are out")
+	rematch = false
+	for e: Dictionary in po.pending():
+		if (e["home"] == beat_it and e["away"] == unlucky) or (e["home"] == unlucky and e["away"] == beat_it):
+			rematch = true
+		if e["home"] == unlucky or e["away"] == unlucky:
+			_ok(e["away"] == unlucky, "the rescued team is away")
+	_ok(not rematch, "and does not meet the team that beat it straight away")
+	var saved := Playoffs.from_dict(JSON.parse_string(JSON.stringify(po.to_dict())))
+	_ok(saved.final != null and saved.final.came_back(3, 0) and saved.rescue == "margin" and saved.pending().size() == 2, "the playoffs survive being saved")
+	for e: Dictionary in po.pending():
+		po.record(e, 10, 13)
+	_ok(po.pending().size() == 1 and po.champion() == -1, "then the final")
+	var last: Dictionary = po.pending()[0]
+	_ok(last["home"] == unlucky or last["away"] == unlucky, "with the rescued team in it")
+	po.record(last, 27, 24)
+	_ok(po.champion() == last["home"], "and a champion")
+

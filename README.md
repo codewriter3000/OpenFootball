@@ -2,14 +2,15 @@
 
 An open source American football game for [Godot 4](https://godotengine.org), in the style of console football sims: call a play, read the defense, throw to a receiver with his button, and make people miss after the catch.
 
-You can play a full game against the computer, play a friend on the same screen, or practise on offense one drive at a time. It is still early: the football is complete enough to play a game from kickoff to final whistle, but there are no penalties, fumbles, seasons or sound yet.
+You can play a full game against the computer, play a friend on the same screen, practise on offense one drive at a time, or run a franchise: make a league of your own teams, draft the players, and play season after season. It is still early: the football is complete enough to play a game from kickoff to final whistle, but there are no penalties, fumbles or sound yet.
 
 Everything here is original. The teams, players and art are fictional, and nothing is taken from any commercial game.
 
 ## What is in it
 
 - 11-on-11 football in 3D with a behind-the-offense camera.
-- Three ways to play: **1 Player vs CPU**, **2 Players head to head** on one screen, and a **Practice drive** (offense only, no clock).
+- Four ways to play: **1 Player vs CPU**, **2 Players head to head** on one screen, a **Practice drive** (offense only, no clock), and a **Franchise**.
+- Franchise mode: a league of 4 to 32 teams that you name, place and colour; a fantasy draft of 53-man rosters; depth charts; seasons with a schedule, division alignment, playoff seeding and playoff bracket you set yourself; and a rookie draft every offseason.
 - Full games: four quarters with a running clock, score, changes of possession, halftime, and sudden-death overtime.
 - Offense and defense are both playable. On defense you call the play, pick a defender, and chase, dive, shed blocks and play the ball yourself.
 - Keyboard, Xbox controllers and PlayStation controllers, with the right button names on screen for each. In a two-player game each person has their own device.
@@ -25,7 +26,7 @@ Everything here is original. The teams, players and art are fictional, and nothi
 - Punts, field goals and extra points, decided by the kicker's ratings. Interceptions are run back live.
 - Players built and animated entirely in code. No art files.
 
-Not in yet: live kickoff and punt returns, blocked kicks, penalties, fumbles, timeouts, audibles, running plays in the designer, seasons, sound.
+Not in yet: live kickoff and punt returns, blocked kicks, penalties, fumbles, timeouts, audibles, running plays in the designer, sound. In the franchise: injuries, trades, contracts and player statistics.
 
 ## Run it
 
@@ -42,12 +43,13 @@ The game opens on a menu. Options after `--` skip it or change how it runs:
 
 | Option | What it does |
 |---|---|
-| `--mode=1p`, `--mode=2p`, `--mode=practice` | Start straight in that mode |
+| `--mode=1p`, `--mode=2p`, `--mode=practice`, `--mode=franchise` | Start straight in that mode |
 | `--quarter=N` | Quarter length in seconds (the menu offers 2, 3, 5 and 8 minutes) |
 | `--team=0` or `--team=1` | Which team player one takes |
 | `--autoplay` | The computer plays every side: `godot --path . -- --autoplay --mode=1p` watches a whole game |
 | `--seed=N` | Fixed random seed |
 | `--playbook=PATH` | Use a different file for your saved plays |
+| `--franchises=DIR` | Keep franchise saves in a different folder |
 
 ## Two players
 
@@ -56,6 +58,32 @@ Choose **2 Players** on the menu. Each person then presses Enter on the keyboard
 When it is time to call a play the screen splits: player one's cards are on the left, player two's on the right, each with a cursor in that player's colour. Both choices are visible, as they would be on a shared couch. The teams line up once both have called.
 
 If a controller comes unplugged during a game, the game pauses until it is back.
+
+## Franchise
+
+Choose **Franchise** on the menu, then **New league**. A league is saved after every change, in `franchises/` in Godot's user data folder, and you can keep as many as you like.
+
+The pages run along the top. **Q / E** (LB / RB) change page and **Esc** (B / Circle) goes back.
+
+**Setting up.** Before the first draft you decide what the league is:
+
+- **Teams.** From 4 to 32 of them. Each has a location, a name, an abbreviation and two colours; type your own or step through the ready-made ones. One team is yours and the computer runs the rest.
+- **Alignment.** Conferences and divisions: add and remove them, rename them, and move or swap teams between them.
+- **Games.** How many games each team plays, how many of them against each division rival and each other conference team (up to eight meetings), how many against other conferences (a number, none at all, or whatever is left over), weeks off, quarter length, whether a level regular-season game goes to overtime, and how the rookie draft is run. The four game numbers can be the same for the whole league or set for each conference on its own, so one conference can play a closed double round robin while two others also play each other. A conference with a single division has no "other conference" games to set. Asking for more meetings lengthens the season to hold them.
+- **Schedule.** The season as drawn. Any game can be changed by hand: flip home and away, or trade opponents between two games of the same week.
+- **Seeding.** How many teams reach the playoffs, whether division winners always qualify, how many places are kept for the best teams of each conference in a bracket that conferences share, whether teams owed a place are seeded first, and how teams are ranked: by record (with your own points for a win, tie and loss), or by a formula you build from weighted numbers such as win percentage, point difference and strength of schedule. Below that is the list of tiebreakers, which can be switched on and off and put in any order. The page shows who would be seeded where right now.
+- **Bracket.** One bracket for the whole league, one per conference, or (with three or more conferences) brackets shared as you choose, such as two conferences in one bracket and the third on its own; the bracket winners then play a championship. Also how many teams; fixed or reseeded after every round; who is at home; and the first-round pairings, which you can rearrange by swapping any two seeds. Conferences in the same bracket are seeded together, so the places not owed to anybody are wild cards open to all of them and teams from different conferences can meet in any round.
+- **The odd team out.** When the field is not a power of two, either top seeds get byes, or you switch on the **rescue**: nobody is given a bye to fill the bracket, and whenever a round leaves an odd number of teams, the loser of that round who played the best game (beaten by the fewest points, or scored the most, as you choose) comes back as the lowest seed and the next round is drawn best against worst. It is kept away from the team that just beat it where possible, and a team can be rescued once. The same applies to the championship: three bracket winners are joined by the best of the beaten finalists.
+
+**Uniforms.** Every team wears the same pattern, made from its primary and secondary colour: a primary helmet with a secondary stripe; at home a primary jersey with secondary numbers and sleeve stripes over secondary pants; away a white jersey with primary numbers over primary pants. The Teams page shows both on the real player figure. Numbers that would be hard to read turn white or black, and when the home team's jersey is close to white the visitors wear their colours instead.
+
+**The fantasy draft.** Every team builds its whole roster from one pool of players: 53 rounds in a random order that turns round every round (a snake draft). The computer teams pick the moment it is their turn. Take the player you have selected, let the computer pick for you, or let it finish the whole draft. A full roster is 3 QB, 4 RB, 6 WR, 3 TE, 4 OT, 4 OG, 2 C, 5 DE, 4 DT, 7 LB, 6 CB, 4 S and 1 K; you may stray from that, but not so far that you cannot field a team.
+
+**The roster.** Each of the 23 places on the field has a depth chart. The first name starts. Players can back up several places but start in only one, and each place takes only certain positions (a guard can play tackle; a receiver cannot play quarterback).
+
+**The season.** Each week you can **play** your game on the field or **simulate** it. Every game you do not play is decided at once from the two line-ups, drive by drive, with scores to match what the real engine produces. Leaving a game from the pause menu puts it back unplayed. After the last week the playoffs are seeded by your rules; playoff games cannot end level.
+
+**The offseason.** Everybody is a year older. Young players grow toward their potential, players past thirty slow down, and some retire. Then comes the **rookie draft**, a snake draft with the worst record first and the champions last (or a random order), and after it every roster is cut back to 53: release players, sign free agents, or let the computer sort yours out. The other teams do their own. Then it is the preseason again, where the alignment, the games, the seeding rules and the bracket can all be changed before the next season starts. They are fixed while a season is being played.
 
 ## Controls
 
@@ -219,20 +247,24 @@ World units are yards. The offense always drives toward -Z. When the ball change
 
 | Folder | What is there |
 |---|---|
-| [scripts/core](scripts/core) | Constants, field maths, player and team data, the two fictional teams |
+| [scripts/core](scripts/core) | Constants, field maths, player and team data, the uniform pattern, the two exhibition teams |
 | [scripts/plays](scripts/plays) | Formations, route shapes, who may run which route, the built-in and custom playbooks |
 | [scripts/game](scripts/game) | The match state machine, drive rules, the game clock and score, kicking, blocking and tackling rules |
 | [scripts/players](scripts/players) | Player movement and the code-built figure |
 | [scripts/ai](scripts/ai) | Route running, blocking, pass rush, coverage, pursuit, interception returns, CPU play calling |
 | [scripts/ball](scripts/ball) | Ball flight, pass leading, catch resolution |
 | [scripts/input](scripts/input) | Input bindings per player, button names per controller, the human input provider, and the bot |
+| [scripts/franchise](scripts/franchise) | The league: rules, schedule maker, standings, seeding, brackets, drafts, depth charts, aging, the quick game simulation, saving |
 | [scripts/ui](scripts/ui), [scripts/camera](scripts/camera), [scripts/field](scripts/field) | Start menu, HUD, play-call screen, play designer, pause menu, camera, stadium |
+| [scripts/ui/franchise](scripts/ui/franchise) | The franchise screens, one file per page |
 
 Three design choices matter if you want to change things:
 
 1. **The rules never touch rendering.** [FootballMatch.step](scripts/game/match.gd) advances the whole game by one tick and can run without a window. That is what makes the simulation tests below possible.
 2. **Whoever controls a team is an `InputProvider`.** A person is [HumanInput](scripts/input/human_input.gd); the [BotInput](scripts/input/bot_input.gd) makes the same decisions in code. One provider runs its team's offense and its defense, and the game does not know whether it is a person.
 3. **A practice drive is a match with no [GameState](scripts/game/game_state.gd).** The score, clock and possession live in that one class, which has no scene dependencies. Without it the match plays one drive at a time, as the first version of the game did.
+
+4. **A franchise is plain data.** [Franchise](scripts/franchise/franchise.gd) and everything under it has no scene dependencies either, so a league can be drafted and played through whole seasons without a window. When you play a game it hands the match two ordinary `TeamData` objects (the 23 starters from each depth chart) and takes back the score; the match does not know it is part of a season.
 
 Each player in a two-player game gets a private copy of the input actions (`p1_snap`, `p2_snap`, ...) bound to their own device; see [input_setup.gd](scripts/input/input_setup.gd). Godot already maps Xbox and PlayStation controllers onto the same buttons, so only the names differ, and those are in [glyphs.gd](scripts/input/glyphs.gd).
 
@@ -246,9 +278,13 @@ godot --headless -s tests/sim_drives.gd     # the bot plays 300 drives; checks t
 godot --headless -s tests/sim_games.gd      # two bots play 20 full games; checks they finish and the totals are sane
 godot --headless -s tests/input_smoke.gd    # plays a practice drive through simulated keyboard and gamepad input
 godot --headless -s tests/game_smoke.gd     # menu, a two-player game on two devices, the defensive designer, one player vs CPU
+godot --headless -s tests/sim_franchise.gd  # leagues of 4, 7, 12 and 32 teams: draft, two seasons, playoffs, rookie draft, saving
+godot --headless -s tests/franchise_smoke.gd  # the franchise screens from new league to a second preseason, with one game played on the field
 ```
 
-The two smoke tests run in real time (about a minute each) and ignore any real controller that is plugged in. They show the game responds to each device's events; they cannot show that a particular physical controller works.
+The smoke tests run in real time (up to about a minute each) and ignore any real controller that is plugged in. They show the game responds to each device's events; they cannot show that a particular physical controller works.
+
+The franchise simulation takes `-- --seed=N --sizes=4,12`. Its points-per-team figure is the quick simulation's; compare it with the game simulation's when tuning [quick_sim.gd](scripts/franchise/quick_sim.gd).
 
 The game simulation prints points per team, punts, field goals, extra points, interceptions and returns. Pass `-- --games=N --seed=N --quarter=S --verbose` to vary it.
 
@@ -262,7 +298,7 @@ godot --headless -s tests/trace_play.gd -- --play="PA Post" --defense="Cover 3" 
 
 ## Roadmap
 
-Roughly in order: live kickoff and punt returns, penalties and fumbles, timeouts and clock management, changing the play at the line, line stunts, a bigger playbook (and running plays in the designer), a season mode, real models and animation, sound.
+Roughly in order: live kickoff and punt returns, penalties and fumbles, timeouts and clock management, changing the play at the line, line stunts, a bigger playbook (and running plays in the designer), injuries, trades and player statistics in the franchise, real models and animation, sound.
 
 ## Contributing
 

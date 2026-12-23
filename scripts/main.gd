@@ -3,7 +3,7 @@ extends Node3D
 ## camera and the HUD for whichever way of playing was chosen.
 ##
 ## Options after `--` on the command line:
-##   --mode=M          skip the menu: practice, 1p or 2p
+##   --mode=M          skip the menu: practice, 1p, 2p or franchise
 ##   --quarter=N       quarter length in seconds (full games)
 ##   --team=N          which team player one takes: 0 or 1
 ##   --autoplay        the bot plays every side (a self-running demo)
@@ -11,6 +11,7 @@ extends Node3D
 ##   --shots=DIR       save screenshots of key moments into DIR
 ##   --quit-after=N    quit after N drives (used with --shots)
 ##   --playbook=PATH   use this file for custom plays instead of the saved one
+##   --franchises=DIR  keep franchise saves in this folder instead of the usual one
 ##   --overhead        debug camera looking straight down
 
 const P2_TINT := Color(0.3, 0.85, 1.0)
@@ -20,6 +21,8 @@ var field: Field
 var camera: GameCamera
 var hud: Hud
 var menu: MainMenu
+var franchise: FranchiseScreen
+var franchise_dir := Franchise.DIR
 var book_path := CustomPlaybook.DEFAULT_PATH
 var start_mode := ""             # "practice", "1p" or "2p" skips the menu
 var quarter_len := 300.0
@@ -48,6 +51,8 @@ func _ready() -> void:
 			_seed = int(a.trim_prefix("--seed="))
 		elif a.begins_with("--playbook="):
 			book_path = a.trim_prefix("--playbook=")
+		elif a.begins_with("--franchises="):
+			franchise_dir = a.trim_prefix("--franchises=")
 		elif a.begins_with("--mode="):
 			start_mode = a.trim_prefix("--mode=")
 		elif a.begins_with("--quarter="):
@@ -58,25 +63,74 @@ func _ready() -> void:
 			_overhead = true
 	if _autoplay and start_mode == "":
 		start_mode = "practice"
-	if start_mode != "":
+	if start_mode == "franchise":
+		show_franchise()
+	elif start_mode != "":
 		start({"mode": start_mode, "devices": devices, "team": human_team, "quarter": quarter_len})
 	else:
 		show_menu()
 
 
+func _build_menus() -> void:
+	if _menu_layer != null:
+		return
+	_menu_layer = CanvasLayer.new()
+	_menu_layer.name = "Menu"
+	add_child(_menu_layer)
+	menu = MainMenu.new()
+	_menu_layer.add_child(menu)
+	menu.build()
+	menu.start_requested.connect(start)
+	menu.franchise_requested.connect(show_franchise)
+	franchise = FranchiseScreen.new()
+	franchise.dir = franchise_dir
+	franchise.visible = false
+	_menu_layer.add_child(franchise)
+	franchise.build()
+	franchise.play_requested.connect(start)
+	franchise.exit_requested.connect(show_menu)
+
+
 func show_menu() -> void:
 	get_tree().paused = false
 	_clear_world()
-	if _menu_layer == null:
-		_menu_layer = CanvasLayer.new()
-		_menu_layer.name = "Menu"
-		add_child(_menu_layer)
-		menu = MainMenu.new()
-		_menu_layer.add_child(menu)
-		menu.build()
-		menu.start_requested.connect(start)
+	_build_menus()
 	_menu_layer.visible = true
+	franchise.visible = false
+	menu.visible = true
 	menu.show_page(MainMenu.Page.MODES)
+
+
+## The franchise screen, where it was left.
+func show_franchise() -> void:
+	get_tree().paused = false
+	_clear_world()
+	_build_menus()
+	_menu_layer.visible = true
+	menu.visible = false
+	franchise.visible = true
+	if franchise.page != null:
+		franchise.page.focus()
+
+
+## A franchise game has been played to the end: hand the score back.
+func _franchise_game_over() -> void:
+	var r := game.rules
+	var home := r.score[0]
+	var away := r.score[1]
+	var ot := r.quarter >= GameState.OVERTIME
+	show_franchise()
+	franchise.game_finished(home, away, ot)
+
+
+## The person left a franchise game from the pause menu: it stays unplayed,
+## unless the final whistle had already gone.
+func _franchise_game_left() -> void:
+	if game != null and game.state == FootballMatch.State.GAME_OVER:
+		_franchise_game_over()
+		return
+	show_franchise()
+	franchise.game_abandoned()
 
 
 func _clear_world() -> void:
@@ -109,6 +163,8 @@ func _person(slot: int, device: int, two: bool) -> HumanInput:
 
 
 ## Builds a game from a menu choice: {"mode", "devices", "team", "quarter"}.
+## A franchise game also brings its own "teams" (home first) and says whether
+## there is "overtime" and whether the game "must_have_winner".
 func start(config: Dictionary) -> void:
 	_clear_world()
 	if _menu_layer != null:
@@ -124,11 +180,18 @@ func start(config: Dictionary) -> void:
 		game.rng.seed = _seed
 	else:
 		game.rng.randomize()
-	game.teams = Teams.both(game.rng)
+	var league_game := mode == "franchise"
+	if league_game:
+		game.teams.assign(config["teams"])
+		game.replay = false
+	else:
+		game.teams = Teams.both(game.rng)
 	if mode == "practice":
 		game.input = _bot(game.rng) if _autoplay else HumanInput.new()
 	else:
 		game.rules = GameState.new(float(config.get("quarter", 300.0)), game.rng.randi() % 2)
+		game.rules.overtime = bool(config.get("overtime", true))
+		game.rules.must_have_winner = bool(config.get("must_have_winner", false))
 		var mine := clampi(int(config.get("team", 0)), 0, 1)
 		var devs: Array = config.get("devices", [])
 		if _autoplay:
@@ -182,7 +245,11 @@ func start(config: Dictionary) -> void:
 	hud.camera = camera
 	hud.book = book
 	_world.add_child(hud)
-	hud.menu_requested.connect(show_menu, CONNECT_DEFERRED)
+	if league_game:
+		hud.menu_requested.connect(_franchise_game_left, CONNECT_DEFERRED)
+		game.finished.connect(_franchise_game_over, CONNECT_DEFERRED)
+	else:
+		hud.menu_requested.connect(show_menu, CONNECT_DEFERRED)
 
 	if _shots != "":
 		var st := ShotTaker.new()

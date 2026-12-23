@@ -142,8 +142,8 @@ func _turf(off: TeamData, def: TeamData) -> void:
 		var z0 := -FC.GOAL_Z + i * 5.0
 		_quad(st, -w, w, z0, z0 + 5.0, 0.0, TURF_A if i % 2 == 0 else TURF_B)
 	# End zones in team colours, darkened so the players stand out.
-	_quad(st, -w, w, -FC.GOAL_Z - FC.END_DEPTH, -FC.GOAL_Z, 0.0, def.helmet.darkened(0.25))
-	_quad(st, -w, w, FC.GOAL_Z, FC.GOAL_Z + FC.END_DEPTH, 0.0, off.jersey.darkened(0.15))
+	_quad(st, -w, w, -FC.GOAL_Z - FC.END_DEPTH, -FC.GOAL_Z, 0.0, def.primary.darkened(0.25))
+	_quad(st, -w, w, FC.GOAL_Z, FC.GOAL_Z + FC.END_DEPTH, 0.0, off.primary.darkened(0.15))
 	# Apron around the field.
 	var apron := Color(0.13, 0.33, 0.14)
 	var ez := FC.GOAL_Z + FC.END_DEPTH
@@ -196,8 +196,8 @@ func _numbers() -> void:
 
 func _end_zone_text(off: TeamData, def: TeamData) -> void:
 	var zc := FC.GOAL_Z + FC.END_DEPTH * 0.5
-	_flat_label(def.nickname.to_upper(), Vector3(0, LINE_Y + 0.01, -zc), 0.0, 220, 0.026, def.accent.lightened(0.2))
-	_flat_label(off.nickname.to_upper(), Vector3(0, LINE_Y + 0.01, zc), PI, 220, 0.026, off.numbers)
+	_flat_label(def.nickname.to_upper(), Vector3(0, LINE_Y + 0.01, -zc), 0.0, 220, 0.026, Uniform.readable(def.secondary, def.primary.darkened(0.25), 1.8))
+	_flat_label(off.nickname.to_upper(), Vector3(0, LINE_Y + 0.01, zc), PI, 220, 0.026, Uniform.readable(off.secondary, off.primary.darkened(0.15), 1.8))
 
 
 func _goal_posts() -> void:
@@ -217,8 +217,8 @@ func _surround(off: TeamData, def: TeamData) -> void:
 	var ground := _box(Vector3(400, 0.1, 400), Vector3(0, -0.07, 0), Color(0.11, 0.24, 0.12))
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Low boards in team colours.
-	var board_a := off.jersey.darkened(0.1)
-	var board_b := def.helmet.darkened(0.1)
+	var board_a := off.primary.darkened(0.1)
+	var board_b := def.primary.darkened(0.1)
 	_box(Vector3(0.5, 1.3, l * 2.0), Vector3(-w, 0.65, 0), board_a)
 	_box(Vector3(0.5, 1.3, l * 2.0), Vector3(w, 0.65, 0), board_b)
 	_box(Vector3(w * 2.0, 1.3, 0.5), Vector3(0, 0.65, -l), board_b)

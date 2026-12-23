@@ -77,6 +77,7 @@ func _ready() -> void:
 
 	_pause = PauseMenu.new()
 	_pause.full_game = game.rules != null
+	_pause.franchise = not game.replay
 	root.add_child(_pause)
 	_pause.build()
 	_pause.restart_requested.connect(func() -> void:
@@ -142,7 +143,7 @@ func _label(text: String, fs: int, col: Color = Color.WHITE) -> Label:
 func _team_box(team: TeamData, left_round: bool) -> PanelContainer:
 	var box := PanelContainer.new()
 	var tsb := StyleBoxFlat.new()
-	tsb.bg_color = team.jersey
+	tsb.bg_color = team.primary
 	if left_round:
 		tsb.corner_radius_top_left = 8
 		tsb.corner_radius_bottom_left = 8
@@ -177,19 +178,20 @@ func _build_scorebug(root: Control) -> void:
 		hb.add_child(teams_box)
 		for i in 2:
 			var t := game.teams[i]
+			var ink := Uniform.readable(t.secondary, t.primary, 3.0)
 			var box := _team_box(t, i == 0)
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 10)
 			box.add_child(row)
 			# A small block beside whoever has the ball.
 			var dot := ColorRect.new()
-			dot.color = t.numbers
+			dot.color = ink
 			dot.custom_minimum_size = Vector2(8, 8)
 			dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			_team_dots.append(dot)
 			row.add_child(dot)
-			row.add_child(_label(t.abbr, 22, t.numbers))
-			var sc := _label("0", 24, t.numbers)
+			row.add_child(_label(t.abbr, 22, ink))
+			var sc := _label("0", 24, ink)
 			sc.custom_minimum_size.x = 30
 			sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			_team_scores.append(sc)
@@ -201,7 +203,7 @@ func _build_scorebug(root: Control) -> void:
 		hb.add_child(_clock)
 	else:
 		var team := _team_box(game.off_team, true)
-		team.add_child(_label(game.off_team.abbr, 22, game.off_team.numbers))
+		team.add_child(_label(game.off_team.abbr, 22, Uniform.readable(game.off_team.secondary, game.off_team.primary, 3.0)))
 		hb.add_child(team)
 
 	_down = _label("1st & 10", 22)
@@ -368,7 +370,12 @@ func _on_state_changed(s: int) -> void:
 			for i in range(first, r.scoring.size()):
 				lines.append(r.scoring[i])
 			_summary_body.text = "\n".join(lines)
-			_summary_foot.text = "Enter / Space / (A): play again   ·   Esc / Start: menu" if not humans().is_empty() else ""
+			if humans().is_empty():
+				_summary_foot.text = ""
+			elif game.replay:
+				_summary_foot.text = "Enter / Space / (A): play again   ·   Esc / Start: menu"
+			else:
+				_summary_foot.text = "Enter / Space / (A): continue"
 	if s == FootballMatch.State.PLAY_CALL and game.rules != null:
 		_announce_arrival()
 

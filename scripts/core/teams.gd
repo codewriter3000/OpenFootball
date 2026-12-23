@@ -58,11 +58,9 @@ static func offense_team(rng: RandomNumberGenerator) -> TeamData:
 	t.city = "Bay Harbor"
 	t.nickname = "Herons"
 	t.abbr = "BHH"
-	t.jersey = Color(0.04, 0.40, 0.47)
-	t.numbers = Color(0.96, 0.96, 0.94)
-	t.helmet = Color(0.93, 0.93, 0.90)
-	t.pants = Color(0.90, 0.90, 0.88)
-	t.accent = Color(0.98, 0.60, 0.16)
+	t.primary = Color(0.04, 0.40, 0.47)
+	t.secondary = Color(0.98, 0.60, 0.16)
+	Uniform.dress(t, Uniform.HOME)
 	_fill(t, FC.OFF_ROLES, rng)
 	_fill_rest(t, rng)
 	return t
@@ -73,11 +71,9 @@ static func defense_team(rng: RandomNumberGenerator) -> TeamData:
 	t.city = "Granite Ridge"
 	t.nickname = "Stags"
 	t.abbr = "GRS"
-	t.jersey = Color(0.93, 0.93, 0.93)
-	t.numbers = Color(0.45, 0.08, 0.13)
-	t.helmet = Color(0.45, 0.08, 0.13)
-	t.pants = Color(0.80, 0.66, 0.24)
-	t.accent = Color(0.80, 0.66, 0.24)
+	t.primary = Color(0.45, 0.08, 0.13)
+	t.secondary = Color(0.80, 0.66, 0.24)
+	Uniform.dress(t, Uniform.AWAY)
 	_fill(t, FC.DEF_ROLES, rng)
 	_fill_rest(t, rng)
 	return t

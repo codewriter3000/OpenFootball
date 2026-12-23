@@ -5,11 +5,18 @@ extends RefCounted
 var city := ""
 var nickname := ""
 var abbr := ""
+var primary := Color.WHITE       # the two colours the whole uniform is made from
+var secondary := Color.BLACK
+var kit := 0                     # Uniform.HOME or Uniform.AWAY
+# The kit itself, filled in by Uniform.dress.
 var jersey := Color.WHITE
 var numbers := Color.BLACK
 var helmet := Color.WHITE
 var pants := Color.WHITE
-var accent := Color.GRAY
+var accent := Color.GRAY         # helmet stripe
+var trim := Color.GRAY           # sleeve stripes
+var pants_stripe := Color.GRAY
+var socks := Color.GRAY
 var roster := {}
 
 

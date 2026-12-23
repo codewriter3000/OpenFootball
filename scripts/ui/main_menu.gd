@@ -6,6 +6,7 @@ extends Control
 ## Everything here works from the keyboard or from any controller.
 
 signal start_requested(config: Dictionary)
+signal franchise_requested
 
 enum Page { MODES, JOIN, OPTIONS }
 
@@ -92,6 +93,7 @@ func show_page(to: int, focus: int = 0) -> void:
 			buttons.append(_button("1 Player vs CPU", _choose.bind("1p")))
 			buttons.append(_button("2 Players, head to head", _choose.bind("2p")))
 			buttons.append(_button("Practice drive", _choose.bind("practice")))
+			buttons.append(_button("Franchise", func() -> void: franchise_requested.emit()))
 			buttons.append(_button("Quit", func() -> void: get_tree().quit()))
 			_label("Move: arrows / D-pad / stick     Choose: Enter / (A) / Cross", 14, SOFT)
 		Page.JOIN:

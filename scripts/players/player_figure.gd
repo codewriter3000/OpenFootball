@@ -92,6 +92,9 @@ func build(team: TeamData, number: int, bulk: float, skin_idx: int) -> void:
 	var pants := _mat(team.pants)
 	var helmet := _mat(team.helmet)
 	var accent := _mat(team.accent)
+	var trim := _mat(team.trim)
+	var stripe := _mat(team.pants_stripe)
+	var socks := _mat(team.socks)
 	var skin := _mat(SKIN[skin_idx % SKIN.size()])
 	var dark := _mat(Color(0.12, 0.12, 0.13))
 	var white := _mat(Color(0.92, 0.92, 0.92))
@@ -112,13 +115,18 @@ func build(team: TeamData, number: int, bulk: float, skin_idx: int) -> void:
 	for side: float in [-1.0, 1.0]:
 		var sh := _pivot(torso, Vector3(0.37 * w * side, 0.50, 0))
 		_part(sh, _box(Vector3(0.13 * w, 0.32, 0.13 * w)), jersey, Vector3(0, -0.14, 0))
+		# Two stripes round the sleeve.
+		_part(sh, _box(Vector3(0.14 * w, 0.035, 0.14 * w)), trim, Vector3(0, -0.20, 0))
+		_part(sh, _box(Vector3(0.14 * w, 0.035, 0.14 * w)), trim, Vector3(0, -0.265, 0))
 		var el := _pivot(sh, Vector3(0, -0.30, 0))
 		_part(el, _box(Vector3(0.105, 0.28, 0.105)), skin, Vector3(0, -0.14, 0))
 		_part(el, _box(Vector3(0.11, 0.10, 0.11)), white, Vector3(0, -0.31, 0))
 		var hip := _pivot(hips, Vector3(0.12 * w * side, 0, 0))
 		_part(hip, _box(Vector3(0.175 * w, 0.48, 0.19 * w)), pants, Vector3(0, -0.24, 0))
+		# A stripe down the outside of the leg.
+		_part(hip, _box(Vector3(0.02, 0.48, 0.06)), stripe, Vector3(0.0885 * w * side, -0.24, 0))
 		var knee := _pivot(hip, Vector3(0, -0.48, 0))
-		_part(knee, _box(Vector3(0.13, 0.40, 0.14)), accent, Vector3(0, -0.20, 0))
+		_part(knee, _box(Vector3(0.13, 0.40, 0.14)), socks, Vector3(0, -0.20, 0))
 		_part(knee, _box(Vector3(0.14, 0.09, 0.29)), dark, Vector3(0, -0.445, -0.05))
 		if side < 0.0:
 			l_sh = sh

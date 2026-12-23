@@ -43,6 +43,7 @@ const GENERAL := [
 ]
 
 var full_game := false
+var franchise := false           # a franchise game: no restart, and leaving goes back to the league
 var _resume: Button
 var _notice: Label
 
@@ -103,11 +104,14 @@ func build() -> void:
 	vb.add_child(buttons)
 	_resume = _button("Resume", buttons)
 	_resume.pressed.connect(close)
-	var restart := _button("Restart game" if full_game else "Restart drive", buttons)
-	restart.pressed.connect(func() -> void:
-		close()
-		restart_requested.emit())
-	var menu := _button("Main menu", buttons)
+	if not franchise:
+		var restart := _button("Restart game" if full_game else "Restart drive", buttons)
+		restart.pressed.connect(func() -> void:
+			close()
+			restart_requested.emit())
+	var menu := _button("Back to franchise (game stays unplayed)" if franchise else "Main menu", buttons)
+	if franchise:
+		menu.custom_minimum_size.x = 330
 	menu.pressed.connect(func() -> void:
 		close()
 		menu_requested.emit())

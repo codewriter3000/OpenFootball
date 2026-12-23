@@ -24,6 +24,8 @@ var clock := 300.0
 var poss := 0                    # index of the team on offense
 var opening_receiver := 0
 var over := false
+var overtime := true             # level after four quarters: play an extra period
+var must_have_winner := false    # a playoff game: keep adding periods until someone scores
 var scoring: Array[String] = []  # one line per score, for the summaries
 
 var _running := false            # the clock keeps going until the next snap
@@ -180,13 +182,19 @@ func _end_period() -> Dictionary:
 			_pending = _kickoff_to(1 - opening_receiver)
 			return {"kind": "break", "title": "HALFTIME"}
 		LAST_QUARTER:
-			if score[0] != score[1]:
+			if score[0] != score[1] or not (overtime or must_have_winner):
 				over = true
 				return {"kind": "over"}
 			quarter = OVERTIME
 			clock = quarter_len
 			_pending = _kickoff_to(opening_receiver)
 			return {"kind": "break", "title": "OVERTIME", "sub": "First score wins"}
+	if must_have_winner and score[0] == score[1]:
+		# Still level: the other team gets the ball first this time.
+		quarter += 1
+		clock = quarter_len
+		_pending = _kickoff_to(opening_receiver if (quarter - OVERTIME) % 2 == 0 else 1 - opening_receiver)
+		return {"kind": "break", "title": "OVERTIME", "sub": "Still level. First score wins"}
 	over = true
 	return {"kind": "over"}
 
