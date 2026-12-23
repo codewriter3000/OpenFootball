@@ -29,14 +29,16 @@ static func build(log: Array[PlayResult]) -> Dictionary:
 			drops.append(r)
 
 	var by_type := {}
-	var by_call := {}
+	var by_call := {}        # the call's id -> the carries against it
+	var called := {}         # the call's id -> its name and formation
 	var by_box := {}
 	var by_role := {}
 	var by_group := {}
 	var tackles := 0
 	for r: PlayResult in runs:
 		_add(by_type, r.run_type, r)
-		_add(by_call, call_label(r), r)
+		_add(by_call, call_key(r), r)
+		called[call_key(r)] = call_label(r)
 		_add(by_box, str(r.box), r)
 		if r.tackler != "":
 			tackles += 1
@@ -58,7 +60,7 @@ static func build(log: Array[PlayResult]) -> Dictionary:
 		"runs": {
 			"overall": run_row(runs),
 			"by_type": _rows(by_type),
-			"by_call": _rows(by_call),
+			"by_call": _rows(labelled(by_call, called)),
 			"by_box": _rows(by_box),
 			"tackles": {
 				"made": tackles, "no_tackler": runs.size() - tackles,
@@ -74,6 +76,29 @@ static func build(log: Array[PlayResult]) -> Dictionary:
 ## different calls.
 static func call_label(r: PlayResult) -> String:
 	return "%s [%s]" % [r.def_name, r.def_formation]
+
+
+## What plays against one call are counted under: the call's id, or for a
+## play written down before calls had ids, its name and formation.
+static func call_key(r: PlayResult) -> String:
+	return r.def_id if r.def_id != "" else call_label(r)
+
+
+## Groups that were gathered by id, under the names they are read by. Two
+## ids that would be read the same (a call of the player's own in a formation
+## of theirs, and the game's call of that name in its formation of that name)
+## each have their id after the name.
+static func labelled(groups: Dictionary, names: Dictionary) -> Dictionary:
+	var uses := {}
+	for key: String in groups:
+		uses[names[key]] = int(uses.get(names[key], 0)) + 1
+	var out := {}
+	for key: String in groups:
+		var label: String = names[key]
+		if int(uses[label]) > 1:
+			label = "%s (%s)" % [label, key.replace("\n", " ")]
+		out[label] = groups[key]
+	return out
 
 
 static func rush_group(rushers: int) -> String:

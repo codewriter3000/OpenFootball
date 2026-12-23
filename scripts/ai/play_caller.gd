@@ -15,7 +15,7 @@ static func pick_defense(plays: Array[DefPlayData], scheme: String, drive: Drive
 	var weights: Array[float] = []
 	var total := 0.0
 	for p: DefPlayData in plays:
-		var w := DefScheme.weight(scheme, p.name, drive.down, drive.to_go())
+		var w := DefScheme.weight(scheme, p.id, drive.down, drive.to_go())
 		weights.append(w)
 		total += w
 	var r := rng.randf() * total

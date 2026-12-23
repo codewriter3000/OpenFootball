@@ -2,8 +2,10 @@ extends SceneTree
 ## Unit tests for the rules and maths. No window needed.
 ##
 ##   godot --headless -s tests/run_tests.gd
+##   godot --headless -s tests/run_tests.gd -- --only=test_tackle_odds,test_try
 ##
-## Exits non-zero if anything fails.
+## Exits non-zero if anything fails. `--only` runs just the named tests, which
+## is quicker while working on one thing; a name that is not in the list fails.
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -11,6 +13,13 @@ var _current := ""
 
 
 func _initialize() -> void:
+	var only: Array[String] = []
+	for arg: String in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			for n: String in arg.trim_prefix("--only=").split(",", false):
+				only.append(n.strip_edges())
+	var picking := not only.is_empty()
+	var ran := 0
 	for t: String in [
 		"test_field_geometry", "test_drive_first_down", "test_drive_turnover_on_downs",
 		"test_drive_touchdown_and_goal_to_go", "test_drive_safety_and_interception",
@@ -57,9 +66,27 @@ func _initialize() -> void:
 		"test_v3_franchise_fixture_loads", "test_fixture_tests_need_their_files",
 		"test_checker_sees_what_is_left_out", "test_fixtures_are_never_written_to_the_saves",
 		"test_play_telemetry", "test_contact_and_the_box", "test_sim_report",
+		"test_copy_carries_every_field", "test_def_double_mirror", "test_place_and_rebox",
+		"test_stunt_package_rules", "test_overlay_seam", "test_play_groups",
+		"test_weights_sum_to_one", "test_new_ratings_follow_the_old", "test_seeded_teams_unchanged",
+		"test_shift_response_held", "test_newer_save_is_not_opened", "test_v3_franchise_overalls",
+		"test_home_and_away_are_even", "test_deleting_a_league_takes_its_copies",
+		"test_clash_keeps_mine", "test_same_name_two_formations", "test_rename_cascades_and_orphans",
+		"test_resave_is_a_no_op", "test_unknown_values_survive", "test_every_spec_example_round_trips",
+		"test_stunt_round_trip", "test_ids_are_frozen", "test_set_aside_keeps_the_rest",
+		"test_a_v4_file_is_refused_by_nothing",
+		"test_a_part_chosen_again_is_theirs", "test_stunt_gaps_in_a_file", "test_designer_keeps_up_with_a_formation",
 	]:
+		if picking and t not in only:
+			continue
+		only.erase(t)
+		ran += 1
 		_current = t
 		call(t)
+	for missing: String in only:
+		_failures.append("%s: no test of that name is in the list" % missing)
+	if ran < 1:
+		_failures.append("no test was run")
 	print("")
 	print("%d checks, %d failed" % [_checks, _failures.size()])
 	for f: String in _failures:
@@ -230,11 +257,20 @@ func _run(g: FootballMatch, seconds: float, until: Callable = Callable()) -> voi
 			return
 
 
+## The play a person may call that `n` means: its name, or "Formation/Name"
+## where more than one formation has a play of that name.
 func _play_named(g: FootballMatch, n: String) -> PlayData:
-	for p: PlayData in g.plays:
-		if p.name == n:
-			return p
-	return null
+	return _picked(g.plays, n)
+
+
+## The one play in `list` that `n` means (see PlayPick). A name that could be
+## any of several plays, or none, is a failure: a test must never quietly run
+## against a different play from the one it was written for.
+func _picked(list: Array, n: String) -> Variant:
+	var got: Dictionary = PlayPick.pick(list, n)
+	if got["play"] == null:
+		_ok(false, got["why"])
+	return got["play"]
 
 
 # ------------------------------------------------------------------ tests
@@ -307,14 +343,38 @@ func test_drive_incomplete_and_hash() -> void:
 	_ok(d2.down_text() == "2nd & Inches", "under a yard to go reads as inches (got %s)" % d2.down_text())
 
 
+## The plays and calls the computer picks from, by id and in order. A play's
+## id is never changed and never used again for another play: a saved game or
+## a tendency table that names one must always mean the same play.
+const CPU_PLAY_IDS := [
+	"singleback.inside_zone", "singleback.outside_toss", "shotgun.slants", "singleback.curl_flat",
+	"shotgun.four_verticals", "singleback.pa_post",
+	"shotgun.shallow_cross", "shotgun.drive", "shotgun.post_wheel", "shotgun.strum", "shotgun.texas",
+	"shotgun.smash", "shotgun.spot", "shotgun.y_cross", "shotgun.ohio",
+	"shotgun.zone_read", "shotgun.power_read", "shotgun.speed_option", "shotgun.orbit_option",
+	"shotgun.rpo_slant", "shotgun.rpo_bubble", "shotgun.rpo_flat_keeper", "shotgun.rpo_stick_keeper",
+]
+## What a person is offered besides: the two bootlegs, and the kicks.
+const PEOPLE_PLAY_IDS := ["singleback.pa_naked", "singleback.pa_boot"]
+const KICK_IDS := ["special.punt", "special.field_goal", "special.extra_point"]
+const CPU_CALL_IDS := [
+	"4_3_base.cover_2", "4_3_base.tampa_2", "4_3_base.cover_3", "4_3_base.cover_1_man",
+	"4_3_pressure.man_blitz", "4_3_base.cover_4", "4_3_base.cover_2_man",
+]
+const PEOPLE_CALL_IDS := ["4_3_pressure.goal_line"]
+
+
 func test_playbooks_are_legal() -> void:
 	var off := OffensePlaybook.all()
-	_ok(off.size() == 23, "fifteen plays and eight options (%d)" % off.size())
+	var off_ids: Array = off.map(func(p: PlayData) -> String: return p.id)
+	_ok(off_ids == CPU_PLAY_IDS, "the computer's plays are the ones on the list, in order (%d of %d) %s" % [off.size(), CPU_PLAY_IDS.size(), off_ids])
 	for p: PlayData in off:
 		var errs := p.validate()
 		_ok(errs.is_empty(), "%s is legal %s" % [p.name, errs])
 	var def := DefensePlaybook.all()
-	_ok(def.size() == 7 and def[0].name == "Cover 2", "seven defensive calls for the computer, Cover 2 first")
+	var def_ids: Array = def.map(func(d: DefPlayData) -> String: return d.id)
+	_ok(def_ids.slice(0, 7) == CPU_CALL_IDS.slice(0, 7) and def[0].name == "Cover 2", "the first seven defensive calls for the computer are the seven there have always been, Cover 2 first %s" % [def_ids])
+	_ok(def_ids == CPU_CALL_IDS, "and all of its calls are the ones on the list (%d of %d)" % [def.size(), CPU_CALL_IDS.size()])
 	for d: DefPlayData in def:
 		var errs := d.validate()
 		_ok(errs.is_empty(), "%s is valid %s" % [d.name, errs])
@@ -863,7 +923,9 @@ func test_playbook_round_trip() -> void:
 	_ok(book.save_play("My Pass", "Trips", _trips(), _routes({"X": "comeback"})) == "", "saves a play")
 	_ok(book.save_play("Bad", "Trips", _trips(), _routes({"H": "comeback"})) != "", "a slot cannot be saved with a comeback")
 	_ok(book.save_play("Bad", "Trips", _trips(), {"X": "go"}) != "", "every receiver needs a route")
-	_ok(book.save_play("Slants", "Trips", _trips(), _routes()) != "", "built-in play names are refused")
+	_ok(book.save_play("Slants", "Shotgun", Formations.shotgun(), _routes()) != "", "a built-in play's name is refused in the formation that play is in")
+	_ok(book.save_play("Slants", "Trips", _trips(), _routes()) == "" and book.plays.size() == 2, "and is free in any other")
+	_ok(book.remove_play(book.plays, CustomPlaybook.key("own", "Trips", "Slants")) == "" and book.plays.size() == 1, "a play is taken out by its key")
 
 	var again := CustomPlaybook.new(path)
 	again.load_file()
@@ -1601,7 +1663,10 @@ func test_defense_round_trip() -> void:
 	_ok(book.save_def_formation("Prevent", mine) != "", "built-in formation names are refused")
 	_ok(book.save_def_formation("Bad", _moved(mine, {"MLB": Vector2(0.0, 0.1)})) != "", "an illegal one is refused")
 	_ok(book.save_def_play("Robber", "Big Nickel", mine, _jobs({"SS": "hook_mid"})) == "", "saves a defensive play")
-	_ok(book.save_def_play("Cover 3", "Big Nickel", mine, _jobs()) != "", "built-in play names are refused")
+	_ok(book.save_def_play("Cover 3", "4-3 Base", DefFormations.base(), _jobs()) != "", "a built-in call's name is refused in the formation that call is in")
+	_ok(book.save_def_play("Cover 3", "Big Nickel", mine, _jobs()) == "" and book.def_plays.size() == 2, "and is free in any other")
+	_ok(book.save_def_play("cover 3", "Big Nickel", mine, _jobs()) != "" and book.def_plays.size() == 2, "but not twice in one formation")
+	_ok(book.remove_play(book.def_plays, CustomPlaybook.key("own", "Big Nickel", "Cover 3")) == "" and book.def_plays.size() == 1, "a call is taken out by its key")
 	_ok(book.save_def_play("Half", "Big Nickel", mine, _jobs({"WLB": ""})) != "", "an unfinished one is refused")
 	_ok(book.save_formation("Big Nickel", _trips()) == "", "offense and defense keep separate names")
 
@@ -1616,7 +1681,8 @@ func test_defense_round_trip() -> void:
 	_ok(again.save_def_play("Robber 2", "Big Nickel", mine, _jobs(), "Robber") == "", "it can be renamed")
 	_ok(again.def_plays.size() == 1 and again.def_plays[0]["name"] == "Robber 2", "without leaving a copy")
 	_ok(again.remove(again.def_formations, "Big Nickel") == "" and again.def_play_data().size() == 1, "deleting the formation keeps its plays")
-	_ok(again.remove(again.def_plays, "Robber 2") == "" and again.def_play_data().is_empty(), "and a play can be deleted")
+	_ok(again.remove(again.def_plays, "Robber 2") != "" and again.def_plays.size() == 1, "a play cannot be deleted by its name alone: two formations may each have one")
+	_ok(again.remove_play(again.def_plays, CustomPlaybook.key("lost", "Big Nickel", "Robber 2")) == "" and again.def_play_data().is_empty(), "and a play can be deleted")
 	_remove_playbook(path)
 
 
@@ -1645,11 +1711,11 @@ func test_old_playbook_still_loads() -> void:
 func test_every_defensive_call_can_be_played() -> void:
 	var calls := DefensePlaybook.for_people()
 	_ok(calls.size() >= 7, "a person has at least seven calls to choose from")
-	var names := {}
+	var known := {}
 	for c: DefPlayData in calls:
-		names[c.name] = true
+		known[c.id] = true
 		_ok(c.assign.size() == 11 and DefFormations.validate(c.positions).is_empty(), "%s is a full, legal defense" % c.name)
-	_ok(names.size() == calls.size(), "with no two named alike")
+	_ok(known.size() == calls.size() and not known.has(""), "with no two known by the same id %s" % [known.keys()])
 	# One of every job, in two custom calls, plus the extra built-ins.
 	var ids := DefAssign.ids()
 	var a := {}
@@ -2477,9 +2543,9 @@ func test_defender_plays_the_ball() -> void:
 
 
 func _force_def(g: FootballMatch, call_name: String) -> void:
-	for dp: DefPlayData in g.def_plays:
-		if dp.name == call_name:
-			g.def_play = dp
+	var call: DefPlayData = _picked(g.def_plays, call_name)
+	if call != null:
+		g.def_play = call
 	g._setup_play()
 	# No pass rush: these tests are about the men in coverage.
 	for role: String in FC.DL_ROLES:
@@ -3168,8 +3234,9 @@ func test_line_menu() -> void:
 func test_saved_play_keeps_its_name() -> void:
 	var path := _temp_playbook()
 	var book := CustomPlaybook.new(path)
-	_ok(book.save_play("PA Boot", "Shotgun", Formations.shotgun(), _routes()) != "", "a new play cannot take a built-in name")
-	_ok(book.save_play("Mine", "Shotgun", Formations.shotgun(), _routes()) == "", "any other name is fine")
+	var single := Formations.singleback()
+	_ok(book.save_play("PA Boot", "Singleback", single, _routes()) != "", "a new play cannot take a built-in name in the formation that play is in")
+	_ok(book.save_play("Mine", "Singleback", single, _routes()) == "", "any other name is fine")
 	var text := FileAccess.get_file_as_string(path).replace("Mine", "PA Boot")
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(text)
@@ -3177,6 +3244,13 @@ func test_saved_play_keeps_its_name() -> void:
 	var again := CustomPlaybook.new(path)
 	again.load_file()
 	_ok(again.problems.is_empty() and again.plays.size() == 1, "one saved before that is still loaded %s" % [again.problems])
+	var theirs := again.play_data()[0]
+	_ok(theirs.name == "PA Boot" and theirs.shown == "PA Boot (yours)" and theirs.own, "under its own name, and shown as theirs")
+	var offered := OffensePlaybook.with_saved(again.play_data()).filter(func(p: PlayData) -> bool: return p.name == "PA Boot")
+	_ok(offered.size() == 1 and offered[0].own, "they are offered it once, their version")
+	_ok(again.save_play("PA Boot", "Singleback", single, _routes({"X": "slant"}), "PA Boot") == "" and again.plays.size() == 1, "and it keeps the name when it is edited")
+	_ok(again.save_play("PA Boot", "Shotgun", Formations.shotgun(), _routes()) == "" and again.plays.size() == 2, "the name is free in any other formation")
+	_ok(OffensePlaybook.with_saved(again.play_data()).filter(func(p: PlayData) -> bool: return p.name == "PA Boot").size() == 2, "where it is another play, offered beside the first")
 	_remove_playbook(path)
 
 
@@ -4194,6 +4268,15 @@ func test_repertoire() -> void:
 	_ok(drives.size() == 1 and drives[0].assign["X"]["route"] == "slant", "they are offered it once, their version")
 	var cpu: Array = OffensePlaybook.all().map(func(p: PlayData) -> String: return p.name)
 	_ok(offered.any(func(p: PlayData) -> bool: return p.name == "Second") and not cpu.has("Second"), "a play they save does not reach the CPU")
+	# It stands in for the built-in play only when it is that very play: the
+	# same name in another formation is a play of its own.
+	_ok(again.save_formation("Trips", _trips()) == "" and again.save_play("Drive", "Trips", _trips(), _routes()) == "", "Drive can be saved again in a formation of their own")
+	_ok(again.save_play("Slants", "Trips", _trips(), _routes()) == "", "and so can the name of a play that is not in the repertoire")
+	offered = OffensePlaybook.with_saved(again.play_data())
+	drives = offered.filter(func(p: PlayData) -> bool: return p.name == "Drive")
+	_ok(drives.size() == 2 and drives.all(func(p: PlayData) -> bool: return p.own), "they are offered both of their Drives, and not the game's")
+	var slants := offered.filter(func(p: PlayData) -> bool: return p.name == "Slants")
+	_ok(slants.size() == 2 and slants.filter(func(p: PlayData) -> bool: return p.own).size() == 1, "and their Slants beside the game's, which is in another formation")
 	for p: PlayData in OffensePlaybook.all():
 		if p.name == "Drive":
 			_ok(p.assign["X"]["route"] == "comeback", "nor does an edit to one that was copied")
@@ -4449,9 +4532,9 @@ func _calls(scheme: String, down: int, to_go: float) -> Dictionary:
 	var plays := DefensePlaybook.all()
 	var out := {}
 	for p: DefPlayData in plays:
-		out[p.name] = 0.0
+		out[p.id] = 0.0
 	for i in 2000:
-		out[PlayCaller.pick_defense(plays, scheme, drive, rng).name] += 1.0 / 2000.0
+		out[PlayCaller.pick_defense(plays, scheme, drive, rng).id] += 1.0 / 2000.0
 	return out
 
 
@@ -4462,19 +4545,19 @@ func test_base_defenses() -> void:
 			var c := _calls(scheme, down[0], down[1])
 			var base: float = c[DefScheme.BASE[scheme]]
 			for call: String in c:
-				if call != DefScheme.BASE[scheme] and call != "Cover 2":
+				if call != DefScheme.BASE[scheme] and call != DefScheme.COVER_2_CALL:
 					_ok(c[call] > 0.02, "%s mixes in %s on %s (%.2f)" % [name, call, down, c[call]])
 					_ok(base > c[call], "%s is built on %s, not %s on %s" % [name, DefScheme.BASE[scheme], call, down])
-			_ok(c["Cover 2"] == 0.0, "%s leaves regular Cover 2 alone with %d to go" % [name, down[1]])
+			_ok(c[DefScheme.COVER_2_CALL] == 0.0, "%s leaves regular Cover 2 alone with %d to go" % [name, down[1]])
 		_ok(_calls(scheme, 1, 10.0)[DefScheme.BASE[scheme]] > 0.38, "%s plays its base the most by a distance" % name)
 		var short := _calls(scheme, 3, 2.0)
-		_ok(short["Cover 2"] > 0.08 and short["Cover 2"] < 0.25, "%s mixes in Cover 2 in short yardage (%.2f)" % [name, short["Cover 2"]])
-		_ok(short["Man Blitz"] > _calls(scheme, 3, 12.0)["Man Blitz"], "%s blitzes more when it is short than when it is long" % name)
-		_ok(_calls(scheme, 2, 3.5)["Cover 2"] == 0.0, "more than three yards is not short")
+		_ok(short[DefScheme.COVER_2_CALL] > 0.08 and short[DefScheme.COVER_2_CALL] < 0.25, "%s mixes in Cover 2 in short yardage (%.2f)" % [name, short[DefScheme.COVER_2_CALL]])
+		_ok(short[DefScheme.MAN_BLITZ_CALL] > _calls(scheme, 3, 12.0)[DefScheme.MAN_BLITZ_CALL], "%s blitzes more when it is short than when it is long" % name)
+		_ok(_calls(scheme, 2, 3.5)[DefScheme.COVER_2_CALL] == 0.0, "more than three yards is not short")
 	var teams := Teams.both(RandomNumberGenerator.new())
 	_ok(teams[0].scheme != teams[1].scheme, "the two exhibition teams have identities of their own")
 	for p: DefPlayData in DefensePlaybook.all():
-		_ok(DefScheme.BASE.values().has(p.name) or p.name in ["Cover 2", "Cover 2 Man", "Man Blitz"], "%s has a place in the mix" % p.name)
+		_ok(DefScheme.BASE.values().has(p.id) or p.id in [DefScheme.COVER_2_CALL, DefScheme.COVER_2_MAN_CALL, DefScheme.MAN_BLITZ_CALL], "%s has a place in the mix" % p.name)
 
 
 ## A defense where everybody is ordinary, except the ratings in `better`
@@ -5306,7 +5389,10 @@ func test_runs_round_trip() -> void:
 	_ok(book.save_play("My Motion", "Shotgun", gun, _routes(), "", {"role": "H", "kind": "across", "x": 5.0}) == "", "a pass with motion is saved")
 	_ok(book.save_scheme("My Blocks", counter["blocks"], -1) == "", "a scheme is saved")
 	_ok(book.save_scheme("Power", counter["blocks"], -1) != "", "built-in scheme names are refused")
-	_ok(book.save_run("Zone Read", "Shotgun", gun, counter) != "", "and built-in play names")
+	_ok(book.save_run("Zone Read", "Shotgun", gun, counter) != "", "and a built-in play's name in the formation that play is in")
+	var single := Formations.singleback()
+	_ok(book.save_run("Zone Read", "Singleback", single, _counter_spec(single)) == "" and book.plays.size() == 4, "which is free in any other formation")
+	_ok(book.remove_play(book.plays, CustomPlaybook.key("built", "Singleback", "Zone Read")) == "" and book.plays.size() == 3, "where it is taken out again by its key")
 	var broken := counter.duplicate(true)
 	broken["blocks"].erase("LT")
 	_ok(book.save_run("Bad", "Shotgun", gun, broken) != "", "everybody needs a block")
@@ -5424,11 +5510,12 @@ func test_computer_calls_options() -> void:
 # ------------------------------------------------------------------ saved files from older builds
 
 const Maker := preload("res://tools/make_fixtures.gd")
+const PlayPick := preload("res://tests/play_pick.gd")
 const Checker := preload("res://tools/check_playbook.gd")
 const SimReport := preload("res://tests/sim_report.gd")
 const FIXTURE_TESTS := [
 	"test_v3_fixture_loads", "test_clash_fixture_loads_today", "test_legacy_resolve_is_unchanged",
-	"test_v3_franchise_fixture_loads",
+	"test_v3_franchise_fixture_loads", "test_v3_franchise_overalls",
 ]
 const FIXTURE_FILES := [
 	"playbook_v3_under.json", "playbook_v3_clash.json", "legacy_resolve.json",
@@ -5737,16 +5824,20 @@ func test_v3_franchise_fixture_loads() -> void:
 		var was: Variant = table.get(str(p.id))
 		var same := was is Dictionary and was.get("ovr") is float and was.get("potential") is float and was.get("pos") is String and was.get("r") is Array
 		if same:
-			same = p.ovr == int(was["ovr"]) and p.potential == int(was["potential"]) and p.pos == String(was["pos"])
+			# His overall may be a point off what the older build made it, now
+			# that the defensive skills count, and his potential goes with it
+			# as far as a rating can go.
+			var by := p.ovr - int(was["ovr"])
+			same = absi(by) <= 1 and p.potential == mini(int(was["potential"]) + by, 99) and p.pos == String(was["pos"])
 			var r: Array = was["r"]
 			for i in 19:
 				same = same and i < r.size() and r[i] is float and int(p.get(PlayerData.RATINGS[i])) == int(r[i])
-		_ok(same, "%s (%s, id %d) is rated as he was: %d overall" % [p.full_name, p.pos, p.id, p.ovr])
+		_ok(same, "%s (%s, id %d) is rated as he was, to the point: %d overall" % [p.full_name, p.pos, p.id, p.ovr])
 	_remove_playbook(path)
 
 
-## The four tests above are worth nothing if they pass when what they read is
-## gone. Each is run here against a folder where its files are missing, are
+## The tests of saved files are worth nothing if they pass when what they read
+## is gone. Each is run here against a folder where its files are missing, are
 ## empty, are not saved files at all, or hold nothing of what they should,
 ## and every time it has to count a failure, run to its end and leave no
 ## copy behind in the cache folder.
@@ -5851,6 +5942,846 @@ func test_fixtures_are_never_written_to_the_saves() -> void:
 	_ok(Maker.full_path("fixtures_out").is_absolute_path() and Maker.full_path("/a/b/../c/") == "/a/c", "a folder is known by its whole path (%s)" % Maker.full_path("fixtures_out"))
 
 
+# ------------------------------------------------------------------ the defensive skills
+
+## The two exhibition teams seed 1 has always made: "team place" -> [name, skin,
+## the ratings there were before the defensive skills], and the state the
+## random stream was left in.
+const SEED_ONE_STATE := "-1969772562019890467"
+const SEED_ONE_TEAMS := {
+	"0 C": ["Jalen Ashby", 1, [55, 67, 59, 90, 82, 30, 30, 40, 40, 40, 30, 88, 88, 30, 30, 30, 30, 40, 82]],
+	"0 CB1": ["Nico Underhill", 0, [93, 91, 90, 57, 79, 30, 30, 67, 40, 68, 88, 30, 30, 43, 30, 30, 88, 40, 40]],
+	"0 CB2": ["Sione Mbeki", 2, [89, 92, 87, 57, 78, 30, 30, 66, 40, 64, 83, 30, 30, 41, 30, 30, 84, 40, 40]],
+	"0 DE1": ["Emeka Yarrow", 1, [66, 86, 73, 81, 76, 30, 30, 40, 40, 81, 36, 30, 30, 83, 30, 30, 35, 40, 88]],
+	"0 DE2": ["Theo Radcliffe", 2, [65, 85, 73, 82, 75, 30, 30, 40, 40, 82, 37, 30, 30, 87, 30, 30, 32, 40, 86]],
+	"0 DT1": ["Jonah Mbeki", 1, [57, 74, 57, 91, 75, 30, 30, 40, 40, 82, 24, 30, 30, 80, 30, 30, 26, 40, 79]],
+	"0 DT2": ["Tariq Underhill", 1, [62, 79, 57, 89, 75, 30, 30, 40, 40, 84, 23, 30, 30, 79, 30, 30, 27, 40, 78]],
+	"0 FS": ["Kai Yarrow", 3, [91, 88, 87, 67, 86, 30, 30, 64, 40, 78, 81, 30, 30, 45, 30, 30, 81, 40, 40]],
+	"0 H": ["Wyatt Dunmore", 2, [89, 94, 91, 54, 79, 30, 30, 84, 69, 40, 30, 30, 47, 30, 30, 30, 30, 89, 40]],
+	"0 K": ["Jonah Dunmore", 1, [63, 61, 59, 49, 77, 30, 30, 40, 40, 40, 30, 30, 30, 30, 88, 88, 30, 40, 40]],
+	"0 LG": ["Elias Marlowe", 2, [57, 63, 54, 91, 79, 30, 30, 40, 40, 40, 30, 85, 82, 30, 30, 30, 30, 40, 81]],
+	"0 LT": ["Russ Lindqvist", 1, [56, 65, 53, 87, 80, 30, 30, 40, 40, 40, 30, 85, 82, 30, 30, 30, 30, 40, 79]],
+	"0 MLB": ["Dale Bellweather", 2, [76, 91, 75, 80, 79, 30, 30, 55, 40, 87, 63, 30, 30, 72, 30, 30, 69, 40, 40]],
+	"0 QB": ["Darnell Quintero", 1, [74, 82, 75, 60, 83, 88, 90, 40, 49, 40, 30, 30, 30, 30, 30, 30, 30, 40, 40]],
+	"0 RB": ["Felix Rourke", 3, [86, 95, 93, 76, 81, 30, 30, 75, 87, 40, 30, 57, 52, 30, 30, 30, 30, 78, 40]],
+	"0 RG": ["Desmond Okafor", 3, [54, 63, 59, 90, 80, 30, 30, 40, 40, 40, 30, 82, 86, 30, 30, 30, 30, 40, 82]],
+	"0 RT": ["Andre Lindqvist", 1, [56, 68, 56, 88, 77, 30, 30, 40, 40, 40, 30, 82, 88, 30, 30, 30, 30, 40, 79]],
+	"0 SLB": ["Mateo Vandermeer", 0, [79, 89, 75, 80, 85, 30, 30, 56, 40, 88, 63, 30, 30, 70, 30, 30, 71, 40, 40]],
+	"0 SS": ["Andre Oyelaran", 0, [88, 87, 87, 68, 82, 30, 30, 63, 40, 75, 80, 30, 30, 42, 30, 30, 85, 40, 40]],
+	"0 WLB": ["Emeka Zielinski", 2, [79, 92, 80, 77, 81, 30, 30, 52, 40, 89, 66, 30, 30, 74, 30, 30, 72, 40, 40]],
+	"0 X": ["Russ Greaves", 1, [93, 91, 88, 59, 80, 30, 30, 89, 63, 40, 30, 30, 51, 30, 30, 30, 30, 86, 40]],
+	"0 Y": ["Elias Cardoza", 0, [77, 84, 78, 80, 77, 30, 30, 86, 75, 40, 30, 69, 71, 30, 30, 30, 30, 79, 40]],
+	"0 Z": ["Luis Bellweather", 1, [90, 88, 90, 62, 84, 30, 30, 92, 69, 40, 30, 30, 48, 30, 30, 30, 30, 90, 40]],
+	"1 C": ["Cody Brightwater", 2, [54, 66, 58, 89, 77, 30, 30, 40, 40, 40, 30, 86, 88, 30, 30, 30, 30, 40, 81]],
+	"1 CB1": ["Pete Vasquez", 3, [89, 89, 88, 58, 82, 30, 30, 66, 40, 68, 84, 30, 30, 41, 30, 30, 83, 40, 40]],
+	"1 CB2": ["Owen Mbeki", 2, [95, 92, 90, 57, 83, 30, 30, 66, 40, 63, 89, 30, 30, 37, 30, 30, 87, 40, 40]],
+	"1 DE1": ["Tariq Lindqvist", 1, [63, 89, 75, 82, 76, 30, 30, 40, 40, 77, 35, 30, 30, 83, 30, 30, 32, 40, 84]],
+	"1 DE2": ["Sione Dunmore", 0, [67, 83, 71, 84, 75, 30, 30, 40, 40, 82, 34, 30, 30, 83, 30, 30, 38, 40, 82]],
+	"1 DT1": ["Felix Quintero", 1, [62, 76, 62, 91, 76, 30, 30, 40, 40, 81, 22, 30, 30, 83, 30, 30, 24, 40, 76]],
+	"1 DT2": ["Jalen Marlowe", 3, [62, 76, 59, 95, 81, 30, 30, 40, 40, 84, 23, 30, 30, 80, 30, 30, 27, 40, 81]],
+	"1 FS": ["Pete Radcliffe", 1, [88, 88, 81, 69, 83, 30, 30, 64, 40, 79, 83, 30, 30, 45, 30, 30, 80, 40, 40]],
+	"1 H": ["Cody Fonoti", 1, [92, 90, 96, 57, 81, 30, 30, 88, 67, 40, 30, 30, 43, 30, 30, 30, 30, 88, 40]],
+	"1 K": ["Marcus Whitlock", 0, [63, 62, 64, 50, 76, 30, 30, 40, 40, 40, 30, 30, 30, 30, 87, 88, 30, 40, 40]],
+	"1 LG": ["Jonah Halloran", 0, [56, 69, 58, 92, 82, 30, 30, 40, 40, 40, 30, 88, 85, 30, 30, 30, 30, 40, 85]],
+	"1 LT": ["Wyatt Oyelaran", 3, [53, 67, 55, 90, 82, 30, 30, 40, 40, 40, 30, 85, 83, 30, 30, 30, 30, 40, 80]],
+	"1 MLB": ["Russ Okafor", 3, [80, 90, 74, 80, 85, 30, 30, 57, 40, 84, 65, 30, 30, 72, 30, 30, 73, 40, 40]],
+	"1 QB": ["Theo Whitlock", 0, [73, 78, 76, 61, 89, 88, 89, 40, 55, 40, 30, 30, 30, 30, 30, 30, 30, 40, 40]],
+	"1 RB": ["Hiro Ashby", 3, [87, 92, 90, 76, 82, 30, 30, 69, 87, 40, 30, 55, 50, 30, 30, 30, 30, 78, 40]],
+	"1 RG": ["Jonah Quintero", 3, [55, 68, 57, 92, 83, 30, 30, 40, 40, 40, 30, 84, 83, 30, 30, 30, 30, 40, 80]],
+	"1 RT": ["Pete Thackeray", 1, [53, 68, 53, 88, 78, 30, 30, 40, 40, 40, 30, 86, 82, 30, 30, 30, 30, 40, 85]],
+	"1 SLB": ["Kai Castellan", 1, [80, 92, 79, 81, 83, 30, 30, 53, 40, 84, 64, 30, 30, 70, 30, 30, 69, 40, 40]],
+	"1 SS": ["Kofi Brightwater", 1, [87, 87, 84, 67, 83, 30, 30, 67, 40, 77, 83, 30, 30, 45, 30, 30, 80, 40, 40]],
+	"1 WLB": ["Elias Tanaka", 1, [74, 89, 76, 83, 84, 30, 30, 54, 40, 83, 65, 30, 30, 69, 30, 30, 72, 40, 40]],
+	"1 X": ["Ravi Tanaka", 3, [90, 93, 90, 58, 79, 30, 30, 92, 66, 40, 30, 30, 53, 30, 30, 30, 30, 89, 40]],
+	"1 Y": ["Felix Radcliffe", 0, [79, 83, 76, 83, 81, 30, 30, 82, 76, 40, 30, 68, 77, 30, 30, 30, 30, 82, 40]],
+	"1 Z": ["Nico Mbeki", 1, [94, 90, 87, 59, 79, 30, 30, 90, 67, 40, 30, 30, 53, 30, 30, 30, 30, 87, 40]],
+}
+## Other seeds, as [the state the stream was left in, one number for everybody made].
+const SEEDED_TEAMS := {
+	2: ["-8871963567140809246", 165948964],
+	3: ["2672589501447823591", 25616322],
+	7: ["-6489430445326299909", 924104560],
+	100: ["-214395995550867928", 969271289],
+	20240911: ["8695933555535456035", 172634600],
+}
+## Franchise players: "seed rookies" -> [the state the stream was left in, one number for everybody made].
+const SEEDED_POOLS := {
+	"1 false": ["-6667538398568247156", 187633309, 477],
+	"1 true": ["-744840873337607671", 911032853, 477],
+	"33 false": ["2303220380162059880", 13564017, 477],
+	"33 true": ["-617431394570839895", 146168365, 477],
+	"5 false": ["6848502025057396993", 61485673, 477],
+	"5 true": ["3882771329935626205", 287644098, 477],
+}
+
+
+## One number for a list of whole numbers and names, to compare two lists by.
+func _tally(values: Array) -> int:
+	var h := 7
+	for v: Variant in values:
+		if v is String:
+			for i in (v as String).length():
+				h = (h * 31 + (v as String).unicode_at(i)) % 1000000007
+		else:
+			h = (h * 31 + int(v)) % 1000000007
+	return h
+
+
+## The ratings of `p` from number `from` up to `to`, in the order they are saved.
+func _rated(p: PlayerData, from: int = 0, to: int = PlayerData.RATINGS.size()) -> Array[int]:
+	var out: Array[int] = []
+	for i in range(from, to):
+		out.append(int(p.get(PlayerData.RATINGS[i])))
+	return out
+
+
+## A player at `pos` with every rating older leagues had at `all`, but for
+## those in `own`.
+func _plain(pos: String, all: int, own: Dictionary = {}) -> PlayerData:
+	var p := PlayerData.new()
+	p.pos = pos
+	for i in 19:
+		p.set(PlayerData.RATINGS[i], all)
+	for key: String in own:
+		p.set(key, own[key])
+	return p
+
+
+## The lowest and highest `key` comes out for a man like `p`, over forty
+## different streams.
+func _span(p: PlayerData, key: String) -> Vector2i:
+	var span := Vector2i(999, -999)
+	for s in 40:
+		var q := PlayerData.from_dict(p.to_dict())
+		var rng := RandomNumberGenerator.new()
+		rng.seed = s
+		Ratings.derive_defense(q, rng)
+		span = Vector2i(mini(span.x, int(q.get(key))), maxi(span.y, int(q.get(key))))
+	return span
+
+
+## What the saved league in tests/fixtures is given for defensive skills: one
+## number for all of them (see `_tally`).
+const V3_FIXTURE_SKILLS := 323124942
+
+
+## Takes away a league a test has saved, and every copy kept beside it.
+func _remove_league(path: String) -> void:
+	if path == "":
+		return
+	var dir := path.get_base_dir()
+	for name: String in DirAccess.get_files_at(dir):
+		if name == path.get_file() or name.begins_with(path.get_file() + "."):
+			DirAccess.remove_absolute(dir.path_join(name))
+
+
+## The league as a build from before the defensive skills would write it out
+## after opening it: that build reads the ratings it knows and saves those,
+## and lets nobody's potential be below the overall it works out for him.
+func _as_version_3(f: Franchise) -> String:
+	var d := f.to_dict()
+	d["version"] = 3
+	for pd: Dictionary in d["players"]:
+		pd["r"] = (pd["r"] as Array).slice(0, 19)
+		pd["pot"] = maxi(int(pd["pot"]), Ratings.overall_v3(PlayerData.from_dict(pd)))
+	return JSON.stringify(d)
+
+
+func _write_text(path: String, text: String) -> void:
+	var out := FileAccess.open(path, FileAccess.WRITE)
+	out.store_string(text)
+	out.close()
+
+
+## id -> [overall, potential] for everybody in a league.
+func _ceilings(f: Franchise) -> Dictionary:
+	var out := {}
+	for p: PlayerData in Maker.everybody(f):
+		out[p.id] = [p.ovr, p.potential]
+	return out
+
+
+func test_weights_sum_to_one() -> void:
+	_ok(PlayerData.RATINGS.slice(0, 19) == [
+		"speed", "accel", "agility", "strength", "awareness", "throw_power", "throw_acc",
+		"catching", "break_tackle", "tackle", "man_coverage", "pass_block", "run_block", "pass_rush",
+		"kick_power", "kick_acc", "zone_coverage", "route_running", "footwork",
+	], "the first nineteen ratings are saved where they always were")
+	_ok(PlayerData.RATINGS.slice(19) == ["block_shed", "power_move", "finesse_move", "hit_power", "pursuit", "play_recognition", "press", "ball_skills"]
+		and PlayerData.RATINGS.slice(19) == Ratings.DEFENSE, "and the eight defensive skills after them, in their order")
+	var fresh := PlayerData.new()
+	var blank := {"block_shed": 40, "power_move": 30, "finesse_move": 30, "hit_power": 40, "pursuit": 50, "play_recognition": 50, "press": 30, "ball_skills": 40}
+	for key: String in blank:
+		_ok(int(fresh.get(key)) == int(blank[key]), "a man nobody has rated has %d for %s" % [blank[key], key])
+	for pos: String in Ratings.POSITIONS:
+		for w: Dictionary in [Ratings.WEIGHTS[pos], Ratings.weights_v3(pos)]:
+			var total := 0.0
+			for key: String in w:
+				_ok(key in PlayerData.RATINGS and float(w[key]) > 0.0, "%s: %s is a rating that counts" % [pos, key])
+				total += float(w[key])
+			_near(total, 1.0, "%s: what counts adds up to 1" % pos, 1e-9)
+		if not Ratings.WEIGHTS_V3.has(pos):
+			_ok(Ratings.weights_v3(pos) == Ratings.WEIGHTS[pos] and not Ratings.DEF_FROM.has(pos), "%s is judged as it always was" % pos)
+	_ok(Ratings.WEIGHTS_V3.keys() == ["DE", "DT", "LB", "CB", "S"] and Ratings.DEF_FROM.keys() == Ratings.WEIGHTS_V3.keys()
+		and Ratings.DEF_SWING.keys() == Ratings.WEIGHTS_V3.keys() and Ratings.TRAILS.keys() == Ratings.WEIGHTS_V3.keys(), "the five defensive positions changed")
+	# Each defensive position is what it was, with shares handed to the new skills.
+	for pos: String in Ratings.WEIGHTS_V3:
+		var now: Dictionary = Ratings.WEIGHTS[pos]
+		var want: Dictionary = (Ratings.WEIGHTS_V3[pos] as Dictionary).duplicate()
+		var from: Dictionary = Ratings.DEF_FROM[pos]
+		for key: String in from:
+			_ok(key in Ratings.DEFENSE and not want.has(key), "%s: %s is one of the new skills" % [pos, key])
+			var gave := 0.0
+			for old: String in from[key]:
+				_ok(want.has(old), "%s: %s takes its share from a rating that counted (%s)" % [pos, key, old])
+				want[old] = float(want.get(old, 0.0)) - float(from[key][old])
+				gave += float(from[key][old])
+			want[key] = gave
+		var off := 0
+		for key: String in want:
+			off += int(absf(float(want[key]) - float(now.get(key, 0.0))) > 1e-9 or (float(want[key]) < 1e-9) == now.has(key))
+		for key: String in now:
+			off += int(not want.has(key))
+		_ok(off == 0, "%s: what counts now is what counted before, less what each skill was given" % pos)
+		for key: String in Ratings.DEFENSE:
+			_ok(now.has(key) == from.has(key), "%s: %s counts only if something gave it a share" % [pos, key])
+		for pair: Array in Ratings.DEF_SWING[pos]:
+			_ok(from.has(pair[0]) and from.has(pair[1]) and absf(float(now[pair[0]]) - float(now[pair[1]])) < 1e-9 and int(pair[2]) > 0,
+				"%s: %s and %s count the same, so pulling them apart leaves the overall alone" % [pos, pair[0], pair[1]])
+		_ok((Ratings.DEF_SWING[pos] as Array).size() <= Ratings.SWINGS, "%s: no more pairs than anybody draws for" % pos)
+		for key: String in Ratings.TRAILS[pos]:
+			_ok(key in PlayerData.RATINGS and not now.has(key), "%s: %s trails along without counting" % [pos, key])
+		# A skill can only follow ratings that still move.
+		for key: String in from:
+			for old: String in from[key]:
+				_ok(now.has(old) or old in Ratings.TRAILS[pos], "%s: %s still gets better and worse, for %s to follow" % [pos, old, key])
+	# Every rating can be named on a screen, and no two alike.
+	var short := {}
+	var long := {}
+	for key: String in PlayerData.RATINGS:
+		_ok(String(Ratings.SHORT.get(key, "")).length() == 3 and String(Ratings.NAMES.get(key, "")).length() > 3, "%s has a label and a name" % key)
+		short[Ratings.SHORT.get(key, "")] = true
+		long[Ratings.NAMES.get(key, "")] = true
+	_ok(short.size() == PlayerData.RATINGS.size() and long.size() == PlayerData.RATINGS.size() and Ratings.SHORT.size() == short.size() and Ratings.NAMES.size() == long.size(), "and no two are alike")
+	_ok(Ratings.DEFENSE.map(func(key: String) -> String: return Ratings.SHORT[key]) == ["SHD", "PWM", "FNM", "HIT", "PUR", "REC", "PRE", "BSK"], "the defensive skills are SHD, PWM, FNM, HIT, PUR, REC, PRE and BSK")
+	for key: String in RatingsOverlay.SHORT:
+		_ok(Ratings.SHORT.get(key) == RatingsOverlay.SHORT[key], "%s is called the same before the snap as anywhere else" % key)
+	# A file from before the skills loads, and leaves them to be worked out.
+	var old := PlayerData.new()
+	for i in 19:
+		old.set(PlayerData.RATINGS[i], 60 + i)
+	var d := old.to_dict()
+	_ok((d["r"] as Array).size() == 27, "a player is saved with all twenty-seven")
+	for length: int in [19, 16, 0]:
+		var cut := d.duplicate()
+		cut["r"] = (d["r"] as Array).slice(0, length)
+		var back := PlayerData.from_dict(cut)
+		_ok(_rated(back, 0, length) == _rated(old, 0, length) and _rated(back, 19) == _rated(fresh, 19), "a player saved with %d ratings loads, the rest left as they come" % length)
+	old.press = 77
+	_ok(_rated(PlayerData.from_dict(old.to_dict())) == _rated(old), "and one saved with them all comes back with them all")
+
+
+func test_new_ratings_follow_the_old() -> void:
+	# [position, skill, what makes a man good at it, how far apart good and bad must be]
+	var cases := [
+		["DT", "block_shed", ["tackle", "strength"], 25], ["DE", "block_shed", ["strength", "tackle", "pass_rush"], 30],
+		["LB", "block_shed", ["tackle", "strength"], 30], ["CB", "block_shed", ["tackle", "strength", "pass_rush"], 25],
+		["DE", "power_move", ["strength", "pass_rush"], 25], ["DT", "power_move", ["strength", "pass_rush"], 30],
+		["LB", "power_move", ["strength", "pass_rush"], 25],
+		["DE", "finesse_move", ["footwork", "pass_rush"], 25], ["DT", "finesse_move", ["footwork", "pass_rush"], 30],
+		["LB", "finesse_move", ["agility", "pass_rush"], 25],
+		["LB", "hit_power", ["strength", "tackle"], 30], ["S", "hit_power", ["tackle"], 30], ["DE", "hit_power", ["tackle", "strength"], 25],
+		["LB", "pursuit", ["tackle", "awareness", "speed"], 25], ["DE", "pursuit", ["accel", "awareness"], 25],
+		["S", "pursuit", ["tackle", "speed"], 30], ["CB", "pursuit", ["accel", "awareness"], 25],
+		["LB", "play_recognition", ["awareness"], 30], ["CB", "play_recognition", ["awareness"], 35], ["QB", "play_recognition", ["awareness"], 30],
+		["CB", "press", ["man_coverage", "agility"], 30], ["S", "press", ["man_coverage", "strength"], 25],
+		["CB", "ball_skills", ["catching", "zone_coverage"], 30], ["S", "ball_skills", ["catching", "zone_coverage"], 30],
+		["LB", "ball_skills", ["catching", "man_coverage"], 25],
+	]
+	var seen := {}
+	for c: Array in cases:
+		var good := {}
+		var poor := {}
+		for key: String in c[2]:
+			good[key] = 95
+			poor[key] = 55
+		var high := _span(_plain(c[0], 70, good), c[1])
+		var low := _span(_plain(c[0], 70, poor), c[1])
+		_ok(high.x >= low.y + int(c[3]), "%s: %s follows %s (%d-%d with them at 95, %d-%d at 55)" % [c[0], c[1], c[2], high.x, high.y, low.x, low.y])
+		seen[c[1]] = true
+	_ok(seen.size() == Ratings.DEFENSE.size(), "that is every one of the eight")
+	# The kind of rusher he is shows in the two rush skills.
+	var quick := _plain("DE", 70, {"footwork": 95, "pass_rush": 80, "strength": 60})
+	var strong := _plain("DE", 70, {"footwork": 60, "pass_rush": 80, "strength": 95})
+	var kinds := {}
+	for s in 40:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = s
+		var a := PlayerData.from_dict(quick.to_dict())
+		Ratings.derive_defense(a, rng)
+		rng.seed = s
+		var b := PlayerData.from_dict(strong.to_dict())
+		Ratings.derive_defense(b, rng)
+		_ok(a.finesse_move > a.power_move + 5 and b.power_move > b.finesse_move + 5, "a quick end rushes with finesse and a strong one with power (%d/%d, %d/%d)" % [a.finesse_move, a.power_move, b.power_move, b.finesse_move])
+		var even := _plain("DE", 70)
+		rng.seed = s
+		Ratings.derive_defense(even, rng)
+		_ok(even.power_move + even.finesse_move == 140 and even.play_recognition + even.pursuit == 140, "what one of a pair gains the other loses")
+		_ok(absi(even.power_move - 70) <= 6 and absi(even.pursuit - 70) <= 4, "and never by more than the most they can be pulled apart")
+		kinds[even.power_move] = true
+	_ok(kinds.size() >= 7, "two ends with the same ratings are not the same rusher (%d kinds in 40)" % kinds.size())
+	# Whoever he is, his overall is within a point of what it was, every skill
+	# is a rating, and the stream is left where it would be for anybody else.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var worst := 0
+	var moved := 0
+	var out := 0
+	var states := {}
+	for i in 4000:
+		var pos: String = ["DE", "DT", "LB", "CB", "S", "QB", "WR", "OT", "K"][i % 9]
+		var p := PlayerData.new()
+		p.pos = pos
+		for k in 19:
+			# One man in five is at the very top or bottom of something.
+			var v := rng.randi_range(20, 99)
+			if rng.randi() % 5 == 0:
+				v = 99 if rng.randi() % 2 == 0 else 20
+			p.set(PlayerData.RATINGS[k], v)
+		var before := Ratings.overall_v3(p)
+		var was := _rated(p, 0, 19)
+		var own := RandomNumberGenerator.new()
+		own.seed = i % 3
+		Ratings.derive_defense(p, own)
+		states["%d %d" % [i % 3, own.state]] = true
+		worst = maxi(worst, absi(Ratings.overall(p) - before))
+		moved += int(Ratings.overall(p) != before)
+		out += int(_rated(p, 0, 19) != was)
+		for v: int in _rated(p, 19):
+			out += int(v < 20 or v > 99)
+	_ok(worst == 1 and moved < 400, "nobody's overall moves by more than a point, and few move at all (%d of 4000, by %d at most)" % [moved, worst])
+	_ok(out == 0, "every skill is from 20 to 99, and no older rating is touched (%d)" % out)
+	_ok(states.size() == 3, "the same number of draws whatever he plays and however good he is (%d)" % states.size())
+	# A place on the field is judged as its position.
+	var by_role := _plain("DE1", 70, {"footwork": 95, "pass_rush": 95})
+	var by_pos := _plain("DE", 70, {"footwork": 95, "pass_rush": 95})
+	var elsewhere := _plain("WR", 70, {"footwork": 95, "pass_rush": 95})
+	for p: PlayerData in [by_role, by_pos, elsewhere]:
+		rng.seed = 3
+		Ratings.derive_defense(p, rng, "LB" if p == elsewhere else "")
+	_ok(_rated(by_role, 19) == _rated(by_pos, 19), "DE1 is worked out as an end")
+	rng.seed = 3
+	var as_backer := _plain("LB", 70, {"footwork": 95, "pass_rush": 95})
+	Ratings.derive_defense(as_backer, rng)
+	_ok(_rated(elsewhere, 19) == _rated(as_backer, 19) and _rated(elsewhere, 19) != _rated(by_pos, 19), "and anybody can be worked out as a linebacker")
+	# A saved player's skills depend on who he is and nothing else.
+	_ok(Ratings.stream_seed([12, "Jalen Ashby", "defense"]) == 1432879711 and Ratings.stream_seed([7, "Zoë Núñez", "defense"]) == 3698236035
+		and Ratings.stream_seed([]) == 2166136261, "the stream a man's skills come from starts at the same place on every machine")
+	var one := _plain("S", 64, {"tackle": 81, "speed": 90})
+	one.id = 12
+	one.full_name = "Jalen Ashby"
+	var two := PlayerData.from_dict(one.to_dict())
+	var other := PlayerData.from_dict(one.to_dict())
+	other.id = 13
+	Ratings.update_defense(one)
+	Ratings.update_defense(two)
+	Ratings.update_defense(two)
+	Ratings.update_defense(other)
+	_ok(_rated(one) == _rated(two), "working a man's skills out twice gives the same skills")
+	_ok(_rated(one, 19) == [79, 62, 63, 81, 86, 66, 63, 62] and _rated(other, 19) != _rated(one, 19), "which are his own (%s)" % [_rated(one, 19)])
+	# A league saved without them, whatever version it says it is, gets them.
+	var f := Franchise.create("Short", 4, 71)
+	_ok(f.begin_fantasy_draft(), "a league to cut short")
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(f.to_dict()))
+	_ok(int(saved["version"]) == 4, "a league is saved as version 4")
+	var mine := {}
+	for p: PlayerData in f.draft.pool:
+		mine[p.id] = p
+	var whole := Franchise.from_dict(saved)
+	var lost := 0
+	for p: PlayerData in whole.draft.pool:
+		var was: PlayerData = mine[p.id]
+		lost += int(_rated(p) != _rated(was) or p.potential != was.potential or p.ovr != was.ovr)
+	_ok(lost == 0 and whole.draft.pool.size() == mine.size() and mine.size() > 200, "and comes back with the skills it was saved with (%d do not)" % lost)
+	for pd: Dictionary in saved["players"]:
+		pd["r"] = (pd["r"] as Array).slice(0, 19)
+	var mended := Franchise.from_dict(saved)
+	var wrong := 0
+	for p: PlayerData in mended.draft.pool:
+		var was: PlayerData = mine[p.id]
+		var want := PlayerData.from_dict(was.to_dict())
+		Ratings.update_defense(want)
+		wrong += int(_rated(p) != _rated(want) or absi(p.ovr - was.ovr) > 2 or p.potential < p.ovr or absi(p.potential - p.ovr - (was.potential - was.ovr)) > 1)
+	_ok(wrong == 0 and mended.draft.pool.size() == mine.size(), "one that has lost them has them worked out again, and keeps the room he had to grow (%d wrong)" % wrong)
+
+
+func test_seeded_teams_unchanged() -> void:
+	for seed_value: int in [1] + SEEDED_TEAMS.keys():
+		var rng := RandomNumberGenerator.new()
+		rng.seed = seed_value
+		var both := Teams.both(rng)
+		var rows := {}
+		for i in 2:
+			for role: String in both[i].roster:
+				rows["%d %s" % [i, role]] = both[i].roster[role]
+		var keys := rows.keys()
+		keys.sort()
+		var all: Array = []
+		var out := 0
+		for key: String in keys:
+			var d: PlayerData = rows[key]
+			all.append_array([key, d.full_name, d.skin])
+			all.append_array(_rated(d, 0, 19))
+			for v: int in _rated(d, 19):
+				out += int(v < 20 or v > 99)
+			# A starter is as good as he was, to the point.
+			var pos: String = Ratings.ROLE_POS[d.pos]
+			out += int(absi(Ratings.overall(d, pos) - Ratings.overall_v3(d, pos)) > 1)
+			if seed_value == 1:
+				var was: Array = SEED_ONE_TEAMS.get(key, ["", -1, []])
+				_ok(d.full_name == was[0] and d.skin == was[1] and _rated(d, 0, 19) == was[2], "seed 1, %s: %s is the man he always was" % [key, d.full_name])
+		_ok(keys.size() == 46 and out == 0, "seed %d: 46 players, each with his defensive skills and within a point of his old overall (%d are not)" % [seed_value, out])
+		if seed_value == 1:
+			_ok(keys.size() == SEED_ONE_TEAMS.size() and str(rng.state) == SEED_ONE_STATE, "seed 1 leaves the stream where it always did")
+		else:
+			_ok(_tally(all) == int(SEEDED_TEAMS[seed_value][1]), "seed %d makes the players it always made (%d)" % [seed_value, _tally(all)])
+			_ok(str(rng.state) == String(SEEDED_TEAMS[seed_value][0]), "seed %d leaves the stream where it always did" % seed_value)
+	# The skills a seed gives are the same every time.
+	var first := RandomNumberGenerator.new()
+	first.seed = 1
+	var second := RandomNumberGenerator.new()
+	second.seed = 1
+	var a := Teams.both(first)
+	var b := Teams.both(second)
+	var differ := 0
+	var ends := {}
+	for i in 2:
+		for role: String in a[i].roster:
+			differ += int(_rated(a[i].roster[role]) != _rated(b[i].roster[role]))
+			if role in ["DE1", "DE2"]:
+				ends[(a[i].roster[role] as PlayerData).power_move - (a[i].roster[role] as PlayerData).finesse_move] = true
+	_ok(differ == 0, "a seed gives the same skills every time")
+	_ok(ends.size() >= 3, "and its four ends are not all the same kind of rusher (%s)" % [ends.keys()])
+	# Franchise players: the same men, with the same older ratings, from the
+	# same number of draws; only the overall can be a point off.
+	for key: String in SEEDED_POOLS:
+		var rng := RandomNumberGenerator.new()
+		rng.seed = int(key.get_slice(" ", 0))
+		var pool := PlayerGen.pool(8, 1.12, key.get_slice(" ", 1) == "true", rng)
+		var all: Array = []
+		var off := 0
+		var moved := 0
+		for d: PlayerData in pool:
+			all.append_array([d.full_name, d.pos, d.age])
+			all.append_array(_rated(d, 0, 19))
+			off += int(absi(d.ovr - Ratings.overall_v3(d)) > 1 or d.ovr != Ratings.overall(d) or d.potential < d.ovr)
+			moved += int(d.ovr != Ratings.overall_v3(d))
+		_ok(pool.size() == int(SEEDED_POOLS[key][2]) and _tally(all) == int(SEEDED_POOLS[key][1]), "pool %s: the players it always made (%d)" % [key, _tally(all)])
+		_ok(str(rng.state) == String(SEEDED_POOLS[key][0]), "pool %s leaves the stream where it always did" % key)
+		_ok(off == 0 and moved < pool.size() / 20, "pool %s: every overall is within a point of what it was, and few moved (%d of %d)" % [key, moved, pool.size()])
+
+
+func test_shift_response_held() -> void:
+	# Every push the game gives a player: growing (1.25 a point), and the
+	# small steps either way of his later years.
+	var pushes := [1.25, 2.5, 3.75, 5.0, 6.25, 1.0, -1.0, -2.0]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 44
+	for pos: String in Ratings.POSITIONS:
+		var same := 0
+		var near := 0
+		var far := 0
+		var now := 0.0
+		var then := 0.0
+		var n := 240
+		for i in n:
+			var a := PlayerGen.make(pos, 50 + i % 30, 25, 0, rng)
+			var b := PlayerData.from_dict(a.to_dict())
+			var a0 := a.ovr
+			var b0 := Ratings.overall_v3(b)
+			var alike := true
+			var close := true
+			for year in 10:
+				# Four years of growing, then six of small steps.
+				var amount: float = pushes[rng.randi() % 5] if year < 4 else pushes[5 + rng.randi() % 3]
+				Ratings.shift(a, amount)
+				Ratings.shift_v3(b, amount)
+				alike = alike and _rated(a, 0, 19) == _rated(b, 0, 19)
+				close = close and absi(a.ovr - Ratings.overall_v3(b)) <= 1 and a.ovr == Ratings.overall(a)
+				far += int(absi(a.ovr - Ratings.overall_v3(b)) > 2)
+			same += int(alike)
+			near += int(close)
+			now += float(a.ovr - a0)
+			then += float(Ratings.overall_v3(b) - b0)
+		_ok(same == n, "%s: the ratings he always had move as they always did (%d of %d)" % [pos, same, n])
+		_ok(near == n and far == 0, "%s: ten years on his overall is still within a point of what it would have been (%d of %d)" % [pos, near, n])
+		_near(now / n, then / n, "%s: he gets better and worse as fast as he did" % pos, 0.05)
+	# The years after 29, when his legs go as well: the skills that came
+	# from them go with them, so he declines as fast as he always did.
+	for pos: String in Ratings.DEF_FROM:
+		var same := 0
+		var near := 0
+		var before := 0.0
+		var after := 0.0
+		var n := 240
+		for i in n:
+			var a := PlayerGen.make(pos, 60 + i % 30, 30, 0, rng)
+			var b := PlayerData.from_dict(a.to_dict())
+			var dice := RandomNumberGenerator.new()
+			var twin := RandomNumberGenerator.new()
+			dice.seed = 7000 + i
+			twin.seed = 7000 + i
+			var alike := true
+			var close := true
+			before += float(a.ovr - Ratings.overall_v3(b))
+			for year in 8:
+				Offseason.age_player(a, dice)
+				_age_as_before(b, twin)
+				alike = alike and a.age == b.age and _rated(a, 0, 19) == _rated(b, 0, 19) and dice.state == twin.state
+				close = close and absi(a.ovr - Ratings.overall_v3(b)) <= 1 and a.ovr == Ratings.overall(a) and a.potential == a.ovr
+			same += int(alike)
+			near += int(close)
+			after += float(a.ovr - Ratings.overall_v3(b))
+		_ok(same == n, "%s: past 29 the ratings he always had go as they always went (%d of %d)" % [pos, same, n])
+		_ok(near == n, "%s: and every year his overall is within a point of what it would have been (%d of %d)" % [pos, near, n])
+		_near(after / n, before / n, "%s: eight years on he is no better off than he was for having the new skills" % pos, 0.1)
+	# One man, by hand: a corner who presses six better than his man coverage
+	# and agility say, in a year that costs him two points of agility or more.
+	var years := RandomNumberGenerator.new()
+	years.seed = 3
+	var corner: PlayerData = null
+	for attempt in 40:
+		corner = _plain("CB", 80, {"press": 86, "ball_skills": 80, "play_recognition": 80})
+		corner.age = 36
+		Offseason.age_player(corner, years)
+		if corner.agility <= 77:
+			break
+	var over: int = corner.press - (corner.man_coverage + corner.agility + 1) / 2
+	_ok(corner.agility <= 77 and over == 6, "a corner who loses a step presses worse for it: he is still six above his man coverage and agility (%d over, pressing %d, covering %d, agility %d)" % [over, corner.press, corner.man_coverage, corner.agility])
+	# The skills that do not count still follow him up and down.
+	for pos: String in Ratings.TRAILS:
+		var p := PlayerGen.make(pos, 70, 25, 0, rng)
+		var was := {}
+		for key: String in Ratings.TRAILS[pos]:
+			was[key] = int(p.get(key))
+		Ratings.shift(p, 5.0)
+		for key: String in was:
+			_ok(int(p.get(key)) == mini(int(was[key]) + 5, 99), "%s: %s goes up with him" % [pos, key])
+		Ratings.shift(p, -8.0)
+		for key: String in was:
+			_ok(int(p.get(key)) == maxi(mini(int(was[key]) + 5, 99) - 8, 20), "%s: %s comes down with him" % [pos, key])
+	# And the ones that count follow the ratings they came from.
+	var end := _plain("DE", 70)
+	end.power_move = 76
+	end.finesse_move = 64
+	end.block_shed = 70
+	end.play_recognition = 70
+	end.pursuit = 70
+	Ratings.shift(end, 10.0)
+	_ok(end.pass_rush == 80 and end.strength == 75 and end.footwork == 80, "a push of ten moves a skill ten and strength five")
+	_ok(end.power_move == 84 and end.finesse_move == 74, "a power rusher is still one: six above his strength and pass rush, and six below on finesse (%d, %d)" % [end.power_move, end.finesse_move])
+	_ok(end.block_shed == 78 and end.play_recognition == 80 and end.pursuit == 78, "and the rest follow theirs (%d, %d, %d)" % [end.block_shed, end.play_recognition, end.pursuit])
+
+
+## A year past 29 as it went before a defender had his skills: his legs go,
+## and then the ratings older leagues had. It draws what Offseason.age_player
+## draws.
+func _age_as_before(p: PlayerData, rng: RandomNumberGenerator) -> void:
+	p.age += 1
+	var years := p.age - 29
+	for key: String in ["speed", "accel", "agility"]:
+		p.set(key, clampi(int(p.get(key)) - rng.randi_range(0, mini(1 + years / 2, 3)), 20, 99))
+	Ratings.hold_speed(p)
+	Ratings.shift_v3(p, -float(rng.randi_range(0, 2)))
+
+
+func test_newer_save_is_not_opened() -> void:
+	var dir := OS.get_cache_dir().path_join("open_football_newer_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(dir)
+	for name: String in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(name))
+	var mine := Franchise.create("Mine", 4, 91)
+	_ok(mine.begin_fantasy_draft(), "a league to save")
+	mine.path = dir.path_join("mine.json")
+	_ok(mine.save() and Franchise.saved_version(mine.path) == Franchise.VERSION, "it saves as this build's version")
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(mine.path))
+	d["version"] = Franchise.VERSION + 1
+	d["name"] = "Theirs"
+	d["something_new"] = {"this build": "has never heard of it"}
+	for pd: Dictionary in d["players"]:
+		(pd["r"] as Array).append(50)
+	var theirs := dir.path_join("theirs.json")
+	var out := FileAccess.open(theirs, FileAccess.WRITE)
+	out.store_string(JSON.stringify(d))
+	out.close()
+	var text := FileAccess.get_file_as_string(theirs)
+	_ok(Franchise.saved_version(theirs) == Franchise.VERSION + 1 and Franchise.saved_version(dir.path_join("nobody.json")) == 0, "a file says which build saved it")
+	_ok(Franchise.load_file(theirs) == null, "a league saved by a newer build is not opened")
+	_ok(Franchise.load_file(mine.path) != null, "one saved by this build is")
+	var saves := Franchise.list_saves(dir)
+	_ok(saves.size() == 2, "both are in the list of saves (%d)" % saves.size())
+	for s: Dictionary in saves:
+		if String(s["path"]) == theirs:
+			_ok(s["newer"] == true and s["status"] == "made by a newer version" and s["status"] == Franchise.NEWER and s["name"] == "Theirs",
+				"the newer one says it was made by a newer version (%s)" % [s])
+			_ok("%s     %s   ·   %s" % [s["name"], s["team"], s["status"]] == "Theirs        ·   made by a newer version", "and can be shown as a line like any other")
+		else:
+			_ok(s["newer"] == false and s["status"] != Franchise.NEWER and s["name"] == "Mine" and String(s["path"]) == mine.path, "the other is listed as it always was")
+	_ok(FileAccess.get_file_as_string(theirs) == text, "listing and trying to open it leave the file alone")
+	# Nothing this build has can be saved over it.
+	var home := mine.path
+	mine.path = theirs
+	_ok(not mine.save() and not mine.save(), "a league is not saved over one from a newer build")
+	_ok(FileAccess.get_file_as_string(theirs) == text, "which is left exactly as it was")
+	mine.path = home
+	_ok(mine.save(), "and it still saves where it belongs")
+	var names := Array(DirAccess.get_files_at(dir))
+	names.sort()
+	_ok(names == ["mine.json", "theirs.json"], "no other file is left behind, and no copy is kept of a league this build saved %s" % [names])
+	for name: String in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(name))
+	DirAccess.remove_absolute(dir)
+
+
+## The saved league, opened by a build whose players have defensive skills:
+## what each man is given, that it is always the same, and that the file the
+## older build wrote is kept.
+func test_v3_franchise_overalls() -> void:
+	var raw := _fixture_json("franchise_v3.json")
+	var table := _fixture_json("franchise_v3_overalls.json")
+	var path := _fixture_copy("franchise_v3.json")
+	if raw.is_empty() or table.is_empty() or path == "":
+		_remove_league(path)
+		return
+	var kept := path + ".v3.bak"
+	if FileAccess.file_exists(kept):
+		DirAccess.remove_absolute(kept)
+	var text := _fixture_text("franchise_v3.json")
+	var bytes := FileAccess.get_file_as_bytes(_fixtures + "franchise_v3.json")
+	var f := Franchise.load_file(path)
+	_ok(f != null, "the saved league loads")
+	if f == null:
+		_remove_league(path)
+		return
+	var men := Maker.everybody(f)
+	var first := _ceilings(f)
+	var moved := {-1: 0, 0: 0, 1: 0}
+	var far := 0
+	var odd := 0
+	var out := 0
+	var changed := 0
+	var topped := 0
+	var skills: Array = []
+	var by_id := {}
+	for p: PlayerData in men:
+		by_id[p.id] = p
+		var was: Variant = table.get(str(p.id))
+		if not (was is Dictionary and was.get("ovr") is float and was.get("potential") is float and was.get("r") is Array and (was["r"] as Array).size() == 19):
+			far += 1
+			continue
+		var by := p.ovr - int(was["ovr"])
+		if absi(by) > 1:
+			far += 1
+		else:
+			moved[by] += 1
+		odd += int(p.potential != mini(int(was["potential"]) + by, 99) or p.potential < p.ovr)
+		topped += int(int(was["potential"]) == 99 and by > 0)
+		for i in 19:
+			changed += int(int(p.get(PlayerData.RATINGS[i])) != int(was["r"][i]))
+		for v: int in _rated(p, 19):
+			out += int(v < 1 or v > 99)
+		skills.append(p.id)
+		skills.append_array(_rated(p, 19))
+	_ok(men.size() == 263 and men.size() == table.size(), "every player is there (%d of %d)" % [men.size(), table.size()])
+	_ok(changed == 0, "none of the ratings they were saved with has changed (%d have)" % changed)
+	_ok(far == 0 and moved[0] > 240, "no overall moves by more than a point, and most stay put %s" % moved)
+	_ok(odd == 0, "a man's potential moves with his overall (%d do not)" % odd)
+	_ok(topped > 0 and men.all(func(p: PlayerData) -> bool: return p.potential <= 99), "but not past 99: a man who could already be a 99 and is a point better still can (%d such)" % topped)
+	_ok(out == 0, "every defensive skill is a rating from 1 to 99 (%d are not)" % out)
+	# Before a league saved by an older build is opened by this one for good,
+	# what its players are given is settled: this number never changes.
+	_ok(_tally(skills) == V3_FIXTURE_SKILLS, "they are the skills this league has always been given (%d)" % _tally(skills))
+	var again := Franchise.load_file(path)
+	_ok(again != null and JSON.stringify(again.to_dict()) == JSON.stringify(f.to_dict()), "opening it twice gives the same league")
+	var saved: Array = raw["players"] if raw.get("players") is Array else []
+	saved = saved.duplicate()
+	saved.reverse()
+	var differ := 0
+	for pd: Variant in saved:
+		var q := PlayerData.from_dict(pd) if pd is Dictionary else PlayerData.new()
+		Ratings.update_defense(q)
+		differ += int(not by_id.has(q.id) or _rated(q) != _rated(by_id[q.id]))
+	_ok(saved.size() == men.size() and differ == 0, "and so does working the players out last to first (%d differ)" % differ)
+	_ok(FileAccess.get_file_as_bytes(path) == bytes and not FileAccess.file_exists(kept), "opening it writes nothing")
+	# Saving keeps the older build's file to one side.
+	var marked: PlayerData = men[0]
+	marked.hit_power = 21 if marked.hit_power != 21 else 22
+	_ok(f.save(), "it saves")
+	_ok(FileAccess.file_exists(kept) and FileAccess.get_file_as_bytes(kept) == bytes, "the file the older build wrote is kept beside it, byte for byte")
+	_ok(Franchise.saved_version(path) == 4 and Franchise.saved_version(kept) == 3, "and the league itself is now a version 4 file")
+	var later := Franchise.load_file(path)
+	_ok(later != null and JSON.stringify(later.to_dict()) == JSON.stringify(f.to_dict()), "it comes back as it was saved")
+	if later != null:
+		var back: PlayerData = Maker.everybody(later)[0]
+		_ok(back.id == marked.id and back.hit_power == marked.hit_power, "with the skills in the file, not worked out again")
+		later.name = "Renamed"
+		_ok(later.save() and f.save(), "it saves again")
+	_ok(FileAccess.get_file_as_bytes(kept) == bytes and not FileAccess.file_exists(kept + ".tmp") and not FileAccess.file_exists(path + ".tmp"), "the kept file is not written a second time")
+	_ok(not FileAccess.file_exists(kept + "2"), "and no second copy is made of a league this build saved")
+	# The older file put back is the league as it first was: it is opened as
+	# it was the first time, and the copy of it already there will do.
+	_write_text(path, text)
+	var back_again := Franchise.load_file(path)
+	_ok(back_again != null and _ceilings(back_again) == first and first.size() == men.size(), "put back, the older file opens as it did the first time")
+	_ok(back_again != null and back_again.save() and FileAccess.get_file_as_bytes(kept) == bytes and not FileAccess.file_exists(kept + "2"), "and is not copied twice")
+	# The league goes to the older build and comes back, twice. That build
+	# writes down what this one made of every man and drops the skills it
+	# has never heard of: nobody's overall or potential moves again for it,
+	# but for a potential the older build itself lifted to its own overall.
+	var settled := {}
+	for p: PlayerData in men:
+		settled[p.id] = [first[p.id][0], maxi(int(first[p.id][1]), Ratings.overall_v3(p))]
+	var went := back_again
+	var wrote := ""
+	for trip in 2:
+		if went == null:
+			break
+		wrote = _as_version_3(went)
+		_write_text(path, wrote)
+		_ok(Franchise.saved_version(path) == 3, "trip %d: the older build leaves a version 3 file" % (trip + 1))
+		went = Franchise.load_file(path)
+		_ok(went != null and _ceilings(went) == settled, "trip %d: every overall and potential is what it was when the league was first opened" % (trip + 1))
+		var unlike := 0
+		for p: PlayerData in (Maker.everybody(went) if went != null else []):
+			unlike += int(not by_id.has(p.id) or _rated(p, 0, 19) != _rated(by_id[p.id], 0, 19) or (p.id != marked.id and _rated(p, 19) != _rated(by_id[p.id], 19)))
+		_ok(unlike == 0, "trip %d: and every rating (%d differ)" % [trip + 1, unlike])
+		_ok(went != null and went.save() and Franchise.saved_version(path) == 4, "trip %d: it is saved by this build again" % (trip + 1))
+		_ok(FileAccess.get_file_as_bytes(kept) == bytes and FileAccess.get_file_as_string(kept + "2") == wrote and not FileAccess.file_exists(kept + "3"),
+			"trip %d: the file the older build left is kept as well, the first copy is untouched, and the same file is never kept twice" % (trip + 1))
+	# Even when what is at the copy's name is something else, it is left
+	# alone, and the older file gets a copy of its own.
+	_write_text(kept, "the first copy")
+	_write_text(path, text)
+	var third := Franchise.load_file(path)
+	_ok(third != null and third.save() and Franchise.saved_version(path) == 4, "the older file can be opened and saved again")
+	_ok(FileAccess.get_file_as_string(kept) == "the first copy" and FileAccess.get_file_as_string(kept + "2") == wrote, "and no copy that was kept before is written over")
+	_ok(FileAccess.get_file_as_bytes(kept + "3") == bytes and not FileAccess.file_exists(kept + "4"), "the older file being kept beside them, byte for byte")
+	_ok(third != null and third.save() and not FileAccess.file_exists(kept + "4"), "once")
+	_remove_league(path)
+
+
+## A league that is deleted takes the copies kept of it along, so that the
+## next league saved under its name is not taken to have a copy already.
+func test_deleting_a_league_takes_its_copies() -> void:
+	var dir := OS.get_cache_dir().path_join("open_football_delete_%d" % OS.get_process_id())
+	DirAccess.make_dir_recursive_absolute(dir)
+	for name: String in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(name))
+	var a := Franchise.create("League 1", 4, 91)
+	_ok(a.begin_fantasy_draft(), "a league to save")
+	var path := Franchise.free_path(dir, "League 1")
+	var first := _as_version_3(a)
+	_write_text(path, first)
+	var opened := Franchise.load_file(path)
+	_ok(path.get_file() == "league-1.json" and opened != null and opened.save(), "an older build's league is opened and saved by this one")
+	var kept := path + ".v3.bak"
+	_ok(FileAccess.get_file_as_string(kept) == first and Franchise.saved_version(path) == Franchise.VERSION, "which keeps a copy of it")
+	# What else may be lying in the folder, of this league and of others.
+	var others := ["league-1.json.txt", "league-1.jsonx.v3.bak", "league-10.json", "league-10.json.v3.bak", "league-1.json.v3.bakery", "league-1.json.vx.bak"]
+	var its := ["league-1.json.tmp", "league-1.json.v3.bak2", "league-1.json.v2.bak", "league-1.json.v3.bak.tmp", "league-1.json.v3.bak2.tmp"]
+	for name: String in others + its:
+		_write_text(dir.path_join(name), "something")
+	Franchise.remove_save(path)
+	var left := Array(DirAccess.get_files_at(dir))
+	left.sort()
+	others.sort()
+	_ok(left == others, "deleted, it is gone with every copy of it, and nothing else is %s" % [left])
+	# Another older league that turns up under the same name is kept whole.
+	a.name = "Another"
+	var second := _as_version_3(a)
+	_ok(Franchise.free_path(dir, "League 1") == path and second != first, "the name is free again")
+	_write_text(path, second)
+	opened = Franchise.load_file(path)
+	_ok(opened != null and opened.name == "Another" and opened.save() and Franchise.saved_version(path) == Franchise.VERSION, "the next league there is opened and saved")
+	_ok(FileAccess.get_file_as_string(kept) == second and not FileAccess.file_exists(kept + "2"), "and the copy beside it is a copy of that league")
+	Franchise.remove_save(path)
+	Franchise.remove_save(dir.path_join("nobody.json"))
+	left = Array(DirAccess.get_files_at(dir))
+	left.sort()
+	_ok(left == others, "deleting it again leaves the folder as it was, as does deleting a league that is not there %s" % [left])
+	for name: String in DirAccess.get_files_at(dir):
+		DirAccess.remove_absolute(dir.path_join(name))
+	DirAccess.remove_absolute(dir)
+
+
+## Home and away come out even: nobody is at home more than a game more or
+## less often than away, and two teams that meet twice each host once. Who
+## plays whom, and when, is left as the dice had it.
+func test_home_and_away_are_even() -> void:
+	for n: int in [4, 7, 12, 21, 32]:
+		var uneven := 0
+		var turns := 0
+		var unplayable := 0
+		for s in 10:
+			var f := Franchise.create("Even", n, s * 100 + n)
+			f.make_schedule()
+			unplayable += int(not ScheduleMaker.problems(f.schedule).is_empty())
+			var lead := {}
+			var games := {}
+			var pairs := {}
+			for week: Array in f.schedule:
+				for g: Dictionary in week:
+					var h := int(g["h"])
+					var a := int(g["a"])
+					lead[h] = int(lead.get(h, 0)) + 1
+					lead[a] = int(lead.get(a, 0)) - 1
+					games[h] = int(games.get(h, 0)) + 1
+					games[a] = int(games.get(a, 0)) + 1
+					var key := "%d %d" % [mini(h, a), maxi(h, a)]
+					pairs[key] = int(pairs.get(key, 0)) + (1 if h < a else -1)
+			for id: int in f.team_ids():
+				uneven += int(absi(int(lead.get(id, 0))) > int(games.get(id, 0)) % 2 or int(games.get(id, 0)) < 2)
+			for key: String in pairs:
+				turns += int(absi(int(pairs[key])) > 1)
+		_ok(uneven == 0 and unplayable == 0, "%d teams: everybody is at home as often as away, to the game (%d are not, in ten leagues)" % [n, uneven])
+		_ok(turns == 0, "%d teams: teams that meet again take turns at home (%d pairs do not)" % [n, turns])
+	# [teams, seed, where the dice were left, one number for who plays whom each week]
+	for c: Array in [[32, 5, "-3623333180731738109", 925639063], [12, 5, "7638385090359926914", 786814625], [7, 5, "-8902623498689636758", 2108202]]:
+		var f := Franchise.create("Even", c[0], c[1])
+		f.make_schedule()
+		var all: Array = []
+		for week: Array in f.schedule:
+			all.append(-1)
+			for g: Dictionary in week:
+				all.append_array([mini(g["h"], g["a"]), maxi(g["h"], g["a"])])
+		_ok(str(f.rng.state) == c[2] and _tally(all) == c[3], "%d teams: the same games in the same weeks, from the same rolls of the dice (%d)" % [c[0], _tally(all)])
+	# Four teams, two of them at home three times in four: 0 and 1 each host
+	# 2 and 3, and the two pairs that meet twice take turns.
+	var hosts := [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]], [[1, 0], [3, 2]]]
+	ScheduleMaker._even_out(hosts, 4)
+	var lead := [0, 0, 0, 0]
+	var met := {}
+	for week: Array in hosts:
+		for p: Array in week:
+			lead[p[0]] += 1
+			lead[p[1]] -= 1
+			var key := "%d %d" % [mini(p[0], p[1]), maxi(p[0], p[1])]
+			met[key] = int(met.get(key, 0)) + (1 if p[0] < p[1] else -1)
+	_ok(lead == [0, 0, 0, 0], "a lopsided list is evened out %s" % [hosts])
+	_ok(met["0 1"] == 0 and met["2 3"] == 0 and met.size() == 6 and hosts.size() == 4, "with the pairs that meet twice still taking turns %s" % met)
+	var same := 0
+	for w in 4:
+		for i in 2:
+			var want: Array = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]], [[0, 1], [2, 3]]][w][i]
+			same += int([mini(hosts[w][i][0], hosts[w][i][1]), maxi(hosts[w][i][0], hosts[w][i][1])] == want)
+	_ok(same == 8, "and every game still in its week")
+	# A list that is already even is left alone.
+	var even := [[[0, 1], [2, 3]], [[1, 0], [3, 2]], [[2, 0], [3, 1]], [[0, 3], [1, 2]]]
+	var before := even.duplicate(true)
+	ScheduleMaker._even_out(even, 4)
+	_ok(even == before, "an even list is left as it is")
+
+
 # ------------------------------------------------------------------ what is written down about a play
 
 ## One seeded snap of a built-in play against `d`, with the computer at the
@@ -5872,7 +6803,7 @@ func test_play_telemetry() -> void:
 		var g := _snap_played(1200 + s, "Inside Zone", DefensePlaybook.cover_3())
 		var r := g.last_result
 		_ok(g.state == FootballMatch.State.POST_PLAY and r.type == "run", "seed %d: the run is played out" % s)
-		_ok(r.def_name == "Cover 3" and r.def_formation == "4-3 Base" and r.play_id == "" and r.def_id == "", "seed %d: the call is written down" % s)
+		_ok(r.def_name == "Cover 3" and r.def_formation == "4-3 Base" and r.play_id == "singleback.inside_zone" and r.def_id == "4_3_base.cover_3", "seed %d: the call is written down" % s)
 		# It is aimed straight at the right guard: halfway between two gaps counts as the wider.
 		_ok(r.run_type == "inside_zone" and r.run_gap == 2 and r.is_carry() and not r.is_dropback(), "seed %d: it is an inside zone carry (%s, gap %d)" % [s, r.run_type, r.run_gap])
 		_ok(r.rushers == 4 and r.blitzers == 0 and r.droppers == 7, "seed %d: Cover 3 rushes its front four (%d, %d, %d)" % [s, r.rushers, r.blitzers, r.droppers])
@@ -6106,3 +7037,1985 @@ func test_sim_report() -> void:
 	_near(six["free_rusher_pct"], 100.0, "and the one protection there was left a man free")
 	var five: Dictionary = passes["by_rushers"]["5"]
 	_ok(five["dropbacks"] == 0 and five["free_rusher_pct"] == null and five["time_to_throw"] == null, "a group with nothing in it has no rates to show")
+
+
+# ------------------------------------------------------------------ the shape of a call
+
+## Everything a play holds, written out, to tell whether any of it changed.
+func _all_of(play: Object) -> String:
+	var out := ""
+	for n: String in _fields(play):
+		out += "%s=%s\n" % [n, var_to_str(play.get(n))]
+	return out
+
+
+## The names of everything a play keeps.
+func _fields(play: Object) -> Array[String]:
+	var out: Array[String] = []
+	for prop: Dictionary in play.get_property_list():
+		if int(prop["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			out.append(prop["name"])
+	return out
+
+
+## Puts something other than what a new play starts with in every field:
+## `fills` for the ones that hold more than a word or a number. A field the
+## test does not know how to fill fails it, so a new one cannot be left out.
+func _fill_in(play: Object, fills: Dictionary, what: String) -> void:
+	var fresh: Object = (play.get_script() as GDScript).new()
+	for n: String in _fields(play):
+		var was: Variant = play.get(n)
+		if fills.has(n):
+			play.set(n, fills[n])
+		elif was is String:
+			play.set(n, "set_" + n)
+		elif was is bool:
+			play.set(n, not was)
+		elif was is float:
+			play.set(n, was + 1.5)
+		elif was is int:
+			play.set(n, was + 1)
+		_ok(not _same_job(play.get(n), fresh.get(n)), "%s: the test fills in `%s`" % [what, n])
+
+
+## Changes everything inside a value that can be changed in place.
+func _scribble(v: Variant) -> void:
+	if v is Dictionary:
+		for k: Variant in v:
+			_scribble(v[k])
+		v["scribble"] = true
+	elif v is Array:
+		for item: Variant in v:
+			_scribble(item)
+		v.clear()
+
+
+func _carries_every_field(play: Object, what: String) -> void:
+	var names := _fields(play)
+	var before := _all_of(play)
+	var copy: Object = play.call("copy")
+	for n: String in names:
+		_ok(_same_job(copy.get(n), play.get(n)), "%s: a copy has its `%s`" % [what, n])
+	var mirror: Object = play.call("mirrored")
+	var back: Object = mirror.call("mirrored")
+	for n: String in names:
+		_ok(_same_job(back.get(n), play.get(n)), "%s: flipped twice, `%s` is as it was" % [what, n])
+		if play.get(n) is String:
+			_ok(mirror.get(n) == play.get(n), "%s: flipped once, it still has its `%s`" % [what, n])
+	_ok(_all_of(play) == before, "%s: copying and flipping leave the play alone" % what)
+	for other: Object in [copy, mirror, back]:
+		var changed := 0
+		for n: String in names:
+			var held: Variant = other.get(n)
+			if held is Dictionary or held is Array:
+				var as_it_was := var_to_str(held)
+				_scribble(held)
+				changed += int(var_to_str(other.get(n)) != as_it_was)
+		_ok(changed > 0, "%s: the test did change what the other play holds (%d)" % [what, changed])
+		_ok(_all_of(play) == before, "%s: and nothing done to it reaches the play it came from" % what)
+
+
+## A defensive call with something in every field a call can have.
+func _full_call() -> DefPlayData:
+	var d := DefensePlaybook.cover_1()
+	d.id = "4_3_base.full"
+	d.src = "own"
+	d.own = true
+	d.shown = "Full (yours)"
+	d.to_strength = true
+	var box: Array[String] = ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB"]
+	d.box = box
+	# A down lineman with a man to cover, and so a place across from him.
+	d.assign["DE2"] = {"type": "man", "target": "Y"}
+	d.align["DE2"] = {"over": "Y", "depth": 2.0, "shade": 0.5}
+	d.assign["SS"] = DefAssign.build("flat_right")
+	d.align.erase("SS")
+	d.assign["DT2"] = {"type": "rush", "gap": 3, "stunt": {"job": "penetrate", "delay": 0.0, "behind": "", "path": "straight"}}
+	d.assign["DT1"] = {"type": "rush", "gap": 1, "stunt": {"job": "loop", "delay": 0.45, "behind": "DT2", "path": "loop"}}
+	d.assign["DE1"] = DefAssign.build("vhook_left")
+	d.assign["DE1"]["dropper"] = true
+	d.assign["MLB"]["stunt"] = {"job": "green_dog", "gap": 1}
+	d.tech = {"DE1": "L5", "DT2": "R3", "MLB": "00", "SLB": "9"}
+	d.fits = {"DE1": {"kind": "gap", "gap": -3, "take": "dent"}, "SS": {"kind": "force", "gap": 1, "take": "box"}}
+	d.place = {"DT1": "spot", "CB1": "spot", "SS": "man"}
+	d.stunt = {"name": "Mixed", "toward": 1, "men": {
+		"DT2": {"job": "penetrate", "gap": 3},
+		"DT1": {"job": "loop", "gap": 1, "delay": 0.45, "behind": "DT2", "path": "loop"},
+		"DE1": {"job": "drop", "to": "vhook_left"},
+		"MLB": {"job": "green_dog", "gap": 1, "target": "RB"},
+	}}
+	return d
+
+
+func test_copy_carries_every_field() -> void:
+	var p := PlayData.new()
+	var drawn := OffensePlaybook.slants()
+	var path: Array[Vector2] = [Vector2(-9.0, -1.5), Vector2(5.5, -1.5)]
+	_fill_in(p, {
+		"positions": drawn.positions.duplicate(true), "assign": drawn.assign.duplicate(true),
+		"motion": {"role": "H", "kind": "across", "path": path},
+		"option": {"kind": "handoff", "read": "edge_right", "pitch": ""},
+	}, "an offensive play")
+	_ok(not p.is_kick(), "the play is one that can be flipped")
+	_carries_every_field(p, "an offensive play")
+
+	var full := _full_call()
+	var d := DefPlayData.new()
+	var fills := {}
+	for n: String in ["positions", "align", "assign", "box", "tech", "fits", "place", "stunt"]:
+		fills[n] = full.get(n)
+	_fill_in(d, fills, "a defensive call")
+	_carries_every_field(d, "a defensive call")
+	for built: DefPlayData in DefensePlaybook.for_people():
+		var copy := built.copy()
+		_ok(copy != built and _all_of(copy) == _all_of(built), "%s: a copy is the same call" % built.name)
+
+
+func test_def_double_mirror() -> void:
+	var d := _full_call()
+	var before := _all_of(d)
+	var m := d.mirrored()
+	_ok(_all_of(d) == before, "flipping a call leaves it alone")
+	_ok(m.id == d.id and m.src == "own" and m.own and m.shown == d.shown and m.to_strength, "the flipped call is still the same call")
+	_ok(m.name == d.name and m.formation == d.formation and m.blurb == d.blurb, "by the same name")
+	for role: String in FC.DEF_ROLES:
+		var from: String = DefPlayData.SWAP.get(role, role)
+		var was: Vector2 = d.positions[from]
+		_ok((m.positions[role] as Vector2).is_equal_approx(Vector2(-was.x, was.y)), "%s stands across the ball from where %s stood" % [role, from])
+		_ok(m.assign[role]["type"] == d.assign[from]["type"], "%s has %s's job" % [role, from])
+	_ok((m.assign["DE2"]["at"] as Vector2).is_equal_approx(Vector2(6.0, 7.5)) and m.assign["DE2"]["dropper"], "the end who drops, drops on the other side")
+	_ok(m.assign["DT1"]["gap"] == -3 and m.assign["DT1"]["stunt"]["job"] == "penetrate", "the tackle who goes first goes through the other C gap")
+	_ok(m.assign["DT2"]["gap"] == -1 and m.assign["DT2"]["stunt"]["behind"] == "DT1", "and the one who loops comes round behind him")
+	_ok(m.assign["MLB"]["target"] == "RB" and m.assign["MLB"]["stunt"]["gap"] == -1, "a green dog keeps his man and comes through the gap across the ball")
+	var box: Array[String] = ["DE2", "DT2", "DT1", "DE1", "WLB", "MLB"]
+	_ok(m.box == box, "the box is the same men %s" % [m.box])
+	_ok(_same_job(m.tech, {"DE2": "R5", "DT1": "L3", "MLB": "00", "SLB": "9"}), "a technique goes with the job, on the other side; one with no side keeps none %s" % [m.tech])
+	_ok(_same_job(m.place, {"DT2": "spot", "CB1": "spot", "SS": "man"}), "a pinned lineman's place goes with his job %s" % [m.place])
+	_ok(m.fits.has("DE2") and _same_job(m.fits["DE2"], {"kind": "gap", "gap": 3, "take": "dent"}) and m.fits["DE2"]["gap"] is int, "a chosen run fit is in the gap across the ball %s" % [m.fits])
+	_ok(_same_job(m.fits["SS"], {"kind": "force", "gap": -1, "take": "box"}) and not m.fits.has("DE1"), "for a man who is not a lineman too")
+	_ok(m.stunt["toward"] == -1 and _same_set(m.stunt["men"].keys(), ["DT1", "DT2", "DE2", "MLB"]), "the package is turned round with the call %s" % [m.stunt["men"].keys()])
+	_ok(_same_job(m.stunt["men"]["DT2"], {"job": "loop", "gap": -1, "delay": 0.45, "behind": "DT1", "path": "loop"}), "with its looper behind his partner")
+	_ok(m.stunt["men"]["DE2"]["to"] == "vhook_right" and m.stunt["men"]["MLB"]["target"] == "RB", "its zone on the other side, and the same man to watch")
+	_ok(DefPlayData.mirror_tech("L2i") == "R2i" and DefPlayData.mirror_tech("R30") == "L30" and DefPlayData.mirror_tech("4i") == "4i", "a technique changes sides only if it names one")
+
+	# The end who covers the tight end has to be the one who lines up over
+	# him. The alignment used to stay with the man it was written for, so
+	# after a flip the end who rushed stood out over the tight end and the
+	# one covering him did not.
+	_ok(_same_job(m.assign["DE1"], {"type": "man", "target": "Y"}) and m.assign["DE2"]["type"] == "zone", "flipped, the left end has the tight end")
+	_ok(m.align.has("DE1") and not m.align.has("DE2"), "and his place over him came across with the job")
+	_ok(_same_job(m.align["DE1"], d.align["DE2"]) and _same_job(m.align["CB1"], d.align["CB1"]) and m.align.size() == d.align.size(), "as it was written; nobody else's has moved")
+	var plain := d.copy()
+	plain.tech = {}
+	plain.place = {}
+	var off := OffensePlaybook.inside_zone().mirrored()
+	var te: Vector2 = off.positions["Y"]
+	var spots := plain.mirrored().resolve(off)
+	_ok((spots["DE1"] as Vector2).is_equal_approx(Vector2(te.x - signf(te.x) * 0.5, 2.0)), "so he lines up over the tight end %s" % [spots["DE1"]])
+	_ok(is_equal_approx((spots["DE2"] as Vector2).y, 0.9) and absf((spots["DE2"] as Vector2).x - te.x) > 3.0, "and the other end stays down on the line %s" % [spots["DE2"]])
+
+	var back := m.mirrored()
+	for n: String in _fields(d):
+		_ok(_same_job(back.get(n), d.get(n)), "flipped twice, `%s` is as it was" % n)
+	_ok(_all_of(d) == before, "and the call was never touched")
+
+
+func test_place_and_rebox() -> void:
+	var gun := OffensePlaybook.slants()
+	var d := DefensePlaybook.cover_1()
+	var usual := d.resolve(gun)
+	var x: Vector2 = gun.positions["X"]
+	_ok(absf((usual["CB1"] as Vector2).x - x.x) < 1.0, "a man corner lines up over his man")
+
+	# Where the player put him.
+	var pinned := d.copy()
+	pinned.positions["CB1"] = Vector2(-12.0, 7.0)
+	pinned.place["CB1"] = DefPlayData.PLACE_SPOT
+	_ok(pinned.resolve(gun)["CB1"] == Vector2(-12.0, 7.0), "unless the play pins him to his spot")
+	_ok(pinned.mirrored().resolve(gun.mirrored())["CB1"] == Vector2(12.0, 7.0), "which is across the field when the play is flipped")
+	var wide := gun.copy()
+	wide.positions["RB"] = Vector2(12.0, -1.5)
+	_ok(d.resolve(wide)["MLB"] == Vector2(11.5, 5.0), "whoever has the back goes out wide with him")
+	var home := d.copy()
+	home.place["MLB"] = DefPlayData.PLACE_SPOT
+	_ok(home.resolve(wide)["MLB"] == d.positions["MLB"], "but not a man pinned to his spot")
+
+	# Two men on one spot: the one who is pinned is not the one backed off.
+	var two := d.copy()
+	two.positions["SS"] = two.positions["FS"]
+	two.align.erase("SS")
+	two.assign["SS"] = DefAssign.build("deep_half_right")
+	var fs: Vector2 = two.positions["FS"]
+	var loose := two.resolve(gun)
+	_ok(loose["FS"] == fs and (loose["SS"] as Vector2).y > fs.y + 1.0, "two men on one spot: the later one backs off")
+	two.place["SS"] = DefPlayData.PLACE_SPOT
+	var held := two.resolve(gun)
+	_ok(held["SS"] == fs and (held["FS"] as Vector2).y > fs.y + 1.0, "a pinned man keeps the spot and the other backs off %s %s" % [held["SS"], held["FS"]])
+
+	# Over his man.
+	var h: Vector2 = gun.positions["H"]
+	var loose_man := d.copy()
+	loose_man.align.erase("WLB")
+	_ok(loose_man.resolve(gun)["WLB"] == Vector2(h.x - signf(h.x) * 0.5, 5.0), "a man with no place of his own goes out with a slot receiver, five yards off")
+	var tight := OffensePlaybook.inside_zone()
+	var y: Vector2 = tight.positions["Y"]
+	var on_y := d.copy()
+	on_y.align.erase("SS")
+	_ok(on_y.resolve(tight)["SS"] == d.positions["SS"], "and stays put when his man is in tight")
+	on_y.place["SS"] = DefPlayData.PLACE_MAN
+	var over := DefPlayData.over_man("Y", d.positions["SS"])
+	_ok(_same_job(over, {"over": "Y", "depth": 9.0, "shade": 0.5}), "over his man means across from him, at his own depth within reason %s" % [over])
+	_ok(on_y.resolve(tight)["SS"] == Vector2(y.x - signf(y.x) * 0.5, 9.0), "a man told to line up over his man does, wherever that man is %s" % [on_y.resolve(tight)["SS"]])
+	var zone := DefensePlaybook.cover_3()
+	zone.place["MLB"] = DefPlayData.PLACE_MAN
+	_ok(zone.resolve(gun)["MLB"] == zone.positions["MLB"], "a zone defender has no man to line up over")
+
+	# A technique holds a man too, and nothing is said about it yet.
+	var notes: Array[String] = []
+	var teched := d.copy()
+	teched.tech["WLB"] = "L30"
+	_ok(teched.resolve(gun, notes)["WLB"] == d.positions["WLB"] and usual["WLB"] != d.positions["WLB"], "a man with a technique does not go out over a receiver")
+	_ok(notes.is_empty(), "lining up says nothing when there is nothing to say")
+
+	# The box.
+	_ok(FootballMatch.BOX_DEPTH == DefFormations.BOX_DEPTH and FootballMatch.BOX_HALF == DefFormations.BOX_HALF, "the match counts the box the way a formation does")
+	var seven: Array[String] = ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB"]
+	var eight: Array[String] = ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB", "SS"]
+	var four: Array[String] = ["DE1", "DT1", "DT2", "DE2"]
+	var named_box: Array[String] = ["DE1", "DT1", "DT2", "DE2", "MLB", "SS"]
+	_ok(DefFormations.default_box(DefFormations.base()) == seven, "4-3 Base: the front seven are in the box")
+	_ok(DefFormations.default_box(DefFormations.pressure()) == eight, "4-3 Pressure: and the strong safety")
+	_ok(DefFormations.default_box(DefFormations.prevent()) == four, "Prevent: only the linemen")
+	var shaped := DefFormations.shaped()
+	_ok(shaped.size() == DefFormations.built_in().size() and shaped[0]["name"] == "4-3 Base" and shaped[0]["positions"] == DefFormations.base(), "the built-in formations come as formations")
+	_ok(not shaped[0].has("box") and not shaped[0].has("tech") and DefFormations.box_of(shaped[0]) == seven, "with the box left to where they stand")
+	var mine := DefFormations.make("Mine", DefFormations.base(), ["SS", "MLB"], {"DT1": "L1"})
+	_ok(DefFormations.box_of(mine) == named_box, "a formation can name its box; the linemen are always in it %s" % [DefFormations.box_of(mine)])
+	_ok(DefFormations.warnings(DefFormations.base()).is_empty() and DefFormations.warnings(DefFormations.prevent()).is_empty(), "four to nine in the box is nothing to remark on")
+	_ok(DefFormations.warnings(DefFormations.base(), ["DE1", "DT1", "DE2"]).size() == 1, "three is")
+	_ok(DefFormations.warnings(DefFormations.base(), FC.DEF_ROLES.slice(0, 10)).size() == 1, "and so is ten")
+	_ok(DefFormations.validate(DefFormations.base()).is_empty(), "but neither makes a formation illegal")
+
+	# Changing a play's formation: the box goes to the new spots, the rest stay.
+	var call := DefensePlaybook.cover_3()
+	var up := DefFormations.make("4-3 Pressure", DefFormations.pressure())
+	var moved := DefFormations.rebox(call.positions, [], up)
+	var to: Dictionary = moved["positions"]
+	_ok(moved["box"] == eight and to.size() == 11, "onto 4-3 Pressure: its box")
+	for role: String in moved["box"]:
+		_ok(to[role] == DefFormations.pressure()[role], "%s goes to the new formation's spot" % role)
+	for role: String in ["CB1", "CB2", "FS"]:
+		_ok(to[role] == call.positions[role] and to[role] != DefFormations.pressure()[role], "%s stays where the play had him" % role)
+	_ok("SS" in moved["unplace"] and "CB1" not in moved["unplace"] and "SS" in moved["taken"] and "FS" not in moved["taken"], "a man who joins the box loses a place of his own %s" % [moved["unplace"]])
+	var deep := DefFormations.make("Prevent", DefFormations.prevent())
+	var out := DefFormations.rebox(to, moved["box"], deep)
+	for role: String in ["WLB", "MLB", "SLB", "SS"]:
+		_ok(out["positions"][role] == DefFormations.prevent()[role], "%s leaves the box for the new formation's spot" % role)
+	_ok(out["positions"]["FS"] == call.positions["FS"] and out["box"] == four and "SS" not in out["unplace"], "and those who were never in it still have not moved")
+	var named := DefFormations.rebox(call.positions, [], mine)
+	_ok(_same_job(named["tech"], {"DT1": "L1"}) and "DT1" in named["taken"] and named["positions"]["WLB"] == DefFormations.base()["WLB"], "a formation's techniques come with its spots %s" % [named["tech"]])
+	_ok(named["positions"]["SS"] == DefFormations.base()["SS"] and named["positions"]["CB1"] == call.positions["CB1"], "for the box it names")
+
+	# Jobs by side, and the nearest zone to a spot.
+	for id: String in DefAssign.ids():
+		var across := DefAssign.other_side(id)
+		_ok(DefAssign.is_valid(across) and DefAssign.other_side(across) == id, "%s has an other side, and back" % id)
+		_ok((across != id) == (id.ends_with("_left") or id.ends_with("_right")), "%s: only a job with a side changes" % id)
+	_ok(DefAssign.other_side("hook_left") == "hook_right" and DefAssign.other_side("deep_half_right") == "deep_half_left", "left for right")
+	_ok(DefAssign.other_side("robber_left") == "robber_left", "a job nobody knows is left as it is")
+	_ok(DefAssign.nearest_zone(Vector2(-16.0, 4.0)) == "flat_left" and DefAssign.nearest_zone(Vector2(11.0, 15.0)) == "deep_half_right", "the nearest zone to a spot")
+	_ok(DefAssign.nearest_zone(Vector2(0.0, 14.2)) == "deep_third_mid" and DefAssign.nearest_zone(Vector2(-6.0, 7.5)) == "hook_left", "is never one with rules of its own")
+
+
+func test_stunt_package_rules() -> void:
+	var off := OffensePlaybook.inside_zone()
+	var c3 := DefensePlaybook.cover_3()
+	var c1 := DefensePlaybook.cover_1()
+	var at3 := c3.resolve(off)
+	var at1 := c1.resolve(off)
+
+	# What cannot be done.
+	for job: String in ["penetrate", "slant", "loop"]:
+		var up := StuntPackage.fit({"name": "t", "toward": 0, "men": {"MLB": {"job": job, "gap": 1, "behind": "DT2"}}}, c3, at3)
+		_ok(not up["ok"] and "MLB is off the line" in up["why"][0], "a linebacker cannot %s: he is not on the line %s" % [job, up["why"]])
+	var alone := StuntPackage.fit({"name": "t", "toward": -1, "men": {"DE1": {"job": "loop", "gap": -1}}}, c3, at3)
+	_ok(not alone["ok"] and "DE1" in alone["why"][0], "a loop needs a man to come round %s" % [alone["why"]])
+	var tex := StuntPackage.package("tex")
+	_ok(StuntPackage.fit(tex, c3, at3)["ok"], "Tex fits the left side of the base front")
+	var far := StuntPackage.fit(StuntPackage.mirror(tex), c3, at3)
+	_ok(not far["ok"] and "DE2" in far["why"][0] and (at3["DE2"] as Vector2).distance_to(at3["DT2"]) > StuntPackage.BEHIND_REACH, "but the wide end on the right is too far from his tackle %s" % [far["why"]])
+	var no_rush := StuntPackage.fit({"name": "t", "toward": 0, "men": {"MLB": {"job": "drop", "to": "hook_mid"}}}, c3, at3)
+	_ok(not no_rush["ok"] and "MLB" in no_rush["why"][0], "only a rusher can drop out %s" % [no_rush["why"]])
+	var few := StuntPackage.fit({"name": "t", "toward": 0, "men": {"DE1": {"job": "drop", "to": "flat_left"}, "DE2": {"job": "drop", "to": "flat_right"}}}, c3, at3)
+	_ok(not few["ok"] and (few["why"] as Array).size() == 1, "two rushers are too few %s" % [few["why"]])
+	var crowd := {}
+	for role: String in ["WLB", "MLB", "SLB", "SS", "FS"]:
+		crowd[role] = {"job": "blitz"}
+	var many := StuntPackage.fit({"name": "t", "toward": 0, "men": crowd}, c3, at3)
+	_ok(not many["ok"] and (many["why"] as Array).size() == 1, "and nine too many %s" % [many["why"]])
+	crowd.erase("FS")
+	_ok(StuntPackage.fit({"name": "t", "toward": 0, "men": crowd}, c3, at3)["ok"], "eight can still be played")
+	var dog := {"name": "t", "toward": 0, "men": {"SLB": {"job": "green_dog"}}}
+	var nobody := StuntPackage.fit(dog, c3, at3)
+	_ok(not nobody["ok"] and "SLB" in nobody["why"][0], "a green dog needs a man %s" % [nobody["why"]])
+	dog["men"]["SLB"]["target"] = "Y"
+	_ok(StuntPackage.fit(dog, c3, at3)["ok"], "one the package gives him")
+	_ok(StuntPackage.fit({"name": "t", "toward": 0, "men": {"MLB": {"job": "green_dog"}}}, c1, at1)["ok"], "or the one he has in the call")
+
+	# A man is only ever sent to a gap there is a place for.
+	var placed: Array[int] = []
+	for g in range(-9, 10):
+		var read := StuntPackage.clean({"name": "t", "toward": 0, "men": {"MLB": {"job": "blitz", "gap": g}, "DT1": {"job": "penetrate", "gap": float(g)}}})
+		var taken: bool = read["ok"]["men"].get("MLB", {}).has("gap")
+		_ok(taken == RushFront.GAP_X.has(absi(g)) and taken == StuntPackage.is_gap(g) and taken == read["ok"]["men"].get("DT1", {}).has("gap"), "gap %d is %s" % [g, "one a man can be sent to" if taken else "not understood"])
+		if taken:
+			placed.append(g)
+			_ok(is_finite(RushFront.gap_x(g)) and signf(RushFront.gap_x(g)) == signf(g) and RushFront.gap_name(g) != "", "and there is a place for it along the line")
+			_ok(read["ok"]["men"]["MLB"]["gap"] == g and typeof(read["ok"]["men"]["DT1"]["gap"]) == TYPE_INT and (read["rest"] as Dictionary).is_empty(), "it is read whole")
+		else:
+			_ok(read["ok"]["men"]["MLB"] == {"job": "blitz"} and read["rest"]["men"]["MLB"] == {"gap": g}, "the man still comes, by the gap he would pick himself, and what was written is kept %s" % [read["rest"]])
+			_ok(StuntPackage.whole(read["ok"], read["rest"])["men"]["MLB"] == {"job": "blitz", "gap": g}, "to be written back as it was")
+			var sent: Dictionary = StuntPackage.fit({"name": "t", "toward": 0, "men": {"MLB": {"job": "blitz", "gap": g}}}, c3, at3)
+			_ok(not sent["ok"] and "MLB is sent to a gap that is not there." in sent["why"], "and a package put together by hand that sends him there cannot be played %s" % [sent["why"]])
+	_ok(placed == [-4, -3, -2, -1, 1, 2, 3, 4], "which is the four gaps on each side %s" % [placed])
+	for odd: Variant in [1.5, "2", null, [1], INF, NAN]:
+		_ok(not StuntPackage.is_gap(odd), "%s is no gap" % [odd])
+	for id: String in StuntPackage.BUILT_IN:
+		for role: String in StuntPackage.package(id)["men"]:
+			var man: Dictionary = StuntPackage.package(id)["men"][role]
+			_ok(not man.has("gap") or StuntPackage.is_gap(man["gap"]), "%s: %s is sent to a gap there is" % [id, role])
+	# What was understood of a man is never written over by what was kept.
+	var put_back: Dictionary = StuntPackage.whole(
+		{"name": "t", "toward": 1, "men": {"MLB": {"job": "blitz", "gap": 2}, "FS": {"job": "blitz", "gap": 1}}},
+		{"colour": "red", "men": {"MLB": {"gap": 9, "speed": "fast"}, "FS": "teleport", "SS": {"job": "spy"}}})
+	_ok(put_back["men"]["MLB"] == {"job": "blitz", "gap": 2, "speed": "fast"} and put_back["men"]["FS"] == {"job": "blitz", "gap": 1} and put_back["men"]["SS"] == {"job": "spy"} and put_back["colour"] == "red",
+		"put back together, a package has the values that were understood, and the kept ones only where there were none %s" % [put_back])
+
+	# What it costs: said, never refused.
+	var same_gap := StuntPackage.fit({"name": "t", "toward": 0, "men": {"MLB": {"job": "blitz", "gap": -1}, "WLB": {"job": "blitz", "gap": -1}}}, c3, at3)
+	_ok(same_gap["ok"] and _noted(same_gap, "both rush the left A gap"), "two men through one gap is allowed, and noted %s" % [same_gap["notes"]])
+	var pinch := StuntPackage.fit(StuntPackage.package("pinch"), c3, at3)
+	_ok(pinch["ok"] and _noted(pinch, "outside on the left") and _noted(pinch, "outside on the right"), "a pinch gives up both edges %s" % [pinch["notes"]])
+	var fire := StuntPackage.package("fire_zone_strong")
+	var zone_fire := StuntPackage.fit(fire, c3, at3)
+	_ok(zone_fire["ok"] and _noted(zone_fire, "left B gap") and not _noted(zone_fire, "Nobody has"), "a tackle who drops leaves his gap %s" % [zone_fire["notes"]])
+	var man_fire := StuntPackage.fit(fire, c1, at1)
+	_ok(man_fire["ok"] and _noted(man_fire, "Nobody has RB"), "a blitzer leaves his man %s" % [man_fire["notes"]])
+	var roof := StuntPackage.fit({"name": "t", "toward": 0, "men": {"FS": {"job": "blitz", "gap": 2}}}, c1, at1)
+	_ok(roof["ok"] and _noted(roof, "deep"), "and the last deep man leaves the top open %s" % [roof["notes"]])
+	_ok((StuntPackage.fit(StuntPackage.package("green_dog"), c1, at1)["notes"] as Array).is_empty(), "a package that takes nothing away has nothing to say")
+
+	# The other side of the same call, and the same call the other way round.
+	var mixed := {"name": "Mixed", "toward": -1, "men": {
+		"DT1": {"job": "penetrate", "gap": -3},
+		"DE1": {"job": "loop", "gap": -1, "delay": 0.45, "behind": "DT1", "path": "loop"},
+		"WLB": {"job": "blitz", "gap": -2},
+		"MLB": {"job": "green_dog", "gap": -1, "target": "RB"},
+		"DE2": {"job": "drop", "to": "vhook_right"},
+		"FS": {"job": "cover", "target": "H"},
+	}}
+	var written := var_to_str(mixed)
+	var other := StuntPackage.mirror(mixed)
+	_ok(var_to_str(mixed) == written, "mirroring a package leaves it alone")
+	_ok(other["toward"] == 1 and other["name"] == "Mixed" and _same_set(other["men"].keys(), ["DT2", "DE2", "SLB", "MLB", "DE1", "SS"]), "the other side: everybody's opposite number %s" % [other["men"].keys()])
+	_ok(_same_job(other["men"]["DE2"], {"job": "loop", "gap": 1, "delay": 0.45, "behind": "DT2", "path": "loop"}), "with the gaps across the ball and the same partner")
+	_ok(other["men"]["SLB"]["gap"] == 2 and other["men"]["DE1"]["to"] == "vhook_left" and other["men"]["SS"]["target"] == "H", "the zone across the field, the same receiver")
+	_ok(_same_job(StuntPackage.mirror(other), mixed), "and back again")
+	var turned := StuntPackage.flipped(mixed)
+	_ok(turned["toward"] == 1 and _same_set(turned["men"].keys(), ["DT2", "DE2", "WLB", "MLB", "DE1", "FS"]), "in a flipped call only the linemen trade %s" % [turned["men"].keys()])
+	_ok(turned["men"]["WLB"]["gap"] == 2 and turned["men"]["DE2"]["behind"] == "DT2" and turned["men"]["DE1"]["to"] == "vhook_left", "though every gap and zone is across the ball")
+	_ok(_same_job(StuntPackage.flipped(turned), mixed) and StuntPackage.flipped({}).is_empty(), "and back again; no package stays no package")
+
+	# Laying one over a call.
+	var before := _all_of(c1)
+	var laid := StuntPackage.apply(c1, mixed, -1)
+	_ok(laid != c1 and _all_of(c1) == before and c1.stunt.is_empty(), "laying a package over a call makes a new call")
+	_ok(laid.name == c1.name and laid.formation == c1.formation and _same_job(laid.positions, c1.positions) and _same_job(laid.align, c1.align), "which is the same call otherwise")
+	_ok(_same_job(laid.assign["DT1"], {"type": "rush", "gap": -3, "stunt": {"job": "penetrate", "delay": 0.0, "behind": "", "path": "straight"}}), "the man who goes first %s" % [laid.assign["DT1"]])
+	_ok(_same_job(laid.assign["DE1"], {"type": "rush", "gap": -1, "stunt": {"job": "loop", "delay": 0.45, "behind": "DT1", "path": "loop"}}), "the looper %s" % [laid.assign["DE1"]])
+	_ok(laid.assign["WLB"]["type"] == "rush" and laid.assign["WLB"]["gap"] == -2 and laid.assign["WLB"]["stunt"]["job"] == "blitz", "the blitzer")
+	_ok(_same_job(laid.assign["MLB"], {"type": "man", "target": "RB", "stunt": {"job": "green_dog", "gap": -1}}), "the green dog keeps his man %s" % [laid.assign["MLB"]])
+	var dropped: Dictionary = DefAssign.build("vhook_right")
+	dropped["dropper"] = true
+	_ok(_same_job(laid.assign["DE2"], dropped), "the dropper has his zone %s" % [laid.assign["DE2"]])
+	_ok(_same_job(laid.assign["FS"], {"type": "man", "target": "H"}) and _same_job(laid.assign["CB1"], c1.assign["CB1"]), "the man who covers for him, and nobody else")
+	_ok(_same_job(laid.stunt, mixed), "the call remembers what was laid over it")
+	(laid.stunt["men"] as Dictionary).clear()
+	_ok(var_to_str(mixed) == written, "as a copy of its own")
+	_ok(laid.validate().is_empty() and StuntPackage.rushers(laid.assign) == 4, "and it is a call that can be played: three linemen and a linebacker come")
+	var right := StuntPackage.apply(c1, mixed, 1)
+	_ok(right.assign["DT2"]["gap"] == 3 and right.assign["SLB"]["gap"] == 2 and right.stunt["toward"] == 1, "wanted on the right, it is mirrored first")
+	_ok(_same_job(StuntPackage.apply(c1, mixed, 0).assign, laid.assign), "with no side given it goes on as drawn")
+	var both := StuntPackage.apply(c3, StuntPackage.package("pinch"), 1)
+	_ok(both.assign["DE1"]["gap"] == -2 and both.stunt["toward"] == 0, "one that is the same both ways is never mirrored")
+	var loose := StuntPackage.apply(c1, {"name": "t", "toward": 0, "men": {"SLB": {"job": "delay"}}}, 0)
+	_ok(not loose.assign["SLB"].has("gap") and is_equal_approx(loose.assign["SLB"]["stunt"]["delay"], StuntPackage.LATE_DELAY), "a gap nobody chose is left to where he stands; a delay nobody chose is the usual one")
+	var gaps := RushFront.assign(laid.resolve(off), laid.assign, off.positions)
+	_ok(gaps["DT1"]["gap"] == -3 and gaps["DE1"]["gap"] == -1 and gaps["WLB"]["gap"] == -2 and not gaps.has("DE2") and not gaps.has("MLB"), "on the field the rushers have the package's gaps")
+
+	# Reading one from a file.
+	var raw := {"name": "Tex", "toward": 1.0, "colour": "red", "men": {
+		"DT2": {"job": "penetrate", "gap": 3.0, "order": 1.0},
+		"DE2": {"job": "loop", "gap": 1.0, "delay": 0.45, "behind": "DT2", "path": [[1.9, 0.6]]},
+		"MLB": {"job": "spy", "on": "QB"},
+		"DE1": {"job": "drop", "to": "robber_left"},
+		"WLB": {"job": "delay", "gap": -9.0, "delay": 0.8},
+		"SLB": {"job": "blitz", "gap": 2.0, "delay": 0.3},
+		"K": {"job": "blitz", "gap": 1.0},
+	}}
+	var as_read := var_to_str(raw)
+	var read := StuntPackage.clean(raw)
+	var ok: Dictionary = read["ok"]
+	var rest: Dictionary = read["rest"]
+	_ok(var_to_str(raw) == as_read, "reading a package leaves what was read alone")
+	_ok(ok["name"] == "Tex" and ok["toward"] == 1 and ok["toward"] is int and _same_set(ok["men"].keys(), ["DT2", "DE2", "WLB", "SLB"]), "what is understood: %s" % [ok["men"].keys()])
+	_ok(_same_job(ok["men"]["DT2"], {"job": "penetrate", "gap": 3}) and ok["men"]["DT2"]["gap"] is int and ok["men"]["DT2"].size() == 2, "a man's job and his gap %s" % [ok["men"]["DT2"]])
+	_ok(_same_job(ok["men"]["DE2"], {"job": "loop", "gap": 1, "delay": 0.45, "behind": "DT2"}), "without a path that is not one this version knows %s" % [ok["men"]["DE2"]])
+	_ok(_same_job(ok["men"]["WLB"], {"job": "delay", "delay": 0.8}) and _same_job(ok["men"]["SLB"], {"job": "blitz", "gap": 2}), "or a gap there is no such thing as, or a wait his job has no use for")
+	_ok(_same_set(rest.keys(), ["colour", "men"]) and _same_set(rest["men"].keys(), ["DT2", "DE2", "MLB", "DE1", "WLB", "SLB", "K"]), "everything else is kept %s" % [rest["men"].keys()])
+	_ok(_same_job(rest["men"]["MLB"], {"job": "spy", "on": "QB"}) and _same_job(rest["men"]["DE1"], {"job": "drop", "to": "robber_left"}) and _same_job(rest["men"]["K"], raw["men"]["K"]), "a man whose job is not known, complete")
+	_ok(_same_job(rest["men"]["DT2"], {"order": 1.0}) and _same_job(rest["men"]["WLB"], {"gap": -9.0}) and _same_job(rest["men"]["DE2"], {"path": [[1.9, 0.6]]}) and _same_job(rest["men"]["SLB"], {"delay": 0.3}), "and the one thing about a man that was not")
+	_ok(_same_job(StuntPackage.whole(ok, rest), raw), "put back together it is what was read")
+	_ok(StuntPackage.fit(ok, c3, at3)["ok"] == false and StuntPackage.fit(ok, c3, at3)["why"].size() == 1, "what was understood can be checked like any package: the wide end again")
+	var junk := StuntPackage.clean("tex")
+	_ok((junk["ok"] as Dictionary).is_empty() and junk["rest"] is String and StuntPackage.whole(junk["ok"], junk["rest"]) is String, "something that is no package at all is kept as it came")
+	var bare := StuntPackage.clean({"men": []})
+	_ok(_same_job(bare["ok"], {"name": "", "toward": 0, "men": {}}) and _same_job(bare["rest"], {"men": []}), "and a package with nothing in it has a name, a side and no men")
+
+	# The ones that come with the game.
+	var calls := DefensePlaybook.for_people()
+	var labels := {}
+	var built := StuntPackage.built_in()
+	_ok(built.size() == StuntPackage.BUILT_IN.size() and StuntPackage.package("no_such").is_empty(), "the built-in packages")
+	for id: String in ["tex", "tt", "fire_zone_strong", "green_dog"]:
+		_ok(StuntPackage.BUILT_IN.has(id), "%s is one of them" % id)
+	for id: String in StuntPackage.BUILT_IN:
+		var pkg := StuntPackage.package(id)
+		labels[String(pkg["name"]).to_lower()] = true
+		var checked := StuntPackage.clean(pkg)
+		_ok(_same_job(checked["ok"], pkg) and (checked["rest"] as Dictionary).is_empty(), "%s is written the way packages are" % id)
+		var fits: Array[String] = []
+		for d: DefPlayData in calls:
+			for o: PlayData in [off, OffensePlaybook.slants()]:
+				if StuntPackage.fit(pkg, d, d.resolve(o))["ok"] and d.name not in fits:
+					fits.append(d.name)
+					var made := StuntPackage.apply(d, pkg, 0)
+					_ok(made.validate().is_empty() and _same_job(made.mirrored().mirrored().assign, made.assign), "%s over %s can be played either way round" % [id, d.name])
+		var fronts := _formations_of(calls, fits)
+		_ok(fronts.has("4-3 Base") and fronts.has("4-3 Pressure"), "%s fits calls from both fronts in the playbook %s" % [id, fits])
+		(pkg["men"] as Dictionary).clear()
+		_ok(not (StuntPackage.package(id)["men"] as Dictionary).is_empty(), "%s: what is handed out is a copy" % id)
+	_ok(labels.size() == StuntPackage.BUILT_IN.size(), "no two share a name")
+	var five := StuntPackage.apply(c3, fire, 0)
+	_ok(StuntPackage.rushers(five.assign) == 5 and five.assign["DT1"]["dropper"] and five.assign["DT1"]["type"] == "zone", "the fire zone: five come and a tackle drops")
+
+
+func _noted(fit: Dictionary, part: String) -> bool:
+	for note: String in fit["notes"]:
+		if part in note:
+			return true
+	return false
+
+
+## The formations a list of call names is from.
+func _formations_of(calls: Array[DefPlayData], names: Array[String]) -> Dictionary:
+	var out := {}
+	for d: DefPlayData in calls:
+		if d.name in names:
+			out[d.formation] = true
+	return out
+
+
+func test_overlay_seam() -> void:
+	var p := OffensePlaybook.slants()
+	var d := DefensePlaybook.cover_3()
+	var before := _all_of(d)
+	var g := _with_person(511, p, d)
+	var me := g.input as Chooser
+	me.snap = false
+	_ok(g.def_packages.is_empty(), "a match is handed its packages; it has none of its own")
+	_ok(g.def_overlay.is_plain() and DefOverlay.plain().is_plain(), "nothing has been chosen at the line")
+	_ok(g.def_called == d and g.def_play == d, "so the defense plays the playbook's own call")
+
+	# A package at the line.
+	var fire := StuntPackage.package("fire_zone_strong")
+	var state := g.rng.state
+	g.def_overlay.stunt = fire
+	g.def_overlay.stunt_side = 1
+	_ok(not g.def_overlay.is_plain(), "a package is something chosen")
+	g._lay_defense()
+	_ok(g.def_called == d and _all_of(d) == before, "the call itself is not touched")
+	_ok(g.def_play != d and _all_of(g.def_play) == _all_of(StuntPackage.apply(d, fire, 1)), "what is played has the package laid over it")
+	_ok(g.def_play.assign["SLB"]["gap"] == 2 and g.def_play.assign["MLB"]["gap"] == -1 and g.def_play.assign["DT1"].get("dropper", false), "two linebackers come and a tackle drops")
+	_ok(_same_job(g.def_play.stunt, fire), "and the call played knows its package")
+	var laid := _all_of(g.def_play)
+
+	# It goes over with the call when the offense flips, and comes back.
+	_run(g, 0.7)
+	_ok(g.flip_play(), "the offense flips")
+	_ok(g.def_called == d and _all_of(d) == before and _same_job(g.def_overlay.stunt, fire), "the call and the choice are as they were")
+	_ok(_all_of(g.def_play) == _all_of(StuntPackage.apply(d, fire, 1).mirrored()), "and the package is on the other side with the call")
+	_ok(g.def_play.assign["SLB"]["gap"] == -2 and g.def_play.assign["DT2"].get("dropper", false) and g.def_play.assign["DT1"]["type"] == "rush", "the blitz from the new strong side, the other tackle dropping")
+	var sam := (g.def_by_role["SLB"] as Player).brain as DefenderBrain
+	var tackle := (g.def_by_role["DT2"] as Player).brain as DefenderBrain
+	_ok(sam.kind == DefenderBrain.Kind.RUSH and sam.gap == -2 and tackle.kind == DefenderBrain.Kind.ZONE, "which is what they have been told to do")
+	_run(g, 5.0)
+	_ok(g.flip_play(), "and flips back")
+	_ok(_all_of(g.def_play) == laid and g.def_called == d, "the defense is back as it was laid")
+	_run(g, 5.0)
+
+	# A guess is about the field in front of the player: no flip turns it.
+	g.def_overlay.commit = DefOverlay.COMMIT_RUN
+	g.def_overlay.commit_side = -1
+	g.def_overlay.show_fits = true
+	g.flip_play()
+	_ok(g.def_overlay.commit == "run" and g.def_overlay.commit_side == -1 and g.def_overlay.show_fits, "a commit to the left is still to the left after a flip")
+	_run(g, 5.0)
+
+	# Laying the defense is not a roll of the dice.
+	state = g.rng.state
+	g._lay_defense()
+	g.def_overlay.stunt_side = -1
+	g._lay_defense()
+	_ok(g.def_play.assign["WLB"]["gap"] == 2 and g.def_play.assign["SLB"]["type"] == "zone", "on the call's other side it is the weak-side linebacker, here across the field")
+	g.def_overlay.clear()
+	g._lay_defense()
+	_ok(g.rng.state == state, "laying the defense draws nothing")
+	_ok(g.def_overlay.is_plain() and g.def_play != d and _all_of(g.def_play) == _all_of(d.mirrored()), "with nothing chosen it is the call, flipped")
+
+	# The next call starts clean.
+	g.def_overlay.stunt = fire
+	g.def_overlay.commit = DefOverlay.COMMIT_PASS
+	g._lay_defense()
+	_call(g, p, d)
+	_ok(g.def_overlay.is_plain() and g.def_play == d and g.def_called == d, "the next play is called with nothing chosen")
+	g.def_overlay.commit = DefOverlay.COMMIT_RUN
+	g.def_overlay.commit_side = 1
+	g._lay_defense()
+	_ok(g.def_play == d, "a guess alone changes nobody's assignment")
+	_run(g, 0.7)
+	g.flip_play()
+	_ok(g.def_play != d and g.def_called == d, "flipped, the defense plays a mirror of the call")
+	_run(g, 5.0)
+	g.flip_play()
+	_ok(g.def_play == d, "and flipped back, the playbook's own call again")
+
+	# Called against a play that is already flipped.
+	_call(g, p.mirrored(), d)
+	_ok(g.def_called == d and g.def_play != d and _all_of(g.def_play) == _all_of(d.mirrored()), "against a flipped play the call is set to its side from the start")
+	_run(g, 0.7)
+	g.flip_play()
+	_ok(g.def_play == d, "and is the playbook's own once the offense flips back")
+
+	# A call handed straight to the match is the call.
+	var other := DefensePlaybook.cover_1()
+	g.def_overlay.stunt = fire
+	g.def_play = other
+	g._setup_play()
+	_ok(g.def_called == other and g.def_play == other and g.def_overlay.is_plain(), "a call handed straight to the match is taken as it stands")
+	_run(g, 0.7)
+	g.flip_play()
+	_ok(g.def_called == other and _all_of(g.def_play) == _all_of(other.mirrored()), "and flips like any other")
+	_run(g, 5.0)
+	g.flip_play()
+	_ok(g.def_play == other, "there and back")
+	g.queue_free()
+
+	# A man in motion: the defense answers it and the package is still on.
+	var m := {"role": "H", "kind": "across", "x": 5.5}
+	var moving := OffensePlaybook.custom_pass("t", "Shotgun", Formations.shotgun(), _routes(), m)
+	var c1 := DefensePlaybook.cover_1()
+	var was := _all_of(c1)
+	var g2 := _with_person(512, moving, c1)
+	var qb := g2.input as Chooser
+	qb.snap = false
+	g2.def_overlay.stunt = fire
+	g2.def_overlay.stunt_side = 1
+	g2._lay_defense()
+	g2._brief_defense(g2.def_play.resolve(g2.play))
+	var with_fire := _all_of(g2.def_play)
+	_run(g2, 1.5)
+	_ok(g2.pre.started and g2.state == FootballMatch.State.PRE_SNAP, "a man goes in motion")
+	qb.snap = true
+	_run(g2, 8.0, func() -> bool: return g2.state == FootballMatch.State.LIVE)
+	_ok(g2.state == FootballMatch.State.LIVE, "and the ball is snapped")
+	_ok(_all_of(g2.def_play) == with_fire and not g2.def_overlay.is_plain(), "the package is still laid over the call")
+	_ok(g2.def_called == c1 and _all_of(c1) == was, "and the call is still the playbook's")
+	g2.queue_free()
+
+
+func test_play_groups() -> void:
+	var trips := Formations.shotgun()
+	trips["Y"] = Vector2(13.0, -1.5)
+	var own := [
+		{"name": "Trips", "positions": trips},
+		{"name": "Empty", "positions": Formations.shotgun()},
+		{"name": "shotgun", "positions": trips},
+		{"name": "Bunch", "positions": trips, "shown": "Bunch (mine)"},
+	]
+	var plays: Array = []
+	plays.append_array(OffensePlaybook.for_people())
+	var made := {}
+	for row: Array in [
+		["Mesh", "Trips", "own"], ["Gun Power", "Shotgun", "built"], ["Mine", "Shotgun", "own"],
+		["Old", "Gone", "lost"], ["Stale", "Vanished", "own"], ["Moved", "Trips", "built"],
+		["Late", "TRIPS", "own"], ["Back", "Singleback", "lost"], ["Tight", "Bunch", "own"],
+	]:
+		var p := PlayData.new()
+		p.name = row[0]
+		p.formation = row[1]
+		p.src = row[2]
+		p.own = true
+		p.positions = {"QB": Vector2(0.0, -5.0), "name": row[0]}
+		made[row[0]] = p
+		plays.append(p)
+	var groups := PlayGroups.build(plays, own, Formations.built_in())
+	var keys: Array = groups.map(func(grp: Dictionary) -> String: return grp["key"])
+	_ok(keys == ["b:singleback", "b:shotgun", "own:trips", "own:shotgun", "own:bunch", "lost:gone", "lost:vanished"], "the built-in formations, then mine as saved, then plays that have lost theirs %s" % [keys])
+	var by := {}
+	var total := 0
+	for grp: Dictionary in groups:
+		by[grp["key"]] = grp
+		total += (grp["plays"] as Array).size()
+		_ok(_same_set(grp.keys(), ["key", "label", "positions", "plays"]) and not (grp["plays"] as Array).is_empty(), "%s is a group with plays in it" % grp["key"])
+	_ok(total == plays.size(), "every play is in one group and only one (%d of %d)" % [total, plays.size()])
+	var gun: Array = by["b:shotgun"]["plays"]
+	_ok(by["b:shotgun"]["label"] == "Shotgun" and by["b:shotgun"]["positions"] == Formations.shotgun(), "a built-in group is the built-in formation")
+	_ok(made["Gun Power"] in gun and made["Mine"] not in gun, "a play of mine made on the built-in Shotgun is with it")
+	_ok(gun.back() == made["Gun Power"] and gun[0] is PlayData and not (gun[0] as PlayData).own, "after the built-in plays, in the order they came")
+	_ok(by["own:shotgun"]["plays"] == [made["Mine"]] and by["own:shotgun"]["label"] == "shotgun (yours)", "one made on my own formation of the same name is with that, marked as mine")
+	_ok(by["own:trips"]["plays"] == [made["Mesh"], made["Moved"], made["Late"]], "my formation's plays, however its name was typed, or wherever they were first saved")
+	_ok(by["own:trips"]["label"] == "Trips" and by["own:trips"]["positions"] == trips, "under its own name and in its own shape")
+	_ok(by["own:bunch"]["label"] == "Bunch (mine)", "or the name it says it is to be shown by")
+	_ok(made["Back"] in by["b:singleback"]["plays"], "a play that had lost its formation finds one that has turned up")
+	_ok(by["lost:gone"]["label"] == "Gone" and by["lost:gone"]["positions"] == made["Old"].positions, "a lost play's group is drawn from the play")
+	_ok(by["lost:vanished"]["plays"] == [made["Stale"]], "and a play whose formation was deleted is lost too")
+	_ok(PlayGroups.build([], own, Formations.built_in()).is_empty(), "no plays, no groups")
+
+	# The other side of the ball, and formations handed over as a list.
+	var calls: Array = []
+	calls.append_array(DefensePlaybook.for_people())
+	var nickel := DefPlayData.new()
+	nickel.name = "Cover 3"
+	nickel.formation = "Big Nickel"
+	nickel.src = "own"
+	nickel.own = true
+	nickel.positions = DefFormations.base()
+	calls.append(nickel)
+	var mine := [DefFormations.make("Big Nickel", DefFormations.prevent())]
+	var sets := PlayGroups.build(calls, mine, DefFormations.shaped())
+	var set_keys: Array = sets.map(func(grp: Dictionary) -> String: return grp["key"])
+	_ok(set_keys == ["b:4-3 base", "b:4-3 pressure", "own:big nickel"], "defensive calls group the same way; Prevent has no call and is left out %s" % [set_keys])
+	_ok((sets[0]["plays"] as Array).size() == 6 and (sets[1]["plays"] as Array).size() == 2 and sets[2]["plays"] == [nickel], "six from the base front, two from the pressure front, one of mine")
+	_ok(sets[2]["positions"] == DefFormations.prevent() and sets[0]["positions"] == DefFormations.base(), "each with its formation's spots")
+	var kicks := OffensePlaybook.punt()
+	var st := PlayGroups.build([kicks], [], Formations.built_in())
+	_ok(st.size() == 1 and String(st[0]["key"]).begins_with("b:") and st[0]["positions"] == kicks.positions, "a built-in play from a formation that is not on the list still has a built-in group")
+
+
+# ------------------------------------------------------------------ a play is known by its formation and its name
+
+## Writes a playbook file exactly as it is given, for the loader to read.
+## Returns what was written.
+func _write_book(path: String, data: Dictionary) -> String:
+	_remove_playbook(path)
+	var text := JSON.stringify(data, "\t")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(text)
+	f.close()
+	return text
+
+
+## The playbook at `path`, loaded. `later` names what a later build of the
+## game might come with, on top of what this one does: list -> names, and for
+## the two lists of plays their keys.
+func _book_at(path: String, later: Dictionary = {}) -> CustomPlaybook:
+	var book := CustomPlaybook.new(path)
+	for k: String in later:
+		(book.built[k] as Array).append_array(later[k])
+	book.load_file()
+	return book
+
+
+## What a file says, with its keys in order, so that two files can be told
+## apart by what is in them and not by how they are laid out.
+func _said(text: String) -> String:
+	var json := JSON.new()
+	return JSON.stringify(json.data, "", true) if json.parse(text) == OK else "(cannot be read)"
+
+
+func _read_book(path: String) -> Dictionary:
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(path)) == OK and json.data is Dictionary:
+		return json.data
+	return {}
+
+
+## Spots as a file has them.
+func _spots_json(positions: Dictionary) -> Dictionary:
+	var out := {}
+	for role: String in positions:
+		var at: Vector2 = positions[role]
+		out[role] = [snappedf(at.x, 0.01), snappedf(at.y, 0.01)]
+	return out
+
+
+## Where everybody in every saved play lines up, and what he does: id -> all of it.
+func _line_ups(book: CustomPlaybook) -> Dictionary:
+	var out := {}
+	var trips := OffensePlaybook.custom_pass("T", "Trips", _trips(), _routes())
+	for d: DefPlayData in book.def_play_data():
+		var all := ""
+		for n: String in _fields(d):
+			if n not in ["shown"]:
+				all += "%s=%s\n" % [n, var_to_str(d.get(n))]
+		out[d.id] = all + var_to_str(d.resolve(OffensePlaybook.slants())) + var_to_str(d.resolve(trips))
+	for p: PlayData in book.play_data():
+		var all := ""
+		for n: String in _fields(p):
+			if n not in ["shown"]:
+				all += "%s=%s\n" % [n, var_to_str(p.get(n))]
+		out[p.id] = all + var_to_str(p.at_snap())
+	return out
+
+
+## "in name [formation]" for every play in a list: whose formation each is in.
+func _whose(list: Array[Dictionary]) -> Array[String]:
+	var out: Array[String] = []
+	for e: Dictionary in list:
+		out.append("%s %s [%s]" % [e["in"], e["name"], e["formation"]])
+	return out
+
+
+func _named_in(list: Array, name: String) -> Array:
+	return list.filter(func(p: Variant) -> bool: return p.name == name)
+
+
+## A call the game might one day come with, under a name of its choosing.
+func _built_call(name: String, formation: String, positions: Dictionary) -> DefPlayData:
+	var d := DefensePlaybook.custom(name, formation, positions, _jobs())
+	d.id = "later.%s" % name.to_lower().replace(" ", "_")
+	return d
+
+
+## Whatever is in a file when the game takes a name for something of its own
+## was there first. It loads, it keeps its name, it is played as it was, and
+## it says on screen whose it is.
+func test_clash_keeps_mine() -> void:
+	var path := _temp_playbook()
+	var front := _moved(DefFormations.base(), {"FS": Vector2(0.0, 18.0), "SS": Vector2(6.0, 5.0)})
+	var curl := OffensePlaybook.curl_flat()
+	var blocks: Dictionary = _counter_spec(Formations.shotgun())["blocks"]
+	# Written by an older build, every name in it now one of the game's own.
+	var text := _write_book(path, {
+		"version": 3,
+		"formations": [{"name": "Shotgun", "positions": _spots_json(_trips())}],
+		"plays": [
+			{"name": "Slants", "formation": "Shotgun", "positions": _spots_json(_trips()), "routes": _routes(), "motion": {}},
+			{"name": curl.name, "formation": curl.formation, "positions": _spots_json(Formations.singleback()), "routes": _routes(), "motion": {}},
+		],
+		"schemes": [{"name": "Power", "blocks": blocks, "toward": -1}],
+		"def_formations": [{"name": "Prevent", "positions": _spots_json(front)}],
+		"def_plays": [
+			{"name": "Deep", "formation": "Prevent", "positions": _spots_json(front), "assigns": _jobs()},
+			{"name": "Cover 3", "formation": "4-3 Base", "positions": _spots_json(DefFormations.base()), "assigns": _jobs({"SS": "hook_mid"})},
+		],
+	})
+	_ok(curl.formation == "Singleback" and curl.id == "singleback.curl_flat", "the built-in play the saved one shares a name with is where it always was")
+	var book := _book_at(path)
+	_ok(book.problems.is_empty(), "a file full of built-in names loads without complaint %s" % [book.problems])
+	_ok(book.formations.size() == 1 and book.plays.size() == 2 and book.schemes.size() == 1 and book.def_formations.size() == 1 and book.def_plays.size() == 2, "and all of it is there")
+	_ok(book.set_aside.is_empty() and Checker.findings(_read_book(path), book).is_empty(), "nothing in it is set aside or left out %s" % [Checker.findings(_read_book(path), book)])
+	_ok(FileAccess.get_file_as_string(path) == text, "and loading does not touch the file")
+	_ok(book.formations[0].get("shown") == "Shotgun (yours)" and book.def_formations[0].get("shown") == "Prevent (yours)" and book.schemes[0].get("shown") == "Power (yours)", "a formation and a scheme of theirs with a built-in name say whose they are")
+	_ok(_whose(book.plays) == ["own Slants [Shotgun]", "built %s [Singleback]" % curl.name], "a play is in their own formation of that name before the game's %s" % [_whose(book.plays)])
+	_ok(_whose(book.def_plays) == ["own Deep [Prevent]", "built Cover 3 [4-3 Base]"], "and so is a call %s" % [_whose(book.def_plays)])
+
+	var plays := book.play_data()
+	_ok(plays[0].name == "Slants" and plays[0].shown == "" and plays[0].own and plays[0].id == "own:own\nshotgun\nslants", "their Slants is in their own Shotgun: another play from the game's")
+	_ok(CustomPlaybook.formation_shown(plays[0]) == "Shotgun (yours)", "and its formation is shown as theirs")
+	_ok(plays[1].name == curl.name and plays[1].shown == curl.name + " (yours)" and plays[1].id != curl.id, "the one that is the very play the game has is shown as theirs (%s)" % plays[1].shown)
+	var offered := OffensePlaybook.with_saved(plays)
+	_ok(_named_in(offered, "Slants").size() == 2, "both Slants are offered")
+	_ok(_named_in(offered, curl.name).size() == 1 and _named_in(offered, curl.name)[0].own, "and theirs stands in for the game's where it is the same play")
+	_ok(offered.size() == OffensePlaybook.for_people().size() + 1, "nothing else is dropped (%d)" % offered.size())
+	var calls := book.def_play_data()
+	_ok(calls[1].name == "Cover 3" and calls[1].shown == "Cover 3 (yours)" and calls[1].own and calls[1].src == "built", "their Cover 3 keeps its name, and is shown as theirs")
+	_ok(calls[1].assign["SS"]["type"] == "zone" and calls[0].formation == "Prevent" and (calls[0].positions["FS"] as Vector2).is_equal_approx(Vector2(0.0, 18.0)), "both calls are as they were drawn")
+	var called := DefensePlaybook.with_saved(calls)
+	_ok(_named_in(called, "Cover 3").size() == 1 and _named_in(called, "Cover 3")[0].own and called.size() == DefensePlaybook.for_people().size() + 1, "they are offered Cover 3 once, their version, and every other call (%d)" % called.size())
+	var groups := PlayGroups.build(called, book.def_formations, DefFormations.built_in())
+	var mine := groups.filter(func(g: Dictionary) -> bool: return g["key"] == "own:prevent")
+	_ok(mine.size() == 1 and mine[0]["label"] == "Prevent (yours)" and mine[0]["plays"].size() == 1 and mine[0]["plays"][0].name == "Deep", "their Prevent is a formation of its own on the call screen")
+
+	# What they have keeps its name when it is edited; nothing new may take one.
+	_ok(book.save_def_formation("Prevent", _moved(front, {"FS": Vector2(0.0, 17.0)}), "Prevent") == "", "their Prevent can be edited under its name")
+	_ok(book.save_def_play("Cover 3", "4-3 Base", DefFormations.base(), _jobs(), CustomPlaybook.key("built", "4-3 Base", "Cover 3")) == "" and book.def_plays.size() == 2, "and so can their Cover 3")
+	_ok(book.save_play("Slants", "Shotgun", _trips(), _routes({"X": "curl"}), CustomPlaybook.key("own", "Shotgun", "Slants")) == "" and book.plays.size() == 2, "and their Slants")
+	_ok(book.save_scheme("Power", blocks, 1) == "" and book.schemes.size() == 1, "and their scheme")
+	_ok(book.save_def_formation("4-3 Pressure", front) != "" and book.save_formation("Singleback", _trips()) != "", "a new formation still cannot take a built-in name")
+	_ok(book.save_def_play("Cover 2", "4-3 Base", DefFormations.base(), _jobs()) != "" and book.save_scheme("Counter", blocks, 1) != "", "nor a new call or scheme")
+	_ok(FileAccess.get_file_as_string(path + ".bak") == text, "the file the older build wrote is kept, to the byte")
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and int(_read_book(path).get("version", 0)) == CustomPlaybook.VERSION, "what was saved is a file of this version that loads %s" % [again.problems])
+	_ok(_whose(again.plays) == _whose(book.plays) and _whose(again.def_plays) == _whose(book.def_plays) and again.schemes.size() == 1 and again.def_formations.size() == 1, "with every play where it was")
+	_ok(not FileAccess.file_exists(path + ".bak2") and not again.will_back_up(), "and it is not backed up a second time")
+	_remove_playbook(path)
+
+	# The same for names the game has not taken yet. Each saved file is loaded
+	# as this build has it, and again as a later one would that came with a
+	# formation, a call, a play and a scheme of every name in the file.
+	var k := func(formation: String, name: String) -> String: return CustomPlaybook.key("built", formation, name)
+	var cases := {
+		"playbook_v3_under.json": {
+			"def_formations": ["4-3 Under", "Big Nickel"], "formations": ["Trips Right"], "schemes": ["My Blocks"],
+			"def_plays": [k.call("4-3 Under", "4-3 Under Cover 2"), k.call("4-3 Under", "4-3 Under Cover 3"), k.call("Big Nickel", "Big Nickel Fire")],
+			"plays": [k.call("Trips Right", "Trips Flood"), k.call("Singleback", "Single Iso"), k.call("Shotgun", "Gun Mesh")],
+		},
+		"playbook_v3_clash.json": {
+			"def_formations": ["4-3 Over", "Nickel 4-2-5", "Bear 46", "Under Front"], "formations": ["Heavy Wing"], "schemes": ["My Trap"],
+			"def_plays": [k.call("4-3 Over", "Sam Fire Zone"), k.call("Prevent", "Prevent Quarters"), k.call("Bear 46", "Bear Zero")],
+			"plays": [k.call("Singleback", "Power"), k.call("Shotgun", "Draw"), k.call("Shotgun", "RB Screen"), k.call("Heavy Wing", "Trap")],
+		},
+	}
+	for file: String in cases:
+		var raw := _fixture_json(file)
+		var copy := _fixture_copy(file)
+		if raw.is_empty() or copy == "":
+			_remove_playbook(copy)
+			continue
+		var later: Dictionary = cases[file]
+		var now := _book_at(copy)
+		var then := _book_at(copy, later)
+		_ok(then.problems.is_empty() and then.set_aside.is_empty(), "%s: a build that has taken its names still loads it without complaint %s" % [file, then.problems])
+		_ok(JSON.stringify(_book_parts(then)) == JSON.stringify(_book_parts(now)), "%s: and loads all of it, exactly as this one does" % file)
+		_ok(Checker.findings(raw, then).is_empty(), "%s: with nothing left out %s" % [file, Checker.findings(raw, then)])
+		_ok(_whose(then.plays) == _whose(now.plays) and _whose(then.def_plays) == _whose(now.def_plays), "%s: every play is in the formation it was in: theirs, where they have one of that name" % file)
+		_ok(_line_ups(then) == _line_ups(now) and _line_ups(now).size() == now.plays.size() + now.def_plays.size(), "%s: and everybody lines up and plays as before" % file)
+		for name: String in later["def_formations"]:
+			var at := CustomPlaybook.find(then.def_formations, name)
+			_ok(at >= 0 and then.def_formations[at].get("shown") == name + " (yours)" and not now.def_formations[at].has("shown"), "%s: their %s is shown as theirs" % [file, name])
+		var theirs := then.def_play_data()
+		for d: DefPlayData in theirs:
+			var same_play: bool = k.call(d.formation, d.name) in later["def_plays"] and d.src == "built"
+			_ok(d.own and d.shown == (d.name + " (yours)" if same_play else ""), "%s: %s is %s" % [file, d.name, "shown as theirs" if same_play else "shown plainly, being in a formation of their own"])
+		# The later build's own calls of those names, in its own formations of those names.
+		var shipped := DefensePlaybook.for_people()
+		for key: String in later["def_plays"]:
+			var e := now.def_plays[CustomPlaybook.find(now.def_plays, key.get_slice("\n", 2))]
+			shipped.append(_built_call(e["name"], e["formation"], e["positions"]))
+		var both := DefensePlaybook.merged(shipped, theirs)
+		var stood_in := theirs.filter(func(d: DefPlayData) -> bool: return d.shown != "").size()
+		_ok(both.size() == shipped.size() + theirs.size() - stood_in, "%s: every call of theirs is offered beside the game's, and only the very same play stands in for one (%d, %d standing in)" % [file, both.size(), stood_in])
+		for d: DefPlayData in theirs:
+			_ok(both.has(d), "%s: %s is still theirs to call" % [file, d.name])
+		var fronts := DefFormations.built_in()
+		for name: String in later["def_formations"]:
+			fronts[name] = DefFormations.base()
+		var sorted := PlayGroups.build(both, then.def_formations, fronts)
+		for name: String in later["def_formations"]:
+			var own_group := sorted.filter(func(g: Dictionary) -> bool: return g["key"] == "own:" + name.to_lower())
+			var has: int = now.def_plays.filter(func(e: Dictionary) -> bool: return e["formation"] == name).size()
+			_ok(own_group.size() == 1 and own_group[0]["label"] == name + " (yours)" and own_group[0]["plays"].size() == has and has > 0, "%s: their %s and its %d plays are a formation of their own beside the game's" % [file, name, has])
+		# And it is all still there once that build has saved the file.
+		_ok(then.save() == "" and FileAccess.get_file_as_string(copy + ".bak") == _fixture_text(file), "%s: saved by that build, the old file is kept to the byte" % file)
+		var after := _book_at(copy, later)
+		_ok(after.problems.is_empty() and JSON.stringify(_book_parts(after)) == JSON.stringify(_book_parts(now)) and _line_ups(after) == _line_ups(now), "%s: and nothing in the new one has changed %s" % [file, after.problems])
+		_remove_playbook(copy)
+
+	# The owner's own case, said plainly: a "4-3 Under" of theirs with plays
+	# in it, and a game that now has a "4-3 Under".
+	var under := _fixture_copy("playbook_v3_under.json")
+	if under != "":
+		var theirs := _book_at(under, {"def_formations": ["4-3 Under"]})
+		var kept := theirs.def_play_data().filter(func(d: DefPlayData) -> bool: return d.formation == "4-3 Under")
+		_ok(CustomPlaybook.find(theirs.def_formations, "4-3 Under") >= 0 and kept.size() == 3, "a built-in 4-3 Under drops neither their formation nor the three plays in it")
+		_ok(kept.all(func(d: DefPlayData) -> bool: return d.src == "own" and d.validate().is_empty()), "and the plays are still in theirs")
+	_remove_playbook(under)
+
+
+## Two plays may have one name when they are in different formations, on
+## either side of the ball. Each is saved, loaded, offered and called as itself.
+func test_same_name_two_formations() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var nickel := _moved(DefFormations.base(), {"FS": Vector2(0.0, 18.0), "SS": Vector2(6.0, 5.0)})
+	var key := func(src: String, formation: String, name: String) -> String: return CustomPlaybook.key(src, formation, name)
+	_ok(key.call("own", "Big Nickel", "Cover 3") == "own\nbig nickel\ncover 3" and key.call("own", "BIG nickel", "cover 3") == key.call("own", "Big Nickel", "Cover 3"), "a play is known by whose formation it is in, the formation and its name, whatever the capitals")
+	_ok(key.call("own", "Big Nickel", "Cover 3") != key.call("built", "Big Nickel", "Cover 3"), "and the same label is another formation when it is somebody else's")
+	_ok(book.save_def_formation("Big Nickel", nickel) == "", "a formation of their own")
+	_ok(book.save_def_play("Cover 3", "Big Nickel", nickel, _jobs()) == "", "Cover 3 can be saved in it")
+	_ok(book.save_def_play("Cover 3", "4-3 Pressure", DefFormations.pressure(), _jobs({"MLB": "rush"})) == "" and book.def_plays.size() == 2, "and again in a built-in formation the game has no Cover 3 in")
+	var refused := book.save_def_play("Cover 3", "4-3 Base", DefFormations.base(), _jobs())
+	_ok(refused == "Cover 3 is a built-in name in 4-3 Base. Pick another.", "where the game has one, it says so (%s)" % refused)
+	refused = book.save_def_play("cover 3", "Big Nickel", nickel, _jobs())
+	_ok(refused == "There is already a play called Cover 3 in Big Nickel." and book.def_plays.size() == 2, "and a second in one formation is refused by name (%s)" % refused)
+	_ok(_whose(book.def_plays) == ["own Cover 3 [Big Nickel]", "built Cover 3 [4-3 Pressure]"], "the two are in different formations %s" % [_whose(book.def_plays)])
+	_ok(CustomPlaybook.find_key(book.def_plays, key.call("built", "4-3 Pressure", "Cover 3")) == 1 and CustomPlaybook.find_key(book.def_plays, key.call("own", "4-3 Pressure", "Cover 3")) == -1, "and each is found by its key")
+
+	# Editing one by its bare name means the one in that formation.
+	_ok(book.save_def_play("Cover 3", "Big Nickel", nickel, _jobs({"SS": "hook_mid"}), "Cover 3") == "" and book.def_plays.size() == 2, "a bare name means the play of that name in the formation given")
+	_ok(book.def_plays[0]["assigns"]["SS"] == "hook_mid" and book.def_plays[1]["assigns"]["SS"] == "deep_half_right" and book.def_plays[1]["assigns"]["MLB"] == "rush", "and only that one is changed")
+	refused = book.save_def_play("Cover 3", "Prevent", DefFormations.prevent(), _jobs(), "Cover 3")
+	_ok(refused == "Two plays are called Cover 3." and book.def_plays.size() == 2, "where there is none of that name it cannot tell which is meant (%s)" % refused)
+	_ok(book.save_def_play("Cover 3", "Prevent", DefFormations.prevent(), _jobs(), key.call("built", "4-3 Pressure", "Cover 3")) == "" and _whose(book.def_plays) == ["own Cover 3 [Big Nickel]", "built Cover 3 [Prevent]"], "a key says which, and that play moves to the new formation %s" % [_whose(book.def_plays)])
+	_ok(book.save_def_play("Robber", "Prevent", DefFormations.prevent(), _jobs(), "Robber") == "" and book.def_plays.size() == 3, "a name that is nobody's replaces nothing")
+	_ok(book.save_def_play("Thief", "4-3 Base", DefFormations.base(), _jobs(), "Robber") == "" and book.def_plays.size() == 3 and _whose(book.def_plays)[2] == "built Thief [4-3 Base]", "and the only play of a name is found by it wherever it is %s" % [_whose(book.def_plays)])
+
+	# The same on offense.
+	_ok(book.save_formation("Trips", _trips()) == "" and book.save_play("Mesh", "Trips", _trips(), _routes()) == "" and book.save_play("Mesh", "Shotgun", Formations.shotgun(), _routes({"X": "curl"})) == "", "two passes called Mesh, in two formations")
+	_ok(book.save_run("Mesh", "Singleback", Formations.singleback(), _counter_spec(Formations.singleback())) == "" and book.plays.size() == 3, "and a run")
+	_ok(book.save_play("Mesh", "Shotgun", Formations.shotgun(), _routes()) != "" and book.save_run("mesh", "Trips", _trips(), _counter_spec(_trips())) != "" and book.plays.size() == 3, "but one to a formation, pass or run")
+	_ok(book.remove(book.plays, "Mesh") != "" and book.plays.size() == 3, "none of them is taken out by its name alone")
+	_ok(book.remove_play(book.plays, key.call("built", "Singleback", "Mesh")) == "" and _whose(book.plays) == ["own Mesh [Trips]", "built Mesh [Shotgun]"], "one is taken out by its key, and the others stay %s" % [_whose(book.plays)])
+
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and _whose(again.plays) == _whose(book.plays) and _whose(again.def_plays) == _whose(book.def_plays), "all of them come back from the file %s" % [again.problems])
+	var plays := OffensePlaybook.with_saved(again.play_data())
+	var calls := DefensePlaybook.with_saved(again.def_play_data())
+	var ids := {}
+	for p: PlayData in plays:
+		ids[p.id] = true
+	for d: DefPlayData in calls:
+		ids[d.id] = true
+	_ok(ids.size() == plays.size() + calls.size() and not ids.has(""), "everything a person may call has an id of its own")
+	_ok(_named_in(plays, "Mesh").size() == 2 and _named_in(calls, "Cover 3").size() == 3 and _named_in(calls, "Thief").size() == 1, "and every one of them is offered")
+	_ok(_named_in(calls, "Cover 3").all(func(d: DefPlayData) -> bool: return d.shown == ""), "none is marked as standing in for the game's: they are other plays")
+
+	# Asking for one by name.
+	var mesh: Dictionary = PlayPick.pick(plays, "Mesh")
+	_ok(mesh["play"] == null and "Trips/Mesh" in mesh["why"] and "Shotgun/Mesh" in mesh["why"], "a name two plays share picks neither, and says which there are (%s)" % mesh["why"])
+	_ok(PlayPick.pick(plays, "Trips/Mesh")["play"] != null and PlayPick.pick(plays, "Trips/Mesh")["play"].formation == "Trips" and PlayPick.pick(plays, "Shotgun/Mesh")["play"].id == "own:built\nshotgun\nmesh", "said with its formation it is found")
+	var first: DefPlayData = PlayPick.pick(calls, "Cover 3")["play"]
+	_ok(first != null and first.id == "4_3_base.cover_3" and not first.own, "a name the game has always had still means the game's play")
+	var theirs: DefPlayData = PlayPick.pick(calls, "Big Nickel/Cover 3")["play"]
+	_ok(theirs != null and theirs.own and theirs.assign["SS"]["type"] == "zone", "and theirs is asked for with its formation")
+	_ok(PlayPick.pick(calls, "4-3 Base/Cover 3")["play"] == first and PlayPick.pick(calls, "Dime/Cover 3")["play"] == null and PlayPick.pick(calls, "Cover 9")["play"] == null, "a formation or a name there is none of picks nothing")
+	_ok(PlayPick.pick(plays, "Slants")["play"] != null and PlayPick.pick(plays, "Shotgun/Slants")["play"] == PlayPick.pick(plays, "Slants")["play"], "and a name only one play has needs no formation")
+
+	# On the cards, two of one name say where each is from.
+	_ok(PlayCallScreen.card_name(theirs, calls) == "Cover 3 · Big Nickel" and PlayCallScreen.card_name(first, calls) == "Cover 3 · 4-3 Base", "cards that share a name show their formation (%s)" % PlayCallScreen.card_name(theirs, calls))
+	_ok(PlayCallScreen.card_name(PlayPick.pick(calls, "Tampa 2")["play"], calls) == "Tampa 2", "and no other card changes")
+
+	# And on the field each is the play that was called.
+	var g := _match(77)
+	g.plays = plays
+	_call(g, PlayPick.pick(plays, "Trips/Mesh")["play"], theirs)
+	_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+	_ok(g.play.id == "own:own\ntrips\nmesh" and g.def_play.id == "own:own\nbig nickel\ncover 3", "the plays lined up are the two that were asked for")
+	_near(g.off_by_role["Z"].position.x, 18.0, "from the formation that play is in", 0.3)
+	_run(g, 40.0, func() -> bool: return g.state == FootballMatch.State.POST_PLAY)
+	var r := g.last_result
+	_ok(r != null and r.play_id == "own:own\ntrips\nmesh" and r.def_id == "own:own\nbig nickel\ncover 3" and r.def_name == "Cover 3" and r.def_formation == "Big Nickel", "and they are the two written down for it")
+	g.queue_free()
+	_remove_playbook(path)
+
+	# A report counts each call under its own id, whatever names they share.
+	var log: Array[PlayResult] = []
+	var cases := [
+		["4_3_base.cover_3", "4-3 Base", 2.0], ["own:own\nbig nickel\ncover 3", "Big Nickel", 6.0], ["4_3_base.cover_3", "4-3 Base", 4.0],
+		["own:own\n4-3 base\ncover 3", "4-3 Base", 9.0], ["", "4-3 Base", 1.0],
+	]
+	for c: Array in cases:
+		log.append(_logged("run", "inside_zone", c[2], {"def_id": c[0], "def_name": "Cover 3", "def_formation": c[1]}))
+	var by_call: Dictionary = SimReport.build(log)["runs"]["by_call"]
+	_ok(by_call.keys() == ["Cover 3 [4-3 Base] (4_3_base.cover_3)", "Cover 3 [Big Nickel]", "Cover 3 [4-3 Base] (own:own 4-3 base cover 3)", "Cover 3 [4-3 Base] (Cover 3 [4-3 Base])"], "a report keeps calls apart by id, and says which is which only where the names do not %s" % [by_call.keys()])
+	_ok(by_call["Cover 3 [4-3 Base] (4_3_base.cover_3)"]["carries"] == 2 and by_call["Cover 3 [Big Nickel]"]["carries"] == 1, "with each call's own carries")
+	_near(by_call["Cover 3 [4-3 Base] (4_3_base.cover_3)"]["mean"], 3.0, "and its own yards")
+
+
+## A play made in one of the player's own formations goes where the formation
+## goes: it follows a rename, it outlives the formation, and a new formation
+## of the old name takes it in again.
+func test_rename_cascades_and_orphans() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var front := _moved(DefFormations.base(), {"FS": Vector2(0.0, 18.0), "SS": Vector2(6.0, 5.0)})
+	_ok(book.save_def_formation("Nickel A", front) == "" and book.save_def_play("Fire", "Nickel A", front, _jobs({"MLB": "rush"})) == "" and book.save_def_play("Zone", "Nickel A", front, _jobs()) == "", "a formation with two plays in it")
+	_ok(book.save_def_play("Fire", "4-3 Base", DefFormations.base(), _jobs()) == "", "and a play of the same name in a built-in one")
+	_ok(book.save_def_formation("Nickel B", front, "Nickel A") == "", "the formation is renamed")
+	_ok(_whose(book.def_plays) == ["own Fire [Nickel B]", "own Zone [Nickel B]", "built Fire [4-3 Base]"], "and its plays follow it, and no other %s" % [_whose(book.def_plays)])
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and _whose(again.def_plays) == _whose(book.def_plays) and again.def_formations.size() == 1, "which is how the file has them")
+	_ok(again.def_play_data()[0].id == "own:own\nnickel b\nfire", "a play's id goes by where it is now")
+	_ok(book.save_def_formation("Nickel B", _moved(front, {"FS": Vector2(0.0, 16.0)}), "Nickel B") == "" and _whose(book.def_plays) == _whose(again.def_plays), "redrawing a formation leaves its plays alone")
+	_ok((book.def_plays[0]["positions"]["FS"] as Vector2).is_equal_approx(Vector2(0.0, 18.0)), "each keeps the copy of it that it was drawn on")
+
+	# The formation is deleted: the plays stay, and say theirs is gone.
+	var text := FileAccess.get_file_as_string(path)
+	_ok(book.remove(book.def_formations, "Nickel B") == "" and book.def_formations.is_empty(), "the formation is deleted")
+	_ok(_whose(book.def_plays) == ["lost Fire [Nickel B]", "lost Zone [Nickel B]", "built Fire [4-3 Base]"], "its plays are kept, as plays that have lost theirs %s" % [_whose(book.def_plays)])
+	var lost := book.def_play_data()
+	_ok(lost.size() == 3 and lost[0].src == "lost" and lost[0].id == "own:lost\nnickel b\nfire" and lost[0].validate().is_empty() and lost[0].resolve(OffensePlaybook.slants()).size() == 11, "and can still be called")
+	var groups := PlayGroups.build(DefensePlaybook.with_saved(lost), book.def_formations, DefFormations.built_in())
+	_ok(groups[groups.size() - 1]["key"] == "lost:nickel b" and groups[groups.size() - 1]["plays"].size() == 2, "from a formation of their own on the call screen, after all the others")
+	_ok(_book_at(path).problems.is_empty() and _whose(_book_at(path).def_plays) == _whose(book.def_plays), "a file can hold plays like that")
+	_ok(book.save_def_play("Fire", "Nickel B", front, _jobs()) != "", "a new play there cannot take the name of one that is")
+	_ok(book.save_def_play("Blaze", "Nickel B", front, _jobs()) == "" and book.def_plays[3]["in"] == "lost", "a play saved to a formation that is not there is one that has lost its formation")
+	_ok(book.remove_play(book.def_plays, CustomPlaybook.key("lost", "Nickel B", "Blaze")) == "" and book.def_plays.size() == 3, "and is taken out by that key")
+
+	# A new formation of that name takes them in.
+	_ok(book.save_def_formation("nickel b", front) == "", "a formation of that name is made again")
+	_ok(_whose(book.def_plays) == ["own Fire [nickel b]", "own Zone [nickel b]", "built Fire [4-3 Base]"], "and the plays are its plays, under the name as it is now written %s" % [_whose(book.def_plays)])
+	_ok(_book_at(path).problems.is_empty() and _whose(_book_at(path).def_plays) == _whose(book.def_plays), "in the file too")
+
+	# Neither a rename nor taking plays in may leave two of one name together.
+	_ok(book.save_def_formation("Dime", front) == "" and book.save_def_play("Fire", "Dime", front, _jobs()) == "", "a second formation with a play called Fire")
+	_ok(book.remove(book.def_formations, "Dime") == "" and book.def_plays[3]["in"] == "lost", "is deleted, leaving its Fire behind")
+	text = FileAccess.get_file_as_string(path)
+	var before := _whose(book.def_plays)
+	var refused := book.save_def_formation("Dime", front, "nickel b")
+	_ok(refused == "There is already a play called Fire in Dime.", "renaming the first to that name would put two Fires in it, and is refused (%s)" % refused)
+	_ok(_whose(book.def_plays) == before and CustomPlaybook.find(book.def_formations, "nickel b") == 0 and book.def_formations.size() == 1 and FileAccess.get_file_as_string(path) == text, "with nothing changed, in the playbook or the file")
+	_ok(book.save_def_formation("Quarter", front, "nickel b") == "" and book.save_def_formation("Dime", front) == "", "under another name it goes through, and Dime can be made again")
+	_ok(_whose(book.def_plays) == ["own Fire [Quarter]", "own Zone [Quarter]", "built Fire [4-3 Base]", "own Fire [Dime]"], "with every play in the right place %s" % [_whose(book.def_plays)])
+
+	# A formation of theirs that has a built-in formation's name (from an older
+	# file): its plays follow it, and the plays in the game's do not.
+	_write_book(path, {
+		"version": 3, "formations": [], "plays": [], "schemes": [],
+		"def_formations": [{"name": "Prevent", "positions": _spots_json(front)}],
+		"def_plays": [{"name": "Deep", "formation": "Prevent", "positions": _spots_json(front), "assigns": _jobs()}],
+	})
+	book = _book_at(path)
+	_ok(book.save_def_play("Deeper", "Prevent", DefFormations.prevent(), _jobs(), "", {}, "built") == "" and _whose(book.def_plays) == ["own Deep [Prevent]", "built Deeper [Prevent]"], "one play in their Prevent and one in the game's %s" % [_whose(book.def_plays)])
+	_ok(book.save_def_play("Deep", "Prevent", DefFormations.prevent(), _jobs(), "", {}, "built") == "" and book.def_plays.size() == 3, "which may each have a play of the same name")
+	_ok(book.save_def_play("Deep", "Prevent", front, _jobs({"SS": "hook_mid"}), CustomPlaybook.key("own", "Prevent", "Deep")) == "" and _whose(book.def_plays)[0] == "own Deep [Prevent]", "a play edited where it is stays in the formation it was in")
+	_ok(book.save_def_formation("My Prevent", front, "Prevent") == "", "theirs is renamed")
+	_ok(_whose(book.def_plays) == ["own Deep [My Prevent]", "built Deeper [Prevent]", "built Deep [Prevent]"], "and only its own play goes with it %s" % [_whose(book.def_plays)])
+	_ok(not book.def_formations[0].has("shown"), "and it no longer has to say whose it is")
+
+	# Offense: the same rules.
+	_ok(book.save_formation("Trips", _trips()) == "" and book.save_play("Flood", "Trips", _trips(), _routes()) == "" and book.save_run("Lead", "Trips", _trips(), _counter_spec(_trips())) == "" and book.save_play("Flood", "Shotgun", Formations.shotgun(), _routes()) == "", "a formation with a pass and a run, and a pass elsewhere")
+	_ok(book.save_formation("Trips Wide", _trips(), "Trips") == "" and _whose(book.plays) == ["own Flood [Trips Wide]", "own Lead [Trips Wide]", "built Flood [Shotgun]"], "its plays follow a rename %s" % [_whose(book.plays)])
+	_ok(book.remove(book.formations, "Trips Wide") == "" and _whose(book.plays) == ["lost Flood [Trips Wide]", "lost Lead [Trips Wide]", "built Flood [Shotgun]"], "and outlive it")
+	_ok(book.play_data().size() == 3 and book.play_data()[1].validate().is_empty() and book.play_data()[1].src == "lost", "still plays that can be called")
+	_ok(book.save_formation("Trips Wide", _trips()) == "" and _whose(book.plays)[0] == "own Flood [Trips Wide]" and _whose(book.plays)[1] == "own Lead [Trips Wide]", "and are taken in again")
+	again = _book_at(path)
+	_ok(again.problems.is_empty() and _whose(again.plays) == _whose(book.plays) and _whose(again.def_plays) == _whose(book.def_plays), "all of which the file has %s" % [again.problems])
+
+	# A file may hold a play in a formation of theirs and one of the same name
+	# that lost a formation so called. When theirs is deleted there are two
+	# that have lost it, and the second cannot keep the name.
+	_write_book(path, {
+		"version": 4, "formations": [], "plays": [], "schemes": [], "stunts": [], "set_aside": {},
+		"def_formations": [{"name": "Gone", "positions": _spots_json(front)}],
+		"def_plays": [
+			{"name": "Fire", "formation": "Gone", "in": "lost", "positions": _spots_json(front), "assigns": _jobs()},
+			{"name": "Fire", "formation": "Gone", "in": "own", "positions": _spots_json(front), "assigns": _jobs({"MLB": "rush"})},
+		],
+	})
+	book = _book_at(path)
+	_ok(book.problems.is_empty() and _whose(book.def_plays) == ["lost Fire [Gone]", "own Fire [Gone]"], "a file says whose formation each play is in, and is believed %s" % [book.problems])
+	_ok(book.remove(book.def_formations, "Gone") == "" and _whose(book.def_plays) == ["lost Fire [Gone]", "lost Fire (2) [Gone]"], "the second play to lose the formation is numbered %s" % [_whose(book.def_plays)])
+	_ok(book.def_plays[1]["assigns"]["MLB"] == "rush" and _book_at(path).problems.is_empty() and _book_at(path).def_plays.size() == 2, "and neither is lost")
+	_remove_playbook(path)
+
+
+## Saves again, just as it is, everything in a playbook, the way the designer
+## does when a play is opened and saved with nothing changed. Returns the
+## first complaint, or "".
+func _save_everything_again(book: CustomPlaybook) -> String:
+	var said: Array[String] = []
+	for e: Dictionary in book.formations.duplicate():
+		said.append(book.save_formation(e["name"], e["positions"], e["name"]))
+	for e: Dictionary in book.def_formations.duplicate():
+		said.append(book.save_def_formation(e["name"], e["positions"], e["name"]))
+	for e: Dictionary in book.schemes.duplicate():
+		said.append(book.save_scheme(e["name"], e["blocks"], e["toward"]))
+	for e: Dictionary in book.stunts.duplicate():
+		said.append(book.save_stunt(e["name"], e["men"], e["toward"]))
+	for e: Dictionary in book.plays.duplicate():
+		if e.has("spec"):
+			said.append(book.save_run(e["name"], e["formation"], e["positions"], e["spec"], CustomPlaybook.key_of(e), e["in"]))
+		else:
+			said.append(book.save_play(e["name"], e["formation"], e["positions"], e["routes"], CustomPlaybook.key_of(e), e["motion"], e["in"]))
+	for e: Dictionary in book.def_plays.duplicate():
+		said.append(book.save_def_play(e["name"], e["formation"], e["positions"], e["assigns"], CustomPlaybook.key_of(e), CustomPlaybook.extras(e), e["in"]))
+	for line: String in said:
+		if line != "":
+			return line
+	return ""
+
+
+## Loading a playbook and saving it again changes nothing in it. A file from
+## an older version comes out with nothing added to any play and nobody
+## moved; a file of this version comes out byte for byte.
+func test_resave_is_a_no_op() -> void:
+	# What an entry of each list may hold once an older file has been saved by
+	# this version. Only "in" is new: whose formation the play is in.
+	var parts := {
+		"formations": ["name", "positions"], "def_formations": ["name", "positions"],
+		"plays": ["name", "formation", "in", "positions", "routes", "motion", "spec"],
+		"schemes": ["name", "blocks", "toward"],
+		"def_plays": ["name", "formation", "in", "positions", "assigns"],
+	}
+	for file: String in ["playbook_v3_under.json", "playbook_v3_clash.json"]:
+		var raw := _fixture_json(file)
+		var path := _fixture_copy(file)
+		if raw.is_empty() or path == "":
+			_remove_playbook(path)
+			continue
+		var old := _fixture_text(file)
+		var book := _book_at(path)
+		var before := _line_ups(book)
+		var held := JSON.stringify(_book_parts(book))
+		_ok(book.will_back_up(), "%s: a file from an older version is kept when it is first replaced" % file)
+		_ok(book.save() == "", "%s: it is saved just as it stands" % file)
+		var first := FileAccess.get_file_as_string(path)
+		_ok(FileAccess.get_file_as_string(path + ".bak") == old and first != old, "%s: the old file is beside the new one, byte for byte" % file)
+		var now := _read_book(path)
+		_ok(int(now.get("version", 0)) == CustomPlaybook.VERSION and now.get("stunts") == [] and now.get("set_aside") == {}, "%s: the new one is a file of this version, with nothing set aside" % file)
+		_ok(now.size() == parts.size() + 3, "%s: and nothing in it but the lists (%s)" % [file, now.keys()])
+		for key: String in parts:
+			var was: Array = raw[key]
+			var are: Array = now.get(key, [])
+			_ok(are.size() == was.size(), "%s: every one of the %s is in it (%d of %d)" % [file, key, are.size(), was.size()])
+			for i in mini(are.size(), was.size()):
+				var added: Array = (are[i] as Dictionary).keys().filter(func(k: String) -> bool: return not was[i].has(k) and k != "in")
+				var odd: Array = (are[i] as Dictionary).keys().filter(func(k: String) -> bool: return k not in parts[key])
+				_ok(added.is_empty() and odd.is_empty(), "%s: %s has gained nothing %s %s" % [file, was[i]["name"], added, odd])
+				var changed: Array = (was[i] as Dictionary).keys().filter(func(k: String) -> bool: return JSON.stringify(was[i][k], "", true) != JSON.stringify(are[i].get(k), "", true))
+				_ok(changed.is_empty(), "%s: and every part of %s is written as it was %s" % [file, was[i]["name"], changed])
+		var again := _book_at(path)
+		_ok(again.problems.is_empty() and not again.will_back_up(), "%s: the new file loads, and is not one to be backed up %s" % [file, again.problems])
+		_ok(JSON.stringify(_book_parts(again)) == held, "%s: everything in it is as it was" % file)
+		_ok(_line_ups(again) == before and before.size() == book.plays.size() + book.def_plays.size(), "%s: nobody lines up anywhere else or does anything else" % file)
+		_ok(Checker.findings(raw, again).is_empty() and Checker.findings(now, again).is_empty(), "%s: held against the old file and the new, nothing is left out %s" % [file, Checker.findings(raw, again)])
+
+		# From here on it is a file of this version, and saving changes no byte of it.
+		_ok(again.save() == "" and FileAccess.get_file_as_string(path) == first, "%s: saved a second time it is the same file, byte for byte" % file)
+		var said := _save_everything_again(again)
+		_ok(said == "", "%s: every formation, play and scheme can be saved again from the designer as it is (%s)" % [file, said])
+		_ok(FileAccess.get_file_as_string(path) == first, "%s: which leaves the same file, byte for byte" % file)
+		_ok(_line_ups(again) == before, "%s: and the same plays" % file)
+		_ok(not FileAccess.file_exists(path + ".bak2") and FileAccess.get_file_as_string(path + ".bak") == old, "%s: the old file is kept once, and never written over" % file)
+		_remove_playbook(path)
+
+	# A playbook made by this version, with a play of every kind in it.
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var front := _moved(DefFormations.base(), {"DT2": Vector2(1.6, 0.9), "DE2": Vector2(4.2, 0.9)})
+	var twist := {"DT2": {"job": "penetrate", "gap": 3}, "DE2": {"job": "loop", "gap": 1, "delay": 0.5, "behind": "DT2", "path": "loop"}}
+	_ok(book.save_formation("Trips", _trips()) == "" and book.save_play("Flood", "Trips", _trips(), _routes(), "", {"role": "H", "kind": "across", "x": 5.0}) == "", "a pass with motion")
+	_ok(book.save_run("Lead", "Shotgun", Formations.shotgun(), _counter_spec(Formations.shotgun())) == "" and book.save_scheme("My Blocks", _counter_spec(Formations.shotgun())["blocks"], -1) == "", "a run and a scheme")
+	_ok(book.save_stunt("My Twist", twist, 1) == "", "a stunt")
+	_ok(book.save_def_formation("Under", front, "", {"box": ["DE1", "DT1", "DT2", "DE2", "SLB"], "tech": {"DT1": "L1", "DT2": "R3"}}) == "", "a front with its box and its techniques")
+	var extra := {
+		"box": ["DE1", "DT1", "DT2", "DE2", "MLB"], "tech": {"DT1": "L1"}, "gaps": {"DT1": -1, "MLB": 1},
+		"fits": {"SS": {"kind": "force", "gap": 1, "take": "box"}}, "place": {"CB1": "spot", "CB2": "man"},
+		"stunt": {"name": "My Twist", "toward": 1, "men": twist},
+	}
+	_ok(book.save_def_play("Fire", "Under", front, _jobs(), "", extra) == "", "and a call with every part a call can have")
+	_ok(not FileAccess.file_exists(path + ".bak"), "a playbook that was never an older file has no older file to keep")
+	var first := FileAccess.get_file_as_string(path)
+	var again := _book_at(path)
+	var before := _line_ups(again)
+	_ok(again.problems.is_empty() and not again.will_back_up() and Checker.findings(_read_book(path), again).is_empty(), "it loads whole %s %s" % [again.problems, Checker.findings(_read_book(path), again)])
+	_ok(again.save() == "" and FileAccess.get_file_as_string(path) == first, "and saved, it is the same file, byte for byte")
+	var said := _save_everything_again(again)
+	_ok(said == "" and FileAccess.get_file_as_string(path) == first, "as it is when everything in it is saved again from the designer (%s)" % said)
+	_ok(_line_ups(_book_at(path)) == before and before.size() == 3, "with the same plays in it")
+	_ok(not FileAccess.file_exists(path + ".bak"), "still with no older file beside it")
+	_remove_playbook(path)
+
+
+## A file may say something this version does not understand: a job, a
+## technique, a fit, a part of a stunt, a whole key. The play is still loaded
+## and played, as if nobody had chosen that part, and every such value is
+## written back exactly as it was.
+func test_unknown_values_survive() -> void:
+	var path := _temp_playbook()
+	var base := DefFormations.base()
+	var blocks: Dictionary = _counter_spec(Formations.shotgun())["blocks"]
+	var stunt := {"name": "Mine", "toward": 1, "colour": "red", "men": {
+		"DT2": {"job": "penetrate", "gap": 3},
+		"DE2": {"job": "teleport", "gap": 1},
+		"MLB": {"job": "blitz", "gap": 1, "speed": "fast"},
+	}}
+	var data := {
+		"version": 4,
+		"formations": [{"name": "Trips", "positions": _spots_json(_trips()), "hash": "left"}],
+		"plays": [{"name": "Mesh", "formation": "Trips", "in": "own", "positions": _spots_json(_trips()), "routes": _routes(), "motion": {}, "tempo": "fast"}],
+		"schemes": [{"name": "My Blocks", "blocks": blocks, "toward": -1, "note": "mine"}],
+		"def_formations": [{"name": "Odd Front", "positions": _spots_json(base), "box": ["DE1", "DT1", "DT2", "DE2", "MLB"], "tech": {"DT1": "L1", "NT": "0"}, "shade": "over"}],
+		"def_plays": [{
+			"name": "Odd", "formation": "4-3 Base", "in": "built", "positions": _spots_json(base),
+			"assigns": _jobs({"MLB": "spy_qb"}),
+			"box": ["DE1", "DT1", "DT2", "DE2", "NB"],
+			"tech": {"DT1": "L1", "DE1": "Z9"},
+			"gaps": {"DT1": -1, "DT2": 12, "WLB": 2},
+			"fits": {"SS": {"kind": "force", "gap": 1, "take": "box"}, "FS": {"kind": "robber", "gap": 2}, "SLB": {"kind": "gap", "gap": 3, "take": "wrestle", "lean": 0.5}},
+			"place": {"CB1": "spot", "CB2": "bail"},
+			"stunt": stunt.duplicate(true),
+			"tempo": "fast",
+		}],
+		"stunts": [stunt.duplicate(true)],
+		"set_aside": {},
+		"favourites": ["Odd"],
+		"colours": {"cards": "blue"},
+	}
+	var text := _write_book(path, data)
+	var book := _book_at(path)
+	_ok(book.problems.size() == 1 and book.problems[0].begins_with("MLB in defensive play Odd has a job this version does not know (spy_qb). He plays "), "only the job has to be mentioned: somebody else is playing it %s" % [book.problems])
+	_ok(book.set_aside.is_empty() and not book.will_back_up(), "nothing is set aside, and the file is not one to be backed up")
+	_ok(book.formations.size() == 1 and book.plays.size() == 1 and book.schemes.size() == 1 and book.def_formations.size() == 1 and book.def_plays.size() == 1 and book.stunts.size() == 1, "everything in it loads")
+	_ok(book.kept.has("favourites") and book.kept.has("colours"), "and what is not a list is kept beside it")
+	var e := book.def_plays[0]
+	_ok(e["assigns"]["MLB"] == "spy_qb" and e.get("unknown") == ["MLB"], "the job is kept as it was written, and noted as one this version does not know")
+	_ok(not e.has("box"), "a box with somebody in it who is no defender is nobody's box")
+	_ok(e.get("tech") == {"DT1": "L1"} and e.get("gaps") == {"DT1": -1, "WLB": 2} and e.get("place") == {"CB1": "spot"}, "a technique, a gap and a place are read where they make sense %s %s %s" % [e.get("tech"), e.get("gaps"), e.get("place")])
+	_ok(e.get("fits") == {"SLB": {"kind": "gap", "gap": 3}, "SS": {"kind": "force", "gap": 1, "take": "box"}}, "and a fit, less whatever part of it does not %s" % [e.get("fits")])
+	_ok(e["stunt"]["men"].keys() == ["DT2", "MLB"] and e["stunt"]["men"]["MLB"] == {"job": "blitz", "gap": 1} and not e["stunt"].has("colour"), "the stunt is the men whose jobs are known %s" % [e["stunt"]])
+	var rest: Dictionary = e.get("_rest", {})
+	_ok(_same_set(rest.keys(), ["box", "tech", "gaps", "fits", "place", "stunt", "tempo"]), "everything else is put by, part by part %s" % [rest.keys()])
+	_ok(rest.get("tech") == {"DE1": "Z9"} and rest.get("place") == {"CB2": "bail"} and (rest.get("fits", {}) as Dictionary).has("FS") and rest["fits"].get("SLB") == {"take": "wrestle", "lean": 0.5}, "just as it was written %s" % [rest])
+	_ok(book.def_formations[0].get("tech") == {"DT1": "L1"} and book.def_formations[0].get("box") == ["DE1", "DT1", "DT2", "DE2", "MLB"] and book.def_formations[0]["_rest"] == {"tech": {"NT": "0"}, "shade": "over"}, "a formation is read the same way %s" % [book.def_formations[0].get("_rest")])
+	_ok(book.stunts[0]["men"].keys() == ["DT2", "MLB"] and book.packages()[book.packages().size() - 1]["men"].size() == 2, "and a stunt, which is offered with the men it can use")
+
+	# On the field, a part nobody understood is a part nobody chose.
+	var notes: Array[String] = []
+	var p := book.def_play_data(notes)[0]
+	_ok(notes.is_empty() and p.validate().is_empty() and p.resolve(OffensePlaybook.slants()).size() == 11, "the call can be played %s %s" % [notes, p.validate()])
+	var plain := DefensePlaybook.custom("Odd", "4-3 Base", base, _jobs({"MLB": DefensePlaybook.stand_in(base["MLB"])}))
+	_ok(DefensePlaybook.stand_in(base["MLB"]) == "hook_mid_short" and DefensePlaybook.stand_in(base["DE1"]) == "rush", "a man with no job he can do drops to the zone he stands in, or rushes if he is on the line")
+	_ok(p.box.is_empty() and p.tech == {"DT1": "L1"} and p.place == {"CB1": "spot"}, "with the box worked out, one technique and one man pinned to his spot")
+	_ok(p.assign["DT1"].get("gap") == -1 and p.fits == {"WLB": {"kind": "gap", "gap": 2}, "SLB": {"kind": "gap", "gap": 3}, "SS": {"kind": "force", "gap": 1, "take": "box"}}, "a rusher sent to his gap, and the fits that were understood %s" % [p.fits])
+	_ok(p.stunt.get("name") == "Mine" and p.assign["DT2"].get("stunt", {}).get("job") == "penetrate" and p.assign["DT2"].get("gap") == 3 and p.assign["MLB"]["type"] == "rush", "the stunt is run by the men it can use")
+	_ok(_same_job(p.assign["DE2"], plain.assign["DE2"]) and _same_job(p.assign["CB2"], plain.assign["CB2"]) and _same_job(p.assign["FS"], plain.assign["FS"]), "and everybody else does what the call has him do")
+	var bare: Dictionary = e.duplicate(true)
+	bare.erase("stunt")
+	var without := DefensePlaybook.custom(bare["name"], bare["formation"], bare["positions"], CustomPlaybook.playable_jobs(bare), CustomPlaybook.extras(bare))
+	_ok(_same_job(without.assign["MLB"], plain.assign["MLB"]) and without.assign["MLB"]["type"] == "zone", "without the stunt, the man whose job was not known plays the middle")
+
+	# The checker lists each as something the game plays without, and as kept.
+	var found := Checker.findings(_read_book(path), book)
+	_ok(found.size() >= 12 and found.all(func(line: String) -> bool: return line.ends_with(Checker.STAYS)), "the checker lists every one of them, each as kept %s" % [found])
+	for part: String in ["tempo", "box", "tech.DE1", "gaps.DT2", "fits.FS", "fits.SLB.take", "place.CB2", "stunt.men.DE2", "stunt.men.MLB.speed", "stunt.colour", "tech.NT", "shade", "hash", "note", "\"favourites\"", "\"colours\""]:
+		_ok(found.any(func(line: String) -> bool: return part in line), "%s is on its list" % part)
+
+	# Saved, all of it is still there.
+	_ok(FileAccess.get_file_as_string(path) == text, "loading has not touched the file")
+	_ok(book.save() == "" and _said(FileAccess.get_file_as_string(path)) == _said(text), "saved as it stands, the file says exactly what it said")
+	_ok(not FileAccess.file_exists(path + ".bak"), "and no older file is kept, there being none")
+	var first := FileAccess.get_file_as_string(path)
+	var again := _book_at(path)
+	_ok(again.problems.size() == 1 and again.save() == "" and FileAccess.get_file_as_string(path) == first, "loaded and saved again it is the same file, byte for byte")
+
+	# In the designer, a play that is opened and saved keeps what it had.
+	e = again.def_plays[0]
+	var key := CustomPlaybook.key_of(e)
+	var refused := again.save_def_play("Odd", "4-3 Base", base, e["assigns"], key, CustomPlaybook.extras(e))
+	_ok(refused == "MLB has a job this version does not know. Pick another." and FileAccess.get_file_as_string(path) == first, "it cannot be saved with the job nobody knows (%s)" % refused)
+	_ok(again.save_def_play("Odd", "4-3 Base", base, _jobs({"MLB": "hook_mid"}), key, CustomPlaybook.extras(e)) == "", "once a job is picked it can")
+	var want: Dictionary = data.duplicate(true)
+	want["def_plays"][0]["assigns"]["MLB"] = "hook_mid"
+	_ok(_said(FileAccess.get_file_as_string(path)) == _said(JSON.stringify(want)), "and only the job has changed in the file")
+	var said := _save_everything_again(again)
+	_ok(said == "" and _said(FileAccess.get_file_as_string(path)) == _said(JSON.stringify(want)), "everything else saved again from the designer keeps what it had too (%s)" % said)
+	_ok(_book_at(path).problems.is_empty() and not _book_at(path).def_plays[0].has("unknown"), "and the file now loads without a word")
+	# A part that is chosen again is theirs as they chose it; the others stay.
+	_ok(again.save_def_play("Odd", "4-3 Base", base, _jobs({"MLB": "hook_mid"}), key, {"tech": {"DT1": "R3"}}) == "", "a technique is picked for one man")
+	var now: Dictionary = _read_book(path)["def_plays"][0]
+	_ok(now["tech"] == {"DT1": "R3"} and now["box"].size() == 5 and "NB" in now["box"] and now["place"].get("CB2") == "bail" and now["stunt"]["men"].has("DE2") and now["tempo"] == "fast", "that part is as they chose it, and no other part has lost anything %s" % [now])
+	_ok(again.save_def_play("Odd", "4-3 Base", base, _jobs({"MLB": "hook_mid"}), key, {"stunt": {}}) == "", "the stunt is taken off")
+	now = _read_book(path)["def_plays"][0]
+	_ok(not now.has("stunt") and now["tech"] == {"DT1": "R3"} and now["fits"].has("FS"), "and is gone, with nothing else %s" % [now.keys()])
+	_ok(not FileAccess.file_exists(path + ".bak"), "none of which made an older file to keep")
+	_remove_playbook(path)
+
+	# In a file from an older version, which had no such parts, they are not
+	# read at all, and are kept.
+	var old := _write_book(path, {
+		"version": 3, "formations": [], "plays": [], "schemes": [],
+		"def_formations": [{"name": "Front", "positions": _spots_json(base), "box": ["DE1"]}],
+		"def_plays": [{"name": "Old", "formation": "Front", "positions": _spots_json(base), "assigns": _jobs(), "tech": {"DT1": "L1"}, "in": "lost"}],
+		"stunts": [{"name": "Later", "toward": 0, "men": {"MLB": {"job": "blitz"}}}],
+	})
+	book = _book_at(path)
+	_ok(book.problems.is_empty() and book.def_plays.size() == 1 and not book.def_plays[0].has("tech") and book.def_plays[0]["in"] == "own" and book.stunts.is_empty(), "an older file is read as that version read it %s" % [book.problems])
+	_ok(_line_ups(book).values()[0] == _line_ups_of(DefensePlaybook.custom("Old", "Front", base, _jobs()), "own:own\nfront\nold", "own"), "and its call is played as that version played it")
+	_ok(book.save() == "" and FileAccess.get_file_as_string(path + ".bak") == old, "saved, with the old file kept")
+	var saved := _read_book(path)
+	_ok(saved["def_plays"][0].get("tech") == {"DT1": "L1"} and saved["def_formations"][0].get("box") == ["DE1"] and saved["set_aside"].get("stunts", []).size() == 1, "the new file still has every part of it")
+	_remove_playbook(path)
+
+
+## What _line_ups says of one call that was built by hand.
+func _line_ups_of(d: DefPlayData, id: String, src: String) -> String:
+	d.id = id
+	d.src = src
+	d.own = true
+	var all := ""
+	for n: String in _fields(d):
+		if n not in ["shown"]:
+			all += "%s=%s\n" % [n, var_to_str(d.get(n))]
+	var trips := OffensePlaybook.custom_pass("T", "Trips", _trips(), _routes())
+	return all + var_to_str(d.resolve(OffensePlaybook.slants())) + var_to_str(d.resolve(trips))
+
+
+## The playbook file as it is written down for this version, with a play of
+## every kind and every part a play can have: all of it loads, is played, and
+## is written back.
+func test_every_spec_example_round_trips() -> void:
+	var path := _temp_playbook()
+	var under := _moved(DefFormations.base(), {"DT2": Vector2(1.6, 0.9), "DE2": Vector2(4.2, 0.9), "SLB": Vector2(5.6, 1.0)})
+	var single := Formations.singleback()
+	var drawn := RunPlays.empty_spec()
+	drawn["run"] = {"type": "handoff", "carrier": "RB", "track": "dive", "gap": 3}
+	drawn["blocks"] = RunPlays.scheme("power", drawn, single)
+	# The run as a playbook writes it down.
+	var scratch := _book_at(path)
+	_ok(scratch.save_run("Power", "Singleback", single, drawn) == "", "a power run can be drawn up from Singleback")
+	var power: Dictionary = _read_book(path)["plays"][0]["spec"] if scratch.plays.size() == 1 else drawn
+	var tex := {"name": "Tex", "toward": 1, "men": {
+		"DT2": {"job": "penetrate", "gap": 3},
+		"DE2": {"job": "loop", "gap": 1, "delay": 0.45, "behind": "DT2", "path": "loop"},
+		"MLB": {"job": "green_dog", "gap": 1, "target": "RB"},
+		"DE1": {"job": "drop", "to": "vhook_left"},
+		"WLB": {"job": "delay", "gap": -2, "delay": 0.8},
+		"FS": {"job": "cover", "target": "H"},
+	}}
+	var box := ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB"]
+	var data := {
+		"version": 4,
+		"formations": [{"name": "Trips", "positions": _spots_json(_trips())}],
+		"plays": [{"name": "Power", "formation": "Singleback", "in": "built", "positions": _spots_json(single), "spec": power}],
+		"schemes": [{"name": "My Blocks", "blocks": power["blocks"], "toward": 1}],
+		"def_formations": [{"name": "4-3 Under", "positions": _spots_json(under), "box": box, "tech": {"DT1": "L1", "DT2": "R3", "SLB": "R9"}}],
+		"def_plays": [{
+			"name": "Cover 3", "formation": "4-3 Under", "in": "own", "positions": _spots_json(under),
+			"assigns": {
+				"DE1": "rush", "DT1": "rush", "DT2": "rush", "DE2": "rush", "WLB": "hook_left", "MLB": "hook_mid",
+				"SLB": "flat_right", "CB1": "deep_third_left", "CB2": "deep_third_right", "FS": "deep_third_mid", "SS": "man_Y",
+			},
+			"box": box,
+			"tech": {"DT1": "L1"},
+			"gaps": {"DT1": -1, "MLB": 1},
+			"fits": {"SS": {"kind": "force", "gap": 1, "take": "box"}},
+			"place": {"CB1": "spot", "SS": "man"},
+			"stunt": tex.duplicate(true),
+		}],
+		"stunts": [tex.duplicate(true)],
+		"set_aside": {"def_plays": []},
+	}
+	var text := _write_book(path, data)
+	var book := _book_at(path)
+	_ok(book.problems.is_empty() and not book.will_back_up(), "the file loads without complaint %s" % [book.problems])
+	_ok(Checker.findings(_read_book(path), book).is_empty(), "and whole: nothing in it is left out or changed %s" % [Checker.findings(_read_book(path), book)])
+	_ok(book.formations.size() == 1 and book.plays.size() == 1 and book.schemes.size() == 1 and book.def_formations.size() == 1 and book.def_plays.size() == 1 and book.stunts.size() == 1, "one of everything")
+	for list: Array in [book.formations, book.plays, book.schemes, book.def_formations, book.def_plays, book.stunts]:
+		_ok(not list[0].has("_rest"), "%s: every part of it is understood %s" % [list[0]["name"], list[0].get("_rest")])
+	_ok(book.kept.is_empty() and book.set_aside == {"def_plays": []}, "and nothing is set aside")
+
+	var run := book.play_data()[0]
+	_ok(run.name == "Power" and run.formation == "Singleback" and run.src == "built" and run.kind == "run" and run.validate().is_empty() and run.id == "own:built\nsingleback\npower", "the run is a run from the built-in formation")
+	var f := book.def_formations[0]
+	_ok(f["box"] == box and f["tech"] == {"DT1": "L1", "DT2": "R3", "SLB": "R9"} and DefFormations.box_of(f) == box, "the front has its box and its techniques")
+	var notes: Array[String] = []
+	var d := book.def_play_data(notes)[0]
+	_ok(notes.is_empty() and d.validate().is_empty(), "the call can be played as it is %s %s" % [notes, d.validate()])
+	_ok(d.name == "Cover 3" and d.formation == "4-3 Under" and d.src == "own" and d.shown == "" and d.id == "own:own\n4-3 under\ncover 3", "it is their Cover 3, in their 4-3 Under")
+	_ok(d.box == box and d.tech == {"DT1": "L1"} and d.place == {"CB1": "spot", "SS": "man"}, "with its box, its technique and its places")
+	_ok(d.assign["DT1"].get("gap") == -1 and d.assign["DT1"]["type"] == "rush", "a gap given to a rusher is the gap he rushes")
+	_ok(d.fits == {"MLB": {"kind": "gap", "gap": 1}, "SS": {"kind": "force", "gap": 1, "take": "box"}}, "and one given to anybody else is the gap he fits %s" % [d.fits])
+	_ok(d.align.has("SS") and d.align["SS"]["over"] == "Y" and not d.align.has("CB1"), "the safety lines up over his man")
+	# The stunt is laid over it: the tackle goes first, the end loops, the
+	# other end drops out, the Will comes late, the Mike watches the back and
+	# the free safety takes the slot.
+	_ok(d.stunt.get("name") == "Tex" and _same_job(d.stunt["men"], tex["men"]), "the call has its own copy of the stunt")
+	_ok(d.assign["DT2"]["stunt"]["job"] == "penetrate" and d.assign["DT2"]["gap"] == 3 and d.assign["DE2"]["stunt"]["behind"] == "DT2" and d.assign["DE2"]["gap"] == 1, "the tackle and the end cross")
+	_near(d.assign["DE2"]["stunt"]["delay"], 0.45, "the end waiting as long as the stunt says")
+	_ok(d.assign["DE1"]["type"] == "zone" and d.assign["DE1"].get("dropper", false) and d.assign["WLB"]["type"] == "rush" and d.assign["WLB"]["gap"] == -2, "one end drops and the Will comes in his place")
+	_near(d.assign["WLB"]["stunt"]["delay"], 0.8, "late")
+	_ok(d.assign["MLB"] == {"type": "man", "target": "RB", "stunt": {"job": "green_dog", "gap": 1}} and d.assign["FS"] == {"type": "man", "target": "H"}, "the Mike has the back and the safety the slot %s" % [d.assign["MLB"]])
+	_ok(StuntPackage.rushers(d.assign) == 4 and d.resolve(OffensePlaybook.slants()).size() == 11, "four still rush, and everybody has a spot")
+	var packs := book.packages()
+	_ok(packs.size() == StuntPackage.built_in().size() + 1 and _same_job(packs[packs.size() - 1], tex), "their Tex is offered after the game's packages")
+	_ok(book.stunts[0].get("shown") == "Tex (yours)" and StuntPackage.built_in().any(func(b: Dictionary) -> bool: return b["name"] == "Tex"), "marked as theirs, the game having a Tex of its own")
+
+	# Written back, it says what it said.
+	_ok(FileAccess.get_file_as_string(path) == text, "loading has not touched the file")
+	_ok(book.save() == "" and _said(FileAccess.get_file_as_string(path)) == _said(text), "saved, it says exactly what it said")
+	var first := FileAccess.get_file_as_string(path)
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.save() == "" and FileAccess.get_file_as_string(path) == first, "and from then on it is the same file byte for byte")
+	var said := _save_everything_again(again)
+	_ok(said == "" and FileAccess.get_file_as_string(path) == first, "also when every part is saved again from the designer (%s)" % said)
+	_ok(not FileAccess.file_exists(path + ".bak"), "no older file is kept: there was none")
+
+	# Every key a call may have is one the file had, so none can go unread.
+	var written: Dictionary = _read_book(path)["def_plays"][0]
+	for part: String in CustomPlaybook.DEF_EXTRAS:
+		_ok(written.has(part) and JSON.stringify(written[part], "", true) == _said(JSON.stringify(data["def_plays"][0][part])), "%s is written back as it was" % part)
+	_ok(CustomPlaybook.DEF_EXTRAS.size() == 6 and CustomPlaybook.FORMATION_EXTRAS == ["box", "tech"], "and those are all the parts there are")
+	_remove_playbook(path)
+
+
+## Stunts are saved like blocking schemes: by name, to lay over other calls.
+## A call that uses one keeps its own copy.
+func test_stunt_round_trip() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var front := _moved(DefFormations.base(), {"DT2": Vector2(1.6, 0.9), "DE2": Vector2(4.2, 0.9)})
+	var twist := {"DT2": {"job": "penetrate", "gap": 3}, "DE2": {"job": "loop", "gap": 1, "delay": 0.5, "behind": "DT2", "path": "loop"}}
+	_ok(book.save_stunt("My Twist", twist, 1) == "" and book.stunts.size() == 1, "a stunt is saved")
+	_ok(book.save_stunt("Tex", twist, 1) != "" and book.save_stunt("tex", twist, 1) != "", "a built-in package's name is refused")
+	_ok(book.save_stunt("", twist, 1) != "" and book.save_stunt("Nothing", {}, 0) != "" and book.stunts.size() == 1, "and one with no name or nobody in it")
+	var refused := book.save_stunt("Odd", {"DT2": {"job": "teleport"}}, 0)
+	_ok(refused == "Pick a job for DT2 that this version knows." and book.save_stunt("Odd", {"DT2": {"job": "drop"}}, 0) != "" and book.stunts.size() == 1, "and one with a job nobody can do (%s)" % refused)
+	_ok(book.save_stunt("Mike Late", {"MLB": {"job": "delay", "gap": -1, "delay": 0.8}}, 0) == "" and book.stunts.size() == 2, "a second is saved")
+	_ok(book.save_stunt("my twist", twist, -1) == "" and book.stunts.size() == 2 and book.stunts[0]["toward"] == -1 and book.stunts[0]["name"] == "my twist", "one with the same name is replaced")
+	_ok(book.save_stunt("My Twist", twist, 5) == "" and book.stunts[0]["toward"] == 1, "a side is a side")
+
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.stunts.size() == 2, "they come back from the file %s" % [again.problems])
+	_ok(again.stunts[0] == {"name": "My Twist", "toward": 1, "men": twist} and typeof(again.stunts[0]["men"]["DT2"]["gap"]) == TYPE_INT and typeof(again.stunts[0]["toward"]) == TYPE_INT, "as they were saved, a gap still a whole number %s" % [again.stunts[0]])
+	_near(again.stunts[1]["men"]["MLB"]["delay"], 0.8, "and a wait still the wait it was")
+	var packs := again.packages()
+	_ok(packs.size() == StuntPackage.built_in().size() + 2 and packs[packs.size() - 2] == {"name": "My Twist", "toward": 1, "men": twist}, "they are offered after the built-in packages")
+	(packs[packs.size() - 2]["men"] as Dictionary).clear()
+	_ok(again.stunts[0]["men"].size() == 2, "as copies: what is done with one does not reach the playbook")
+	_ok(Checker.findings(_read_book(path), again).is_empty(), "the file holds nothing that did not load")
+
+	# A call takes a copy of the package it is saved with.
+	var mine: Dictionary = again.packages()[again.packages().size() - 2]
+	_ok(again.save_def_formation("Under", front) == "" and again.save_def_play("Fire", "Under", front, _jobs(), "", {"stunt": mine}) == "", "a call is saved with the stunt laid over it")
+	_ok(again.save_def_play("Plain", "Under", front, _jobs()) == "" and not again.def_plays[1].has("stunt"), "and one without")
+	var fire := again.def_play_data()[0]
+	_ok(fire.stunt == mine and fire.assign["DT2"]["stunt"]["job"] == "penetrate" and fire.assign["DE2"]["stunt"]["job"] == "loop" and fire.assign["DE2"]["gap"] == 1, "the call is played with it")
+	_near(fire.assign["DE2"]["stunt"]["delay"], 0.5, "to the wait it was saved with")
+	var by_hand := StuntPackage.apply(DefensePlaybook.custom("Fire", "Under", front, _jobs()), mine)
+	_ok(_same_job(fire.assign, by_hand.assign) and _same_job(again.def_play_data()[1].assign, DefensePlaybook.custom("Plain", "Under", front, _jobs()).assign), "exactly as if it had been laid over the call at the line, and the other call is untouched")
+	_ok(again.save_stunt("My Twist", {"DE1": {"job": "slant", "gap": -2}}, -1) == "", "the package is then changed")
+	_ok(again.def_plays[0]["stunt"]["men"].has("DT2") and not again.def_plays[0]["stunt"]["men"].has("DE1"), "and the call still has the one it was saved with")
+	_ok(again.remove(again.stunts, "My Twist") == "" and again.stunts.size() == 1 and again.remove(again.stunts, "Tex") == "" and again.stunts.size() == 1, "the package is deleted")
+	var third := _book_at(path)
+	_ok(third.problems.is_empty() and third.stunts.size() == 1 and third.stunts[0]["name"] == "Mike Late", "and is gone from the file")
+	_ok(third.def_play_data()[0].stunt == mine and _same_job(third.def_play_data()[0].assign, fire.assign), "but not from the call")
+	_ok(third.save_def_play("Fire", "Under", front, _jobs({"SS": "hook_mid"}), "Fire") == "" and third.def_plays[0]["stunt"]["men"].size() == 2, "which keeps it when it is edited")
+	_ok(third.save_def_play("Fire", "Under", front, _jobs(), "Fire", {"stunt": {}}) == "" and not third.def_plays[0].has("stunt") and third.def_play_data()[0].stunt.is_empty(), "until it is taken off")
+
+	# A stunt the call can no longer run is left off, said, and kept.
+	_ok(third.save_def_play("Wide", "4-3 Base", DefFormations.base(), _jobs(), "", {"stunt": mine}) == "", "a call is saved on a front too wide for its stunt")
+	var notes: Array[String] = []
+	var wide := third.def_play_data(notes)[2]
+	_ok(notes.size() == 1 and notes[0].begins_with("Wide is called without My Twist: ") and "DE2" in notes[0], "the player is told why it is called without (%s)" % [notes])
+	_ok(wide.stunt.is_empty() and _same_job(wide.assign, DefensePlaybook.custom("Wide", "4-3 Base", DefFormations.base(), _jobs()).assign), "and it is played as the plain call")
+	_ok(_read_book(path)["def_plays"][2]["stunt"]["men"].size() == 2 and _book_at(path).def_plays[2]["stunt"]["men"].size() == 2, "with the stunt still in the file")
+	var first := FileAccess.get_file_as_string(path)
+	_ok(third.save() == "" and FileAccess.get_file_as_string(path) == first and not FileAccess.file_exists(path + ".bak"), "a save changes no byte of it")
+	_remove_playbook(path)
+
+	# A file may have a package with a built-in one's name, or a man in it
+	# whose job is not known: both load.
+	_write_book(path, {
+		"version": 4, "formations": [], "plays": [], "schemes": [], "def_formations": [], "def_plays": [], "set_aside": {},
+		"stunts": [
+			{"name": "Tex", "toward": -1, "men": {"MLB": {"job": "blitz", "gap": -1}}},
+			{"name": "Half", "toward": 0, "men": {"MLB": {"job": "blitz"}, "SS": {"job": "spy"}}},
+			{"name": "None", "toward": 0, "men": {"SS": {"job": "spy"}}},
+			{"name": "Tex", "toward": 1, "men": {"SLB": {"job": "blitz", "gap": 2}}},
+		],
+	})
+	book = _book_at(path)
+	_ok(book.stunts.size() == 3 and book.stunts[0]["name"] == "Tex" and book.stunts[0].get("shown") == "Tex (yours)", "a package of theirs called Tex is loaded, and shown as theirs")
+	_ok(book.stunts[1]["men"].keys() == ["MLB"] and book.stunts[1]["_rest"] == {"men": {"SS": {"job": "spy"}}}, "one is loaded with the men it can use, and the other man kept")
+	_ok(book.stunts[2]["name"] == "Tex (2)" and book.set_aside.get("stunts", []).size() == 1 and book.set_aside["stunts"][0]["name"] == "None", "a second of one name is numbered, and one with nobody it can use is set aside")
+	_ok(book.problems.size() == 2, "both of which are said %s" % [book.problems])
+	_ok(book.save() == "" and _read_book(path)["stunts"][1]["men"].has("SS") and _read_book(path)["set_aside"]["stunts"][0]["name"] == "None", "and all of it is written back")
+	_remove_playbook(path)
+
+
+## The id of a built-in play as it was first worked out from its formation
+## and its name. An id, once given, is never worked out again.
+func _slug(formation: String, name: String) -> String:
+	var parts: Array[String] = []
+	for text: String in [formation, name]:
+		var out := ""
+		for c: String in text.to_lower():
+			out += c if (c >= "a" and c <= "z") or (c >= "0" and c <= "9") else "_"
+		while out.contains("__"):
+			out = out.replace("__", "_")
+		parts.append(out.trim_prefix("_").trim_suffix("_"))
+	return "%s.%s" % parts
+
+
+## Every play has an id that never changes. A saved game, a tendency table or
+## a report that names a play by its id means the same play for ever.
+func test_ids_are_frozen() -> void:
+	var plays := OffensePlaybook.for_people()
+	var kicks: Array[PlayData] = [OffensePlaybook.punt(), OffensePlaybook.field_goal(), OffensePlaybook.extra_point()]
+	var calls := DefensePlaybook.for_people()
+	var play_ids: Array = plays.map(func(p: PlayData) -> String: return p.id)
+	var kick_ids: Array = kicks.map(func(p: PlayData) -> String: return p.id)
+	var call_ids: Array = calls.map(func(d: DefPlayData) -> String: return d.id)
+	_ok(play_ids == CPU_PLAY_IDS + PEOPLE_PLAY_IDS, "the plays a person may call are the ones on the list, in order %s" % [play_ids])
+	_ok(kick_ids == KICK_IDS, "and the kicks %s" % [kick_ids])
+	_ok(call_ids == CPU_CALL_IDS + PEOPLE_CALL_IDS, "and the defensive calls %s" % [call_ids])
+	_ok(CPU_PLAY_IDS.size() == 23 and PEOPLE_PLAY_IDS.size() == 2 and KICK_IDS.size() == 3 and CPU_CALL_IDS.size() == 7 and PEOPLE_CALL_IDS.size() == 1, "36 of them in all")
+	var all_ids: Array = play_ids + kick_ids + call_ids
+	var seen := {}
+	for id: String in all_ids:
+		_ok(id != "" and not seen.has(id) and not id.begins_with(CustomPlaybook.OWN_ID) and not id.contains("\n"), "'%s' is an id of its own, and cannot be taken for a saved play's" % id)
+		seen[id] = true
+	_ok(_same_set(PlayPick.ORIGINALS, all_ids) and PlayPick.ORIGINALS.size() == 36, "they are the plays a bare name means in a test")
+	# Each was made from the formation and the name the play had on the day it
+	# was given one. These names are written out here, not read from the
+	# play: if a play is ever renamed, its id stays what this says.
+	var first_names := {
+		"singleback.inside_zone": ["Singleback", "Inside Zone"], "singleback.outside_toss": ["Singleback", "Outside Toss"],
+		"shotgun.slants": ["Shotgun", "Slants"], "singleback.curl_flat": ["Singleback", "Curl Flat"],
+		"shotgun.four_verticals": ["Shotgun", "Four Verticals"], "singleback.pa_post": ["Singleback", "PA Post"],
+		"singleback.pa_naked": ["Singleback", "PA Naked"], "singleback.pa_boot": ["Singleback", "PA Boot"],
+		"shotgun.shallow_cross": ["Shotgun", "Shallow Cross"], "shotgun.drive": ["Shotgun", "Drive"],
+		"shotgun.post_wheel": ["Shotgun", "Post Wheel"], "shotgun.strum": ["Shotgun", "Strum"], "shotgun.texas": ["Shotgun", "Texas"],
+		"shotgun.smash": ["Shotgun", "Smash"], "shotgun.spot": ["Shotgun", "Spot"], "shotgun.y_cross": ["Shotgun", "Y Cross"],
+		"shotgun.ohio": ["Shotgun", "Ohio"],
+		"shotgun.zone_read": ["Shotgun", "Zone Read"], "shotgun.power_read": ["Shotgun", "Power Read"],
+		"shotgun.speed_option": ["Shotgun", "Speed Option"], "shotgun.orbit_option": ["Shotgun", "Orbit Option"],
+		"shotgun.rpo_slant": ["Shotgun", "RPO Slant"], "shotgun.rpo_bubble": ["Shotgun", "RPO Bubble"],
+		"shotgun.rpo_flat_keeper": ["Shotgun", "RPO Flat Keeper"], "shotgun.rpo_stick_keeper": ["Shotgun", "RPO Stick Keeper"],
+		"special.punt": ["Special teams", "Punt"], "special.field_goal": ["Special teams", "Field Goal"], "special.extra_point": ["Special teams", "Extra Point"],
+		"4_3_base.cover_2": ["4-3 Base", "Cover 2"], "4_3_base.tampa_2": ["4-3 Base", "Tampa 2"], "4_3_base.cover_3": ["4-3 Base", "Cover 3"],
+		"4_3_base.cover_1_man": ["4-3 Base", "Cover 1 Man"], "4_3_pressure.man_blitz": ["4-3 Pressure", "Man Blitz"],
+		"4_3_base.cover_4": ["4-3 Base", "Cover 4"], "4_3_base.cover_2_man": ["4-3 Base", "Cover 2 Man"],
+		"4_3_pressure.goal_line": ["4-3 Pressure", "Goal Line"],
+	}
+	_ok(_same_set(first_names.keys(), all_ids), "every one of them is accounted for")
+	for id: String in first_names:
+		# A kick's id says only that it is a special teams play.
+		var made := _slug("Special" if id in KICK_IDS else first_names[id][0], first_names[id][1])
+		_ok(made == id, "%s was made from %s and %s (%s)" % [id, first_names[id][0], first_names[id][1], made])
+	# Today every play still has the name its id was made from.
+	for p: Variant in plays + kicks:
+		_ok(first_names.has(p.id) and first_names[p.id] == [p.formation, p.name], "%s is %s in %s" % [p.id, p.name, p.formation])
+	for d: DefPlayData in calls:
+		_ok(first_names.has(d.id) and first_names[d.id] == [d.formation, d.name], "%s is %s in %s" % [d.id, d.name, d.formation])
+
+	# The id is the play's whatever is done to the play.
+	for p: PlayData in plays + kicks:
+		_ok(p.copy().id == p.id and p.mirrored().id == p.id and p.mirrored().mirrored().id == p.id, "%s keeps its id when it is copied or flipped" % p.id)
+		_ok(not p.own and p.src == "built" and p.shown == "", "%s: and is the game's own" % p.id)
+		_ok(GoalLine.adapt(p, 97.0, 0.0).id == p.id, "%s keeps it at the goal line" % p.id)
+	for d: DefPlayData in calls:
+		_ok(d.copy().id == d.id and d.mirrored().id == d.id and not d.own and d.src == "built" and d.shown == "", "%s keeps its id when it is copied or flipped" % d.id)
+		var laid := StuntPackage.apply(d, StuntPackage.package("mike_a"))
+		_ok(laid.id == d.id, "%s keeps it with a stunt laid over it" % d.id)
+	var renamed := OffensePlaybook.slants()
+	renamed.name = "Quick Slants"
+	renamed.formation = "Gun"
+	_ok(renamed.copy().id == "shotgun.slants", "a name is only a name: the id does not follow it")
+	_ok(OffensePlaybook.slants().id == OffensePlaybook.slants().id and DefensePlaybook.cover_3().id == "4_3_base.cover_3", "and a play made twice is the same play")
+
+	# The computer's defense goes by them.
+	for scheme: String in DefScheme.ALL:
+		_ok(DefScheme.BASE[scheme] in CPU_CALL_IDS, "%s is built on a call there is (%s)" % [scheme, DefScheme.BASE[scheme]])
+		for id: String in DefScheme.MIX[scheme]:
+			_ok(id in CPU_CALL_IDS, "%s: %s is one of the computer's calls" % [scheme, id])
+	_ok(DefScheme.COVER_2_CALL == "4_3_base.cover_2" and DefScheme.weight(DefScheme.COVER_3, "4_3_base.cover_3", 1, 10.0) > DefScheme.weight(DefScheme.COVER_3, "4_3_base.tampa_2", 1, 10.0), "and weighs a call by its id")
+	_ok(DefScheme.weight(DefScheme.COVER_3, "Cover 3", 1, 10.0) == 0.0 and DefScheme.weight(DefScheme.COVER_3, "own:built\n4-3 base\ncover 3", 1, 10.0) == 0.0, "never by a name, so a saved call that shares one is never the computer's")
+
+	# A saved play's id is where it is and what it is called.
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var front := _moved(DefFormations.base(), {"FS": Vector2(0.0, 18.0)})
+	_ok(book.save_def_formation("Big Nickel", front) == "" and book.save_def_play("Fire", "Big Nickel", front, _jobs()) == "" and book.save_def_play("Fire", "Prevent", DefFormations.prevent(), _jobs()) == "", "two saved calls")
+	_ok(book.save_play("Mesh", "Shotgun", Formations.shotgun(), _routes()) == "" and book.save_run("Lead", "Shotgun", Formations.shotgun(), _counter_spec(Formations.shotgun())) == "", "a saved pass and a saved run")
+	var saved_ids := func(b: CustomPlaybook) -> Array:
+		var out: Array = []
+		for p: PlayData in b.play_data():
+			out.append(p.id)
+		for d: DefPlayData in b.def_play_data():
+			out.append(d.id)
+		return out
+	var want := ["own:built\nshotgun\nmesh", "own:built\nshotgun\nlead", "own:own\nbig nickel\nfire", "own:built\nprevent\nfire"]
+	_ok(saved_ids.call(book) == want, "each has the id its formation and name give it %s" % [saved_ids.call(book)])
+	_ok(book.def_play_data()[0].id == CustomPlaybook.OWN_ID + CustomPlaybook.key("own", "Big Nickel", "Fire") and book.def_play_data()[0].own and book.def_play_data()[0].src == "own", "which is its key, marked as a saved play's")
+	_ok(saved_ids.call(_book_at(path)) == want, "the same when it is loaded again")
+	var later := _book_at(path, {"def_formations": ["Big Nickel"], "def_plays": [CustomPlaybook.key("built", "Prevent", "Fire")], "plays": [CustomPlaybook.key("built", "Shotgun", "Mesh")]})
+	_ok(saved_ids.call(later) == want and later.def_play_data()[1].shown == "Fire (yours)", "and the same when the game comes to have plays of those names")
+	for p: PlayData in book.play_data():
+		_ok(p.copy().id == p.id and p.mirrored().id == p.id and p.copy().own and p.copy().src == p.src, "%s keeps its id, and whose it is, when it is copied or flipped" % p.name)
+	for d: DefPlayData in later.def_play_data():
+		_ok(d.copy().id == d.id and d.mirrored().id == d.id and d.copy().own and d.mirrored().src == d.src and d.mirrored().shown == d.shown, "%s keeps its id, whose it is and how it is shown" % d.name)
+	_ok(book.save_def_play("Fire", "Big Nickel", front, _jobs({"SS": "hook_mid"}), "Fire") == "" and book.save_play("Mesh", "Shotgun", Formations.shotgun(), _routes({"X": "curl"}), "Mesh") == "" and saved_ids.call(book) == want, "redrawing a play does not change its id")
+	_ok(book.save_def_play("Blaze", "Big Nickel", front, _jobs(), CustomPlaybook.key("own", "Big Nickel", "Fire")) == "" and saved_ids.call(book)[2] == "own:own\nbig nickel\nblaze" and saved_ids.call(book)[3] == want[3], "renaming it does, and no other play's")
+	_remove_playbook(path)
+
+
+## An entry that cannot be used is put to one side, not thrown away: it is
+## written back just as it was, and tried again whenever the file is loaded.
+func test_set_aside_keeps_the_rest() -> void:
+	var path := _temp_playbook()
+	var base := DefFormations.base()
+	var ten := _spots_json(base)
+	ten.erase("WLB")
+	var good_call := {"name": "Good", "formation": "4-3 Base", "in": "built", "positions": _spots_json(base), "assigns": _jobs()}
+	var short_call := {"name": "Ten Men", "formation": "4-3 Base", "in": "built", "positions": ten, "assigns": _jobs(), "gaps": {"DT1": -1}}
+	var no_jobs := {"name": "No Jobs", "formation": "4-3 Base", "in": "built", "positions": _spots_json(base)}
+	var held_call := {"name": "Held", "formation": "4-3 Base", "in": "built", "positions": _spots_json(base), "assigns": _jobs({"SS": "hook_mid"})}
+	var offside := _spots_json(_moved(Formations.shotgun(), {"X": Vector2(-18.0, 3.0)}))
+	var bad_play := {"name": "No Routes", "formation": "Shotgun", "in": "built", "positions": _spots_json(Formations.shotgun()), "routes": {"X": "no_such_route"}, "motion": {}}
+	var long_name := {"name": "A name that is far too long to be shown", "positions": _spots_json(_trips())}
+	var data := {
+		"version": 4,
+		"formations": [{"name": "Trips", "positions": _spots_json(_trips())}, {"name": "Offside", "positions": offside}, long_name],
+		"plays": [bad_play, {"name": "Mesh", "formation": "Trips", "in": "own", "positions": _spots_json(_trips()), "routes": _routes(), "motion": {}}],
+		"schemes": [{"name": "Empty", "blocks": {"C": {"block": "no_such_block"}}, "toward": 1}, 7],
+		"def_formations": [{"name": "Ten", "positions": ten}],
+		"def_plays": [good_call, short_call, "junk", no_jobs],
+		"stunts": [{"name": "Nobody", "toward": 0, "men": {"SS": {"job": "spy"}}}],
+		"set_aside": {"def_plays": [{"name": "Older", "formation": "4-3 Base", "positions": ten, "assigns": _jobs()}, held_call], "plays": [], "mystery": [1, 2]},
+	}
+	var text := _write_book(path, data)
+	var book := _book_at(path)
+	_ok(FileAccess.get_file_as_string(path) == text, "loading does not touch the file")
+	_ok(_book_names(book.formations) == ["Trips"] and _book_names(book.plays) == ["Mesh [Trips]"] and book.schemes.is_empty() and book.def_formations.is_empty() and book.stunts.is_empty(), "what can be used is loaded")
+	_ok(_book_names(book.def_plays) == ["Good [4-3 Base]", "Held [4-3 Base]"], "with an entry set aside before that can be used now: it is a play again %s" % [_book_names(book.def_plays)])
+	var aside := book.set_aside
+	_ok(_same_set(aside.keys(), ["formations", "plays", "schemes", "def_formations", "def_plays", "stunts", "mystery"]), "everything else is put to one side, list by list %s" % [aside.keys()])
+	_ok(aside["formations"].size() == 2 and aside["plays"].size() == 1 and aside["schemes"].size() == 2 and aside["def_formations"].size() == 1 and aside["def_plays"].size() == 4 and aside["stunts"].size() == 1, "eleven entries in all")
+	_ok(_said(JSON.stringify(aside["def_plays"])) == _said(JSON.stringify([short_call, "junk", no_jobs, data["set_aside"]["def_plays"][0]])), "each exactly as the file has it, in the order they were met")
+	_ok(aside["schemes"][1] is float and aside["mystery"].size() == 2, "even what is no entry at all, or no list this version has")
+	_ok(book.problems.size() == 11 and book.problems.all(func(line: String) -> bool: return line.ends_with(" It stays in the file as it is.")), "each is reported, and said to be kept (%d) %s" % [book.problems.size(), book.problems])
+	_ok(book.problems.any(func(line: String) -> bool: return line.begins_with("Defensive play Ten Men cannot be used: ")) and book.problems.any(func(line: String) -> bool: return line.begins_with("Formation Offside cannot be used: ")), "by name, with what is wrong with it")
+	_ok(not book.will_back_up(), "setting an entry aside is no reason to back the file up: nothing is lost by saving it")
+	var found := Checker.findings(_read_book(path), book)
+	_ok(found.size() == 12 and found.all(func(line: String) -> bool: return line.ends_with(Checker.STAYS)), "the checker lists them as not loaded, and as kept (%d) %s" % [found.size(), found])
+	_ok(found.filter(func(line: String) -> bool: return line.begins_with("NOT LOADED: ")).size() == 11 and found.any(func(line: String) -> bool: return line.begins_with("NOT READ: \"set_aside.mystery\"")), "with the list nobody reads")
+
+	# Saved: every one of them is still in the file.
+	_ok(book.save() == "" and not FileAccess.file_exists(path + ".bak"), "the playbook is saved, and no older file is kept")
+	var saved := _read_book(path)
+	var want: Dictionary = data.duplicate(true)
+	want["formations"] = [data["formations"][0]]
+	want["plays"] = [data["plays"][1]]
+	want["schemes"] = []
+	want["def_formations"] = []
+	want["def_plays"] = [good_call, held_call]
+	want["stunts"] = []
+	want["set_aside"] = {
+		"formations": [data["formations"][1], long_name], "plays": [bad_play], "schemes": data["schemes"],
+		"def_formations": data["def_formations"], "def_plays": [short_call, "junk", no_jobs, data["set_aside"]["def_plays"][0]],
+		"stunts": data["stunts"], "mystery": [1, 2],
+	}
+	_ok(_said(JSON.stringify(saved)) == _said(JSON.stringify(want)), "the file holds every entry it held: the usable ones in their lists, the rest set aside as they were")
+	var first := FileAccess.get_file_as_string(path)
+	var again := _book_at(path)
+	_ok(_book_names(again.def_plays) == _book_names(book.def_plays) and again.problems.size() == 11 and _said(JSON.stringify(again.set_aside)) == _said(JSON.stringify(book.set_aside)), "loaded again, the same plays and the same entries set aside %s" % [again.problems])
+	_ok(again.save() == "" and FileAccess.get_file_as_string(path) == first, "and saved again, the same file byte for byte")
+	_ok(Checker.findings(_read_book(path), again).size() == 12, "the checker still counts every one of them")
+
+	# The playbook is used and edited as ever, and they stay.
+	_ok(again.save_def_play("New", "4-3 Base", base, _jobs()) == "" and again.remove_play(again.def_plays, CustomPlaybook.key("built", "4-3 Base", "Good")) == "" and again.save_formation("Bunch", _bunch()) == "", "plays are saved and deleted")
+	var third := _book_at(path)
+	_ok(_book_names(third.def_plays) == ["Held [4-3 Base]", "New [4-3 Base]"] and _said(JSON.stringify(third.set_aside)) == _said(JSON.stringify(book.set_aside)), "and what was set aside is all still there %s" % [_book_names(third.def_plays)])
+	_ok(third.save_def_play("Ten Men", "4-3 Base", base, _jobs()) == "", "a name that only an entry set aside has is free")
+	_ok(not FileAccess.file_exists(path + ".bak"), "none of it made an older file to keep")
+	_remove_playbook(path)
+
+	# A file from an older version: the same, and that file is kept whole.
+	var old := _write_book(path, {
+		"version": 3, "formations": [], "plays": [bad_play], "schemes": [],
+		"def_formations": [{"name": "Ten", "positions": ten}],
+		"def_plays": [good_call, short_call],
+		"set_aside": {"def_plays": [held_call]},
+	})
+	book = _book_at(path)
+	_ok(_book_names(book.def_plays) == ["Good [4-3 Base]"] and book.problems.size() == 3 and book.set_aside["def_plays"].size() == 2, "an older file's bad entries are set aside too, and whatever it has under that name is left alone %s" % [book.problems])
+	_ok(book.save() == "" and FileAccess.get_file_as_string(path + ".bak") == old, "the old file is kept, being an older version")
+	saved = _read_book(path)
+	_ok(saved["set_aside"]["def_plays"].size() == 2 and saved["set_aside"]["plays"].size() == 1 and saved["set_aside"]["def_formations"].size() == 1 and saved["def_plays"].size() == 1, "and the new one has every entry")
+	again = _book_at(path)
+	_ok(_book_names(again.def_plays) == ["Good [4-3 Base]", "Held [4-3 Base]"] and again.set_aside["def_plays"].size() == 1, "where each is tried again %s" % [_book_names(again.def_plays)])
+	_remove_playbook(path)
+
+	# A file may have something that is no list where its set-aside entries
+	# should be. What this load sets aside is still kept, and so is that.
+	for version: int in [4, 3]:
+		var damaged := {
+			"version": version, "formations": [], "plays": [bad_play], "def_formations": [], "def_plays": [good_call, short_call, "junk"],
+			"schemes": [7], "stunts": [],
+			"set_aside": {"plays": {"x": 1}, "schemes": "notalist", "def_plays": 12, "stunts": null, "formations": [long_name], "mystery": {"plays": 3}},
+		}
+		if version < 4:
+			damaged.erase("stunts")
+		var as_it_was := _write_book(path, damaged)
+		book = _book_at(path)
+		var kept_plays: Array = book.set_aside.get("plays") if book.set_aside.get("plays") is Array else []
+		var kept_calls: Array = book.set_aside.get("def_plays") if book.set_aside.get("def_plays") is Array else []
+		var kept_schemes: Array = book.set_aside.get("schemes") if book.set_aside.get("schemes") is Array else []
+		_ok(_said(JSON.stringify(kept_plays)) == _said(JSON.stringify([bad_play, {"x": 1}])), "version %d: the play set aside is kept, with what was there in place of a list %s" % [version, book.set_aside.get("plays")])
+		_ok(_said(JSON.stringify(kept_calls)) == _said(JSON.stringify([short_call, "junk", 12])) and _said(JSON.stringify(kept_schemes)) == _said(JSON.stringify([7, "notalist"])), "version %d: and the calls and the scheme %s %s" % [version, book.set_aside.get("def_plays"), book.set_aside.get("schemes")])
+		_ok(_said(JSON.stringify(book.set_aside.get("formations"))) == _said(JSON.stringify([long_name])) and _said(JSON.stringify(book.set_aside.get("mystery"))) == _said(JSON.stringify({"plays": 3})) and not book.set_aside.has("stunts"), "version %d: a list is read as ever, and what is nobody's list is left as it is %s" % [version, book.set_aside.keys()])
+		_ok(book.problems.filter(func(line: String) -> bool: return line.ends_with(" It stays in the file as it is.")).size() == (5 if version == 4 else 4), "version %d: every entry said to stay in the file %s" % [version, book.problems])
+		for what: String in ["plays", "blocking schemes", "defensive plays"]:
+			_ok(("The saved playbook has no list of the %s that were set aside." % what) in book.problems, "version %d: the missing list of %s is reported" % [version, what])
+		_ok(book.will_back_up() and FileAccess.get_file_as_string(path) == as_it_was, "version %d: such a file is kept whole when it is next replaced, and loading has not touched it" % version)
+		_ok(book.save() == "" and FileAccess.get_file_as_string(path + ".bak") == as_it_was, "version %d: saved, the file as it was is beside the new one" % version)
+		saved = _read_book(path)
+		var aside_now: Dictionary = saved.get("set_aside", {})
+		_ok(_said(JSON.stringify(aside_now.get("plays"))) == _said(JSON.stringify([bad_play, {"x": 1}])) and _said(JSON.stringify(aside_now.get("def_plays"))) == _said(JSON.stringify([short_call, "junk", 12])) and _said(JSON.stringify(aside_now.get("schemes"))) == _said(JSON.stringify([7, "notalist"])),
+			"version %d: and the new one still has every entry that was said to stay %s" % [version, aside_now])
+		_ok(_said(JSON.stringify(aside_now.get("mystery"))) == _said(JSON.stringify({"plays": 3})) and aside_now.get("formations", []).size() == 1, "version %d: with the rest of what was set aside" % version)
+		again = _book_at(path)
+		var first_save := FileAccess.get_file_as_string(path)
+		_ok(not again.will_back_up() and _said(JSON.stringify(again.set_aside)) == _said(JSON.stringify(aside_now)), "version %d: loaded again, the same things are set aside, and the file is now sound" % version)
+		_ok(again.save() == "" and FileAccess.get_file_as_string(path) == first_save and not FileAccess.file_exists(path + ".bak2"), "version %d: and saving it changes no byte" % version)
+		_remove_playbook(path)
+
+
+## A playbook of every version the game has written loads, and the first save
+## keeps the older file. A version this build has never heard of is refused,
+## and kept.
+func test_a_v4_file_is_refused_by_nothing() -> void:
+	var path := _temp_playbook()
+	var base := DefFormations.base()
+	var gun := Formations.shotgun()
+	_ok(CustomPlaybook.VERSION == 4 and CustomPlaybook.READS == [1, 2, 3, 4], "this build writes version 4 and reads every version there has been")
+	var lists := {
+		"formations": [{"name": "Trips", "positions": _spots_json(_trips())}],
+		"plays": [{"name": "Mesh", "formation": "Trips", "positions": _spots_json(_trips()), "routes": _routes(), "motion": {}}],
+		"def_formations": [{"name": "Big Nickel", "positions": _spots_json(base)}],
+		"def_plays": [{"name": "Fire", "formation": "Big Nickel", "positions": _spots_json(base), "assigns": _jobs()}],
+		"schemes": [{"name": "My Blocks", "blocks": _counter_spec(gun)["blocks"], "toward": -1}],
+		"stunts": [{"name": "Mike Late", "toward": 0, "men": {"MLB": {"job": "delay", "gap": -1, "delay": 0.8}}}],
+	}
+	for version: int in CustomPlaybook.READS:
+		var data := {"version": version}
+		var had: Array[String] = []
+		for key: String in CustomPlaybook.LISTS:
+			if version >= int(CustomPlaybook.SINCE[key]):
+				data[key] = (lists[key] as Array).duplicate(true)
+				had.append(key)
+		if version == CustomPlaybook.VERSION:
+			data["plays"][0]["in"] = "own"
+			data["def_plays"][0]["in"] = "own"
+			data["def_plays"][0]["gaps"] = {"DT1": -1}
+			data["set_aside"] = {}
+		var text := _write_book(path, data)
+		var book := _book_at(path)
+		_ok(book.problems.is_empty(), "version %d: the file loads without complaint %s" % [version, book.problems])
+		_ok(FileAccess.get_file_as_string(path) == text, "version %d: and is not touched by it" % version)
+		var loaded := Checker.lists_of(book)
+		for key: String in CustomPlaybook.LISTS:
+			_ok((loaded[key] as Array).size() == (1 if key in had else 0), "version %d: its %s are loaded (%d)" % [version, key, (loaded[key] as Array).size()])
+		_ok(Checker.findings(_read_book(path), book).is_empty(), "version %d: nothing in it is left out %s" % [version, Checker.findings(_read_book(path), book)])
+		_ok(book.plays[0]["in"] == "own" and (version < 2 or book.def_plays[0]["in"] == "own"), "version %d: each play is in the formation saved with it" % version)
+		for p: PlayData in book.play_data():
+			_ok(p.validate().is_empty() and p.id == "own:own\ntrips\nmesh", "version %d: %s can be called" % [version, p.name])
+		for d: DefPlayData in book.def_play_data():
+			_ok(d.validate().is_empty() and d.resolve(OffensePlaybook.slants()).size() == 11 and (d.assign["DT1"].get("gap") == -1) == (version == 4), "version %d: %s can be called" % [version, d.name])
+		_ok(book.will_back_up() == (version < CustomPlaybook.VERSION), "version %d: %s" % [version, "it is an older file, to be kept" if version < 4 else "it is this version's own file"])
+		_ok(book.save_formation("Bunch", _bunch()) == "", "version %d: something new can be saved to it" % version)
+		_ok(FileAccess.file_exists(path + ".bak") == (version < CustomPlaybook.VERSION) and (version == CustomPlaybook.VERSION or FileAccess.get_file_as_string(path + ".bak") == text), "version %d: %s" % [version, "the older file is kept, byte for byte" if version < 4 else "and no copy is made of it"])
+		var saved := _read_book(path)
+		_ok(int(saved.get("version", 0)) == CustomPlaybook.VERSION and CustomPlaybook.LISTS.all(func(key: String) -> bool: return saved.get(key) is Array) and saved.get("set_aside") is Dictionary, "version %d: what is written is this version's file, with every list" % version)
+		var again := _book_at(path)
+		_ok(again.problems.is_empty() and not again.will_back_up() and again.formations.size() == 2, "version %d: which loads %s" % [version, again.problems])
+		loaded = Checker.lists_of(again)
+		for key: String in had:
+			_ok((loaded[key] as Array).size() == (2 if key == "formations" else 1), "version %d: with its %s" % [version, key])
+		_ok(again.save_formation("Bunch", _bunch(), "Bunch") == "" and not FileAccess.file_exists(path + ".bak2"), "version %d: and is never backed up again" % version)
+		_remove_playbook(path)
+
+	# What this build has never heard of is refused whole, and never lost.
+	for odd: Variant in [5, 99, 0, -4, "4", null, [4], 4000000000.0]:
+		var data := {"version": odd, "formations": lists["formations"], "plays": lists["plays"], "def_formations": [], "def_plays": [], "schemes": [], "stunts": [], "set_aside": {}}
+		if odd == null:
+			data.erase("version")
+		var text := _write_book(path, data)
+		var book := _book_at(path)
+		_ok(book.problems == ["The saved playbook could not be read."] and book.formations.is_empty() and book.plays.is_empty() and book.set_aside.is_empty() and book.kept.is_empty(), "a file that says it is version %s is not read %s" % [JSON.stringify(odd), book.problems])
+		_ok(FileAccess.get_file_as_string(path) == text and not FileAccess.file_exists(path + ".bak"), "version %s: nor touched" % JSON.stringify(odd))
+		_ok(book.will_back_up() and book.save_formation("Bunch", _bunch()) == "", "version %s: the game can still save a playbook" % JSON.stringify(odd))
+		_ok(FileAccess.get_file_as_string(path + ".bak") == text, "version %s: and the file it could not read is kept beside it, byte for byte" % JSON.stringify(odd))
+		_ok(_book_at(path).problems.is_empty() and _book_at(path).formations.size() == 1, "version %s: the new one being a playbook of this version" % JSON.stringify(odd))
+		_remove_playbook(path)
+
+
+## A part of a call or a package that the player chooses again is written as
+## they chose it, whatever the file had there that was not understood, even
+## when that was the only thing the entry had left over.
+func test_a_part_chosen_again_is_theirs() -> void:
+	var path := _temp_playbook()
+	var base := DefFormations.base()
+	var old_stunt := {"name": "Old", "toward": 1, "men": {"DT2": {"job": "penetrate", "gap": 9}, "FS": {"job": "teleport", "gap": 9}}}
+	var data := {
+		"version": 4, "formations": [], "plays": [], "schemes": [],
+		"def_formations": [{"name": "Odd Front", "positions": _spots_json(base), "tech": {"DT1": "L1", "NT": "0"}}],
+		"def_plays": [{
+			"name": "Call", "formation": "4-3 Base", "in": "built", "positions": _spots_json(base), "assigns": _jobs(),
+			"tech": {"DT1": "L1", "WLB": "Q77"}, "stunt": old_stunt.duplicate(true),
+		}],
+		"stunts": [
+			{"name": "My Tex", "toward": 7, "men": {"DT2": {"job": "penetrate", "gap": 9}, "MLB": {"job": "teleport"}}},
+			{"name": "Tagged", "toward": 1, "colour": "red", "men": {"MLB": {"job": "blitz", "gap": 1, "speed": "fast"}}},
+		],
+		"set_aside": {},
+	}
+	var text := _write_book(path, data)
+	var book := _book_at(path)
+	_ok(book.problems.is_empty() and book.def_plays.size() == 1 and book.stunts.size() == 2 and book.def_formations.size() == 1, "the file loads %s" % [book.problems])
+	_ok(book.stunts[0]["men"] == {"DT2": {"job": "penetrate"}} and book.stunts[0]["toward"] == 0 and book.stunts[0]["_rest"] == {"toward": 7.0, "men": {"DT2": {"gap": 9.0}, "MLB": {"job": "teleport"}}}, "the package with what was understood of it, and the rest put by %s" % [book.stunts[0]])
+	_ok(_same_set(book.def_plays[0].get("_rest", {}).keys(), ["tech", "stunt"]) and book.def_plays[0]["stunt"]["men"] == {"DT2": {"job": "penetrate"}}, "the call the same %s" % [book.def_plays[0].get("_rest")])
+
+	# Saved again as it is, nothing has been chosen again and nothing changes.
+	_ok(_save_everything_again(book) == "" and _said(FileAccess.get_file_as_string(path)) == _said(text), "saved as it stands, every part of it, the file says what it said")
+
+	# The package is drawn up again.
+	var men := {"DT2": {"job": "penetrate", "gap": 3}, "MLB": {"job": "blitz", "gap": -1}}
+	_ok(book.save_stunt("My Tex", men, 0) == "" and book.stunts[0]["men"] == men, "its men are chosen again")
+	var wrote: Dictionary = _read_book(path)["stunts"][0]
+	_ok(_said(JSON.stringify(wrote)) == _said(JSON.stringify({"name": "My Tex", "toward": 7, "men": men})), "the file has the men as they were chosen, and the side nobody chose again as it was %s" % [wrote])
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.stunts[0]["men"] == men and again.stunts[0]["_rest"] == {"toward": 7.0}, "and they are the men that come back %s" % [again.stunts[0]])
+	_ok(again.save_stunt("My Tex", men, -1) == "" and _read_book(path)["stunts"][0] == {"name": "My Tex", "toward": -1.0, "men": _read_book(path)["stunts"][0]["men"]}, "the side is chosen again, and is written as chosen %s" % [_read_book(path)["stunts"][0]])
+	_ok(not again.stunts[0].has("_rest") and _book_at(path).stunts[0] == {"name": "My Tex", "toward": -1, "men": men}, "with nothing left over, the package says nothing of a rest %s" % [again.stunts[0]])
+	# A package whose men are changed keeps what the file said of the package
+	# itself, and one saved over an entry that had a rest does not get it back.
+	_ok(again.save_stunt("Tagged", {"MLB": {"job": "blitz", "gap": 2}}, 1) == "", "another package has a man's gap changed")
+	wrote = _read_book(path)["stunts"][1]
+	_ok(_said(JSON.stringify(wrote)) == _said(JSON.stringify({"name": "Tagged", "toward": 1, "colour": "red", "men": {"MLB": {"job": "blitz", "gap": 2}}})), "it keeps what was not about its men, and the men are as chosen %s" % [wrote])
+
+	# The call: a new stunt, and its techniques cleared.
+	var new_stunt := {"name": "New", "toward": -1, "men": {"DT2": {"job": "penetrate", "gap": 2}, "WLB": {"job": "blitz", "gap": -2}}}
+	var key := CustomPlaybook.key("built", "4-3 Base", "Call")
+	_ok(again.save_def_play("Call", "4-3 Base", base, _jobs(), key, {"stunt": new_stunt, "tech": {}}) == "", "the call is given another stunt, and no techniques")
+	var written: Dictionary = _read_book(path)["def_plays"][0]
+	_ok(_said(JSON.stringify(written.get("stunt"))) == _said(JSON.stringify(new_stunt)) and not written.has("tech") and not written.has("_rest"), "the file has that stunt and nothing of the old one, and no technique %s" % [written])
+	_ok(not again.def_plays[0].has("_rest") and again.def_plays[0]["stunt"] == new_stunt, "and so has the playbook")
+	var third := _book_at(path)
+	_ok(third.problems.is_empty() and third.def_plays[0]["stunt"] == new_stunt and not third.def_plays[0].has("tech") and not third.def_plays[0].has("_rest"), "which is what comes back %s" % [third.def_plays[0]])
+	var played := third.def_play_data()[0]
+	_ok(played.assign["DT2"].get("gap") == 2 and played.assign["WLB"]["type"] == "rush" and played.assign["WLB"].get("gap") == -2 and played.assign["FS"]["type"] != "rush", "and what is played")
+	# Edited without a word about its parts, it keeps them.
+	_ok(third.save_def_play("Call", "4-3 Base", base, _jobs({"SS": "hook_mid"}), key) == "" and _said(JSON.stringify(_read_book(path)["def_plays"][0].get("stunt"))) == _said(JSON.stringify(new_stunt)), "a job is changed, and the stunt stays")
+
+	# The formation: its techniques chosen again.
+	_ok(third.def_formations[0]["_rest"] == {"tech": {"NT": "0"}}, "the front has a technique for a man nobody has")
+	_ok(third.save_def_formation("Odd Front", base, "Odd Front", {"tech": {"DT1": "R3"}}) == "", "its techniques are chosen again")
+	var front: Dictionary = _read_book(path)["def_formations"][0]
+	_ok(front.get("tech") == {"DT1": "R3"} and not third.def_formations[0].has("_rest"), "and are written as chosen %s" % [front])
+	_ok(third.save_def_formation("Odd Front", base, "Odd Front") == "" and _read_book(path)["def_formations"][0].get("tech") == {"DT1": "R3"}, "and kept when it is saved with no word of them")
+	_ok(not FileAccess.file_exists(path + ".bak") and not _read_book(path).has("_rest"), "none of it made an older file to keep")
+	_remove_playbook(path)
+
+
+## A gap a file gives a man is read the same way wherever it is written: for
+## the call's own gaps and for the stunt laid over it. One there is no place
+## for is kept in the file and never reaches the field.
+func test_stunt_gaps_in_a_file() -> void:
+	var path := _temp_playbook()
+	var base := DefFormations.base()
+	var stunt := {"name": "Wide", "toward": 1, "men": {"SLB": {"job": "blitz", "gap": 5}, "MLB": {"job": "blitz", "gap": -1}}}
+	var data := {
+		"version": 4, "formations": [], "plays": [], "schemes": [], "def_formations": [],
+		"def_plays": [{
+			"name": "Call", "formation": "4-3 Base", "in": "built", "positions": _spots_json(base), "assigns": _jobs(),
+			"gaps": {"DE1": 5, "DT1": -1, "DE2": -5}, "stunt": stunt.duplicate(true),
+		}],
+		"stunts": [stunt.duplicate(true)],
+		"set_aside": {},
+	}
+	var text := _write_book(path, data)
+	var book := _book_at(path)
+	_ok(book.problems.is_empty() and book.def_plays.size() == 1 and book.stunts.size() == 1, "the file loads %s" % [book.problems])
+	var e := book.def_plays[0]
+	_ok(e.get("gaps") == {"DT1": -1} and e["_rest"].get("gaps") == {"DE1": 5.0, "DE2": -5.0}, "a gap there is no place for is put by among the call's own %s" % [e.get("_rest")])
+	_ok(e["stunt"]["men"] == {"MLB": {"job": "blitz", "gap": -1}, "SLB": {"job": "blitz"}} and e["_rest"].get("stunt") == {"men": {"SLB": {"gap": 5.0}}}, "and in its stunt just the same %s" % [e["stunt"]])
+	_ok(book.stunts[0]["men"]["SLB"] == {"job": "blitz"} and book.stunts[0]["_rest"] == {"men": {"SLB": {"gap": 5.0}}}, "and in a package saved on its own")
+	var notes: Array[String] = []
+	var d := book.def_play_data(notes)[0]
+	_ok(notes.is_empty() and d.assign["SLB"]["type"] == "rush" and d.assign["MLB"].get("gap") == -1, "the call is played, with both of them coming %s" % [notes])
+	var front := RushFront.assign(d.resolve(OffensePlaybook.slants()), d.assign, OffensePlaybook.slants().positions)
+	var lost := 0
+	for role: String in front:
+		lost += int(not RushFront.GAP_X.has(absi(int(front[role]["gap"]))))
+	_ok(front.has("SLB") and front.size() == 6 and lost == 0, "and every rusher has a gap there is a place for %s" % [front])
+	for pack: Dictionary in book.packages():
+		for role: String in pack["men"]:
+			_ok(not pack["men"][role].has("gap") or StuntPackage.is_gap(pack["men"][role]["gap"]), "%s: %s is sent to a gap there is" % [pack["name"], role])
+	_ok(book.save() == "" and _said(FileAccess.get_file_as_string(path)) == _said(text), "saved, the file still says what it said, wide gaps and all")
+	_remove_playbook(path)
+
+
+## The play last saved in the designer is the one the play-call screen picks
+## when it closes. A formation that is renamed, deleted or made again changes
+## what its plays are known by but never where they are in their list, so the
+## designer notes the play's place before the formation is touched and reads
+## its id from there afterwards (PlayDesigner._last_at and _keep_last). This
+## is that, done by hand against a playbook.
+func test_designer_keeps_up_with_a_formation() -> void:
+	var path := _temp_playbook()
+	var base := DefFormations.base()
+	# A formation of their own, and a call that lost a formation of that
+	# name long ago and was never taken in by this one.
+	_write_book(path, {
+		"version": 4, "formations": [], "plays": [], "schemes": [], "stunts": [], "set_aside": {},
+		"def_formations": [{"name": "Solo", "positions": _spots_json(base)}],
+		"def_plays": [{"name": "Yak", "formation": "Solo", "in": "lost", "positions": _spots_json(base), "assigns": _jobs()}],
+	})
+	var book := _book_at(path)
+	var last := {"id": "", "list": book.def_plays}
+	var offered := func() -> Array:
+		var ids: Array = []
+		for p: DefPlayData in book.def_play_data():
+			ids.append(p.id)
+		for p: PlayData in book.play_data():
+			ids.append(p.id)
+		return ids
+	var keep := func(at: int) -> void:
+		var list: Array[Dictionary] = last["list"]
+		if at >= 0 and at < list.size():
+			last["id"] = CustomPlaybook.id_of(list[at])
+	# What the designer does around a formation that is saved or deleted.
+	var front := func(name: String, replacing: String) -> String:
+		var at := CustomPlaybook.find_id(last["list"], last["id"])
+		var err := book.save_def_formation(name, base, replacing)
+		if err == "":
+			keep.call(at)
+		return err
+	var drop := func(name: String) -> String:
+		var at := CustomPlaybook.find_id(last["list"], last["id"])
+		var err := book.remove(book.def_formations, name)
+		if err == "":
+			keep.call(at)
+		return err
+
+	_ok(CustomPlaybook.find_id(book.def_plays, "") == -1 and CustomPlaybook.find_id(book.def_plays, "4_3_base.cover_3") == -1 and CustomPlaybook.find_id(book.def_plays, "lost\nsolo\nyak") == -1, "only a saved play has a place in the list")
+	_ok(CustomPlaybook.id_of(book.def_plays[0]) == "own:lost\nsolo\nyak" and CustomPlaybook.find_id(book.def_plays, "own:lost\nsolo\nyak") == 0 and book.def_play_data()[0].id == "own:lost\nsolo\nyak", "and is found there by the id it is called by")
+
+	# Renamed.
+	_ok(front.call("Nick", "") == "" and book.save_def_play("Zed", "Nick", base, _jobs()) == "", "a call is saved in a formation of their own")
+	last["id"] = CustomPlaybook.id_of(book.def_plays[1])
+	_ok(last["id"] == "own:own\nnick\nzed" and last["id"] in offered.call(), "it is the one to pick (%s)" % String(last["id"]).c_escape())
+	_ok(front.call("Dime", "Nick") == "" and CustomPlaybook.find_key(book.def_plays, CustomPlaybook.key("own", "Dime", "Zed")) == 1, "the formation is renamed, and the call with it")
+	_ok(last["id"] == "own:own\ndime\nzed" and last["id"] in offered.call(), "and it is still the one to pick (%s)" % String(last["id"]).c_escape())
+	_ok(front.call("Dime", "Dime") == "" and last["id"] == "own:own\ndime\nzed", "saved again as it is, nothing changes")
+	_ok(front.call("4-3 Base", "Dime") != "" and last["id"] == "own:own\ndime\nzed", "nor when the new name is refused")
+	# Deleted: the call has lost its formation.
+	_ok(drop.call("Dime") == "" and last["id"] == "own:lost\ndime\nzed" and last["id"] in offered.call(), "the formation is deleted, and the call that lost it is still the one (%s)" % String(last["id"]).c_escape())
+	# Made again: the call is taken in.
+	_ok(front.call("Dime", "") == "" and last["id"] == "own:own\ndime\nzed" and last["id"] in offered.call(), "a new formation of that name takes it in, and it is still the one (%s)" % String(last["id"]).c_escape())
+	# Deleted where another lost call has its name: it is given a number.
+	_ok(book.save_def_play("Yak", "Solo", base, _jobs()) == "" and book.def_plays.size() == 3, "a Yak is saved in a formation that a lost Yak once had the name of")
+	last["id"] = CustomPlaybook.id_of(book.def_plays[2])
+	_ok(drop.call("Solo") == "" and last["id"] == "own:lost\nsolo\nyak (2)" and last["id"] in offered.call(), "when it loses its formation too, it is known by the name it is given (%s)" % String(last["id"]).c_escape())
+	_ok(drop.call("Dime") == "" and book.def_formations.is_empty() and last["id"] == "own:lost\nsolo\nyak (2)", "and another formation's going changes nothing for it")
+	# A play that is deleted is no longer anywhere, and nothing is made of that.
+	_ok(book.remove_play(book.def_plays, CustomPlaybook.key("lost", "Solo", "Yak (2)")) == "" and CustomPlaybook.find_id(book.def_plays, last["id"]) == -1, "deleted, it is nowhere in the list")
+	_ok(front.call("Solo", "") == "" and last["id"] == "own:lost\nsolo\nyak (2)" and last["id"] not in offered.call(), "and a formation saved afterwards does not make another play of it")
+
+	# The other side of the ball is nothing to do with it.
+	_ok(book.save_formation("Nick", _trips()) == "" and book.save_play("Zed", "Nick", _trips(), _routes()) == "", "a pass is saved in an offensive formation called Nick")
+	last["id"] = CustomPlaybook.id_of(book.plays[0])
+	last["list"] = book.plays
+	_ok(front.call("Nick", "") == "" and book.save_def_play("Zed", "Nick", base, _jobs()) == "" and front.call("Quarter", "Nick") == "", "a defensive formation of the same name, with a call of the same name, is renamed")
+	_ok(last["id"] == "own:own\nnick\nzed" and last["id"] in offered.call() and CustomPlaybook.find_key(book.def_plays, CustomPlaybook.key("own", "Quarter", "Zed")) >= 0, "and the pass is still the play to pick (%s)" % String(last["id"]).c_escape())
+	var at := CustomPlaybook.find_id(book.plays, last["id"])
+	_ok(book.save_formation("Bunch", _trips(), "Nick") == "", "its own formation is renamed")
+	keep.call(at)
+	_ok(last["id"] == "own:own\nbunch\nzed" and last["id"] in offered.call(), "and it follows (%s)" % String(last["id"]).c_escape())
+	_remove_playbook(path)

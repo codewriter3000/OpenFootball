@@ -480,32 +480,32 @@ static func options() -> Array[PlayData]:
 	var f := Formations.shotgun()
 	var out: Array[PlayData] = []
 	var zone := _spec("handoff", "RB", "zone", -1, "inside_zone", {"kind": "handoff", "read": "edge_right", "pitch": ""}, {}, {}, f)
-	out.append(_named("Zone Read", f, zone, "Read the end: if he chases the back, keep it round him."))
+	out.append(_named("shotgun.zone_read", "Zone Read", f, zone, "Read the end: if he chases the back, keep it round him."))
 
 	var pread := _spec("jet", "H", "sweep", 5, "power", {"kind": "handoff", "read": "edge_right", "pitch": ""}, {"role": "H", "kind": "jet"}, {}, f)
 	pread["blocks"]["LG"] = RunBlocks.job("pull", 1, 2)
 	pread["blocks"]["RT"] = RunBlocks.job("combo", -1)
 	pread["blocks"]["RB"] = RunBlocks.job("arc", 1, 0, "db")
-	out.append(_named("Power Read", f, pread, "Jet sweep outside, or keep it inside if the end widens."))
+	out.append(_named("shotgun.power_read", "Power Read", f, pread, "Jet sweep outside, or keep it inside if the end widens."))
 
 	var speed := _spec("qb_run", "QB", "sweep", 5, "outside_zone", {"kind": "pitch", "read": "edge_right", "pitch": "RB"}, {}, {}, f)
-	out.append(_named("Speed Option", f, speed, "Attack the end. Pitch it when he comes at you."))
+	out.append(_named("shotgun.speed_option", "Speed Option", f, speed, "Attack the end. Pitch it when he comes at you."))
 
 	var orbit := _spec("qb_run", "QB", "sweep", 5, "outside_zone", {"kind": "pitch", "read": "edge_right", "pitch": "H"}, {"role": "H", "kind": "orbit"}, {}, f)
 	orbit["blocks"]["RB"] = RunBlocks.job("arc", 1)
-	out.append(_named("Orbit Option", f, orbit, "The slot loops round to be the pitch man; the back leads."))
+	out.append(_named("shotgun.orbit_option", "Orbit Option", f, orbit, "The slot loops round to be the pitch man; the back leads."))
 
 	var slant := _spec("handoff", "RB", "zone", -1, "inside_zone", {"kind": "rpo", "read": "backer_right", "pitch": ""}, {}, {"Z": "slant", "Y": "flat"}, f)
-	out.append(_named("RPO Slant", f, slant, "Hand it off, or throw the slant behind a linebacker who steps up."))
+	out.append(_named("shotgun.rpo_slant", "RPO Slant", f, slant, "Hand it off, or throw the slant behind a linebacker who steps up."))
 
 	var bubble := _spec("handoff", "RB", "zone", 1, "inside_zone", {"kind": "rpo", "read": "backer_left", "pitch": ""}, {"role": "H", "kind": "short", "x": -6.5}, {"H": "bubble"}, f)
-	out.append(_named("RPO Bubble", f, bubble, "Hand it off, or throw the bubble if nobody is out there."))
+	out.append(_named("shotgun.rpo_bubble", "RPO Bubble", f, bubble, "Hand it off, or throw the bubble if nobody is out there."))
 
 	var flat := _spec("handoff", "RB", "zone", -1, "inside_zone", {"kind": "rpo_keep", "read": "edge_right", "pitch": ""}, {}, {"Y": "flat", "Z": "go"}, f)
-	out.append(_named("RPO Flat Keeper", f, flat, "Give it, or keep it and throw to the flat on the run."))
+	out.append(_named("shotgun.rpo_flat_keeper", "RPO Flat Keeper", f, flat, "Give it, or keep it and throw to the flat on the run."))
 
 	var stick := _spec("handoff", "RB", "zone", -1, "inside_zone", {"kind": "rpo_keep", "read": "edge_right", "pitch": ""}, {}, {"Y": "hitch", "Z": "go"}, f)
-	out.append(_named("RPO Stick Keeper", f, stick, "Give it, or keep it and throw the short hitch as you go."))
+	out.append(_named("shotgun.rpo_stick_keeper", "RPO Stick Keeper", f, stick, "Give it, or keep it and throw the short hitch as you go."))
 	return out
 
 
@@ -518,7 +518,8 @@ static func _spec(type: String, who: String, track: String, gap: int, blocks: St
 	return spec
 
 
-static func _named(name: String, f: Dictionary, spec: Dictionary, blurb: String) -> PlayData:
+static func _named(id: String, name: String, f: Dictionary, spec: Dictionary, blurb: String) -> PlayData:
 	var p := build(name, "Shotgun", f, spec)
+	p.id = id
 	p.blurb = blurb
 	return p

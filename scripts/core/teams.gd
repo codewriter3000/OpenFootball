@@ -127,4 +127,6 @@ static func make_player(role: String, rng: RandomNumberGenerator) -> PlayerData:
 			var from := later if key in LATER else rng
 			d.set(key, clampi(v + from.randi_range(-3, 3), 20, 99))
 	Ratings.hold_speed(d)
+	# The defensive skills came later still, and follow from the ratings above.
+	Ratings.derive_defense(d, later)
 	return d

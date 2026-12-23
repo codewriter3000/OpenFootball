@@ -40,11 +40,16 @@ var _out := ""
 var _failed := false
 
 
+const MADE_BY := 3       # the save version these files stand for
+
+
 func _initialize() -> void:
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			_out = a.trim_prefix("--out=")
 	var why := refusal(_out)
+	if why == "":
+		why = too_new()
 	if why != "":
 		print(why)
 		quit(1)
@@ -57,6 +62,16 @@ func _initialize() -> void:
 	_legacy_resolve()
 	print("RESULT: %s" % ("FAIL" if _failed else "PASS"))
 	quit(1 if _failed else 0)
+
+
+## Why this build may not write these files at all, or "" when it may. They
+## stand for version 3 saves, so only a build that still writes version 3 can
+## make them.
+static func too_new() -> String:
+	if CustomPlaybook.VERSION != MADE_BY or Franchise.VERSION != MADE_BY:
+		return "These files stand for version %d saves, and this build writes playbook version %d and franchise version %d. Use the build that made such saves." % [
+				MADE_BY, CustomPlaybook.VERSION, Franchise.VERSION]
+	return ""
 
 
 ## Why nothing may be written to `out`, or "" when it may be. The game's own

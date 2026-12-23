@@ -14,14 +14,20 @@ extends SceneTree
 ## not the number in the file, a list this build does not read. Each is
 ## listed. Exits non-zero if anything in the file did not load, whole or in
 ## part.
+##
+## The game keeps what it cannot use (an entry it set aside, a part of an
+## entry it did not understand) and writes it back as it was. That is still
+## listed here, since the game plays without it, and the line says it is kept.
 
-const LISTS := ["formations", "plays", "schemes", "def_formations", "def_plays"]
+const LISTS := ["formations", "plays", "schemes", "def_formations", "def_plays", "stunts"]
+const ASIDE := "set_aside"       # where a file keeps the entries the game could not use
 const NUMBER_SLACK := 0.0001     # a number loaded this close to the one in the file is that number
 const WITHOUT := "LOADED WITHOUT"
 const CHANGED := "LOADED CHANGED"
+const STAYS := "   (it stays in the file as it is)"
 const TITLES := {
 	"formations": "offensive formations", "plays": "offensive plays", "schemes": "blocking schemes",
-	"def_formations": "defensive formations", "def_plays": "defensive plays",
+	"def_formations": "defensive formations", "def_plays": "defensive plays", "stunts": "stunts and blitzes",
 }
 
 
@@ -60,8 +66,7 @@ func _initialize() -> void:
 		var v: Variant = raw.get("version", "missing")
 		version = str(int(v)) if v is float and v == floorf(v) else str(v)
 		for key: String in LISTS:
-			var list: Variant = raw.get(key)
-			in_file[key] = (list as Array) if list is Array else []
+			in_file[key] = in_list(raw, key)
 
 	print("%s" % source)
 	print("  version %s (this build writes version %d), %d bytes" % [version, CustomPlaybook.VERSION, text.length()])
@@ -74,11 +79,11 @@ func _initialize() -> void:
 		print("  %s: %d in the file, %d loaded" % [TITLES[key], had.size(), entries.size()])
 		for e: Dictionary in entries:
 			print("    %s" % _line(key, e))
-		for line: String in list_findings(had, entries):
+		for line: String in list_findings(had, entries, book.set_aside.get(key, [])):
 			wrong += 1
 			print("    %s" % line)
 	if raw is Dictionary:
-		for line: String in unread(raw):
+		for line: String in unread(raw, book):
 			wrong += 1
 			print("")
 			print("  %s" % line)
@@ -106,12 +111,30 @@ static func _line(key: String, e: Dictionary) -> String:
 			var motion: Dictionary = e["spec"].get("motion", {}) if e.has("spec") else e.get("motion", {})
 			if not motion.is_empty():
 				what += ", motion"
-			return "%s   [%s]   %s" % [e["name"], e["formation"], what]
+			return "%s   [%s]   %s" % [e["name"], _where(e), what]
 		"def_plays":
-			return "%s   [%s]   %s" % [e["name"], e["formation"], _jobs(e["assigns"])]
+			var more := ""
+			for part: String in CustomPlaybook.DEF_EXTRAS:
+				if e.has(part):
+					more += ", %s" % part
+			return "%s   [%s]   %s%s" % [e["name"], _where(e), _jobs(e["assigns"]), more]
 		"schemes":
 			return "%s   (%d blocks, drawn going %s)" % [e["name"], e["blocks"].size(), "left" if int(e["toward"]) < 0 else "right"]
-	return String(e["name"])
+		"stunts":
+			return "%s   (%d %s, drawn going %s)" % [e.get("shown", e["name"]), e["men"].size(), "man" if e["men"].size() == 1 else "men", ["left", "either way", "right"][clampi(int(e["toward"]), -1, 1) + 1]]
+		"def_formations":
+			if e.has("box"):
+				return "%s   (%d in the box)" % [e.get("shown", e["name"]), e["box"].size()]
+	return String(e.get("shown", e["name"]))
+
+
+## The formation a saved play is in, and whose formation that is when it is
+## not simply one of the game's.
+static func _where(e: Dictionary) -> String:
+	match String(e.get("in", "")):
+		CustomPlaybook.SRC_OWN: return "%s, their own" % e["formation"]
+		CustomPlaybook.SRC_LOST: return "%s, which is gone" % e["formation"]
+	return e["formation"]
 
 
 ## "4 rush, 3 man, 4 zone" for a saved call's jobs.
@@ -119,23 +142,52 @@ static func _jobs(assigns: Dictionary) -> String:
 	var rush := 0
 	var man := 0
 	var zone := 0
+	var odd := 0
 	for role: String in assigns:
 		var id: String = assigns[role]
 		if id == DefAssign.RUSH:
 			rush += 1
 		elif DefAssign.man_target(id) != "":
 			man += 1
-		else:
+		elif DefAssign.is_valid(id):
 			zone += 1
-	return "%d rush, %d man, %d zone" % [rush, man, zone]
+		else:
+			odd += 1
+	return "%d rush, %d man, %d zone%s" % [rush, man, zone, "" if odd == 0 else ", %d with no job this build knows" % odd]
 
 
-## The five lists of a loaded playbook, under the names the file gives them.
+## The lists of a loaded playbook, under the names the file gives them.
 static func lists_of(book: CustomPlaybook) -> Dictionary:
 	return {
 		"formations": book.formations, "plays": book.plays, "schemes": book.schemes,
-		"def_formations": book.def_formations, "def_plays": book.def_plays,
+		"def_formations": book.def_formations, "def_plays": book.def_plays, "stunts": book.stunts,
 	}
+
+
+## The version a file says it is, or 0.
+static func version_of(raw: Dictionary) -> int:
+	var v: Variant = raw.get("version")
+	return int(v) if v is float or v is int else 0
+
+
+## True when a file of this version has such a list for the game to read.
+static func is_read(key: String, version: int) -> bool:
+	return key in LISTS and version >= int(CustomPlaybook.SINCE[key])
+
+
+## Everything a file holds for one list: what is in the list itself, and what
+## the game set aside from it the last time the file was saved. A list the
+## file's version never had holds nothing the game reads.
+static func in_list(raw: Dictionary, key: String) -> Array:
+	var out: Array = []
+	if not is_read(key, version_of(raw)):
+		return out
+	if raw.get(key) is Array:
+		out.append_array(raw[key])
+	var aside: Variant = raw.get(ASIDE)
+	if version_of(raw) >= CustomPlaybook.VERSION and aside is Dictionary and aside.get(key) is Array:
+		out.append_array(aside[key])
+	return out
 
 
 ## Everything a playbook file holds that did not come through the loader as it
@@ -145,9 +197,8 @@ static func findings(raw: Dictionary, book: CustomPlaybook) -> Array[String]:
 	var out: Array[String] = []
 	var loaded := lists_of(book)
 	for key: String in LISTS:
-		var had: Variant = raw.get(key)
-		out.append_array(list_findings(had if had is Array else [], loaded[key]))
-	out.append_array(unread(raw))
+		out.append_array(list_findings(in_list(raw, key), loaded[key], book.set_aside.get(key, [])))
+	out.append_array(unread(raw, book))
 	return out
 
 
@@ -155,8 +206,9 @@ static func findings(raw: Dictionary, book: CustomPlaybook) -> Array[String]:
 ## goes with the first loaded one of the same name (and formation, when it
 ## has one) that nothing else has claimed. One with no partner did not load;
 ## one with a partner is checked part by part. An entry with no name of its
-## own is listed by its place in the list.
-static func list_findings(had: Array, entries: Array) -> Array[String]:
+## own is listed by its place in the list. `aside` is what the game has set
+## aside from this list: an entry that did not load and is in there is kept.
+static func list_findings(had: Array, entries: Array, aside: Array = []) -> Array[String]:
 	var out: Array[String] = []
 	var claimed := {}
 	for i in had.size():
@@ -180,35 +232,56 @@ static func list_findings(had: Array, entries: Array) -> Array[String]:
 			at = j
 			break
 		if at < 0:
-			out.append("NOT LOADED: %s" % label)
+			out.append("NOT LOADED: %s%s" % [label, STAYS if e in aside else ""])
 			continue
 		claimed[at] = true
 		for found: Array in _held_against(e, entries[at], []):
-			out.append("%s: %s   %s" % [found[0], label, found[1]])
+			var kept := _is_kept(entries[at], found[2])
+			out.append("%s: %s   %s%s" % [found[0], label, found[1], STAYS if kept else ""])
 	return out
 
 
+## True when the part of an entry at `path` is among what the game kept of it
+## without understanding it.
+static func _is_kept(entry: Dictionary, path: Array) -> bool:
+	var at: Variant = entry.get(CustomPlaybook.REST)
+	for step: Variant in path:
+		if not at is Dictionary or not at.has(step):
+			return false
+		at = at[step]
+	return true
+
+
 ## Anything at the top of the file that is not one of the lists this build
-## reads, and so is not in the playbook it loaded.
-static func unread(raw: Dictionary) -> Array[String]:
+## reads from a file of that version, and so is not in the playbook it loaded.
+static func unread(raw: Dictionary, book: CustomPlaybook = null) -> Array[String]:
 	var out: Array[String] = []
+	var version := version_of(raw)
 	for key: Variant in raw:
-		if key is String and (key == "version" or key in LISTS):
+		if key is String and (key == "version" or is_read(key, version)):
 			continue
 		if _nothing(raw[key]):
 			continue
 		var size := ""
 		if raw[key] is Array or raw[key] is Dictionary:
 			size = " (%d in it)" % raw[key].size()
-		out.append("NOT READ: \"%s\"%s is not something this build loads" % [key, size])
+		if key is String and key == ASIDE and version >= CustomPlaybook.VERSION:
+			# What was set aside from the lists has been counted with them.
+			for part: Variant in raw[key]:
+				if not (part is String and part in LISTS and raw[key][part] is Array) and not _nothing(raw[key][part]):
+					out.append("NOT READ: \"%s.%s\" is not something this build loads%s" % [key, part, STAYS if book != null and book.set_aside.has(part) else ""])
+			continue
+		var stays: bool = book != null and (book.kept.has(key) or (key is String and key in LISTS and book.set_aside.has(key)))
+		out.append("NOT READ: \"%s\"%s is not something this build loads%s%s" % [
+			key, size, " from a version %d file" % version if key is String and key in LISTS else "", STAYS if stays else ""])
 	return out
 
 
 ## One part of an entry as the file has it, `was`, against the same part as it
-## loaded, `now`. `path` is where in the entry this is. Returns a pair for
-## each thing the file has that the loaded entry lacks or has differently:
-## what went wrong (WITHOUT or CHANGED) and where. What the loader adds of its
-## own is no concern, and neither is anything the file left empty.
+## loaded, `now`. `path` is where in the entry this is. Returns, for each thing
+## the file has that the loaded entry lacks or has differently: what went wrong
+## (WITHOUT or CHANGED), where in words, and where as a path. What the loader
+## adds of its own is no concern, and neither is anything the file left empty.
 static func _held_against(was: Variant, now: Variant, path: Array) -> Array[Array]:
 	var out: Array[Array] = []
 	if _nothing(was):
@@ -216,13 +289,13 @@ static func _held_against(was: Variant, now: Variant, path: Array) -> Array[Arra
 	var where := ".".join(PackedStringArray(path))
 	if was is Dictionary:
 		if not now is Dictionary:
-			out.append([WITHOUT, where])
+			out.append([WITHOUT, where, path])
 			return out
 		for key: Variant in was:
 			if _nothing(was[key]):
 				continue
 			if not now.has(key):
-				out.append([WITHOUT, ".".join(PackedStringArray(path + [str(key)]))])
+				out.append([WITHOUT, ".".join(PackedStringArray(path + [str(key)])), path + [key]])
 			else:
 				out.append_array(_held_against(was[key], now[key], path + [str(key)]))
 		return out
@@ -230,13 +303,13 @@ static func _held_against(was: Variant, now: Variant, path: Array) -> Array[Arra
 		# A spot is saved as [x, y] and loaded as a point on the field.
 		var items: Array = [now.x, now.y] if now is Vector2 else (now if now is Array else [])
 		if items.size() != was.size():
-			out.append([CHANGED, "%s (%s in the file, %s loaded)" % [where, JSON.stringify(was), str(now)]])
+			out.append([CHANGED, "%s (%s in the file, %s loaded)" % [where, JSON.stringify(was), str(now)], path])
 			return out
 		for i in was.size():
 			out.append_array(_held_against(was[i], items[i], path + [str(i)]))
 		return out
 	if not _same(was, now, path.has("routes")):
-		out.append([CHANGED, "%s (%s in the file, %s loaded)" % [where, JSON.stringify(was), str(now)]])
+		out.append([CHANGED, "%s (%s in the file, %s loaded)" % [where, JSON.stringify(was), str(now)], path])
 	return out
 
 

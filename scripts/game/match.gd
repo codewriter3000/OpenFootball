@@ -45,8 +45,8 @@ const CONTEST_LEAD := 0.26     # seconds before he would touch it that a coverin
 const CONTEST_RANGE := 2.2     # and how near the receiver he has to be to go up with him
 const CONTACT_GAP := 0.4        # seconds apart before two men meeting again is a new contact
 const DEAD_BALL := 0.9         # seconds, at most, a pass that got away is watched before the whistle
-const BOX_DEPTH := 6.0         # a defender this close to the line at the snap,
-const BOX_HALF := 7.0          # and this close to the ball, is counted in the box
+const BOX_DEPTH := DefFormations.BOX_DEPTH    # a defender this close to the line at the snap,
+const BOX_HALF := DefFormations.BOX_HALF      # and this close to the ball, is counted in the box
 
 var visual := true
 var manual_step := false       # true = the owner calls step() itself
@@ -84,7 +84,12 @@ var def_by_role := {}
 var ball: Ball
 
 var play: PlayData
-var def_play: DefPlayData
+var def_play: DefPlayData      # the defense as it is played: `def_called` with the overlay laid over it, set to the offense's side
+var def_called: DefPlayData = null     # the call exactly as it came from the playbook; never altered
+var def_overlay := DefOverlay.new()    # what the defense has chosen at the line on top of it
+var def_packages: Array = []           # the stunts and blitzes that may be laid over a call at the line
+var _def_turned := false       # the offense is running its play the other way from the one `def_called` was set against
+var _def_laid: DefPlayData = null      # what _lay_defense last made of it all
 var los_z := 25.0
 var ball_x := 0.0
 var run_aim_x := 0.0
@@ -524,8 +529,11 @@ func _line_up_if_ready() -> void:
 	if pending_play.kind == "pat":
 		drive.ball_on = FC.PAT_SPOT
 	play = GoalLine.adapt(pending_play, drive.ball_on, drive.ball_x)
+	def_called = pending_def
 	# A defense sets its strong side to the offense's, whichever way that is.
-	def_play = pending_def.mirrored() if pending_play.flipped else pending_def
+	_def_turned = pending_play.flipped
+	def_overlay.clear()
+	_lay_defense()
 	_setup_play()
 	_set_state(State.PRE_SNAP)
 
@@ -573,7 +581,29 @@ func _restore_roles() -> void:
 		(off_by_role if p.is_offense else def_by_role)[p.home_role] = p
 
 
+## The defense as it is played on this snap: the call from the playbook, any
+## package chosen at the line laid over it, and the whole set to the other
+## side when the offense has flipped. This is the only place `def_play` is
+## made. The package goes on before the call is turned round, so it stays on
+## the call's strong side; with nothing chosen and nothing flipped `def_play`
+## is the playbook's own call.
+func _lay_defense() -> void:
+	var base := def_called
+	if not def_overlay.keeps_the_call():
+		base = StuntPackage.apply(def_called, def_overlay.stunt, def_overlay.stunt_side)
+	def_play = base.mirrored() if _def_turned else base
+	_def_laid = def_play
+
+
 func _setup_play() -> void:
+	if def_play != _def_laid:
+		# A call handed straight to the match is taken as it stands.
+		def_called = def_play
+		_def_turned = false
+		_def_laid = def_play
+	if not def_overlay.is_plain():
+		def_overlay.clear()
+		_lay_defense()
 	_restore_roles()
 	los_z = FieldGeo.z_from_yards(drive.ball_on)
 	ball_x = drive.ball_x
@@ -1008,7 +1038,8 @@ func flip_play() -> bool:
 		line_calls[r] = PlayData.mirror_job(line_calls[r])
 	protection.flip()
 	protection.roll = -protection.roll
-	def_play = def_play.mirrored()
+	_def_turned = not _def_turned
+	_lay_defense()
 	_lay_calls()
 	run_aim_x = play.aim_x
 	var spots := {}
@@ -2303,6 +2334,7 @@ func is_run_context() -> bool:
 ## The ball is snapped: writes down what was called and how the defense stood.
 func _start_tally() -> void:
 	var t := PlayResult.new()
+	t.def_id = def_play.id
 	t.def_name = def_play.name
 	t.def_formation = def_play.formation
 	t.run_type = _run_drawn_up()
@@ -2432,6 +2464,7 @@ func _end_play(how: String, spot: Vector3) -> void:
 		return
 	var res := _tally if _tally != null else PlayResult.new()
 	_tally = null
+	res.play_id = play.id
 	res.play_name = play.name
 	res.play_kind = play.kind
 	res.how = how

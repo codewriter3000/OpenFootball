@@ -162,12 +162,12 @@ func _list() -> Array:
 func _sign(items: Array) -> String:
 	var parts: Array[String] = ["D" if on_defense() else "O"]
 	for it: Variant in items:
-		parts.append(it.name)
+		parts.append(it.id)
 	return "|".join(parts)
 
 
 ## Makes a card for every play. Called again whenever the playbook changes.
-## `select` is the name of a play to move the selection to.
+## `select` is the id of a play to move the selection to.
 func rebuild(select: String = "") -> void:
 	for c: Node in _grid.get_children():
 		_grid.remove_child(c)
@@ -205,7 +205,7 @@ func rebuild(select: String = "") -> void:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cvb.add_child(row)
 		var name_l := Label.new()
-		name_l.text = it.name
+		name_l.text = card_name(it, _items)
 		name_l.add_theme_font_size_override("font_size", 18)
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_l.clip_text = true
@@ -217,12 +217,23 @@ func rebuild(select: String = "") -> void:
 		row.add_child(form_l)
 		_grid.add_child(card)
 		cards.append(card)
-		if it.name == select:
+		if select != "" and it.id == select:
 			selected = i
 	selected = clampi(selected, 0, maxi(cards.size() - 1, 0))
 	_cool = 0.25
 	_refresh()
 	_scroll_to_selected.call_deferred()
+
+
+## What a card calls its play: the name, marked as the player's own when the
+## game has a play of that name too, and with the formation after it when
+## another card has the same name.
+static func card_name(it: Variant, among: Array) -> String:
+	var text: String = it.shown if it.shown != "" else it.name
+	for other: Variant in among:
+		if other != it and String(other.name).to_lower() == String(it.name).to_lower():
+			return "%s · %s" % [text, CustomPlaybook.formation_shown(it)]
+	return text
 
 
 ## The small print on a card.

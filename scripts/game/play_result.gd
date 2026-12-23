@@ -25,7 +25,7 @@ var return_end := 0.0     # interception: where the return ended, in the offense
 # ---- the game reads any of this back, and none of it is rolled for.
 
 # What was called.
-var play_id := ""         # the offensive play's id ("" until plays have ids)
+var play_id := ""         # the offensive play's id
 var def_id := ""          # and the defensive call's
 var def_name := ""        # the defensive call by name
 var def_formation := ""   # and the formation it was called from

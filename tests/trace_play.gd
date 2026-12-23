@@ -2,7 +2,13 @@ extends SceneTree
 ## Prints a text timeline of single plays, for debugging AI and tuning.
 ##
 ##   godot --headless -s tests/trace_play.gd -- --play="Inside Zone" --defense="Cover 2" --seed=3 --count=2
+##
+## A play is asked for by its name, or as "Formation/Name" where more than
+## one formation has a play of that name. A name that could be any of several
+## plays, or is nobody's, stops the run with a word about why: it never goes
+## on with some other play.
 
+const PlayPick := preload("res://tests/play_pick.gd")
 const DT := 1.0 / 60.0
 
 var watch: Array[String] = []    # roles whose positions are printed each line
@@ -44,19 +50,19 @@ func _initialize() -> void:
 
 	for n in count:
 		g.start_drive()
-		var chosen: PlayData = null
-		for p: PlayData in g.plays:
-			if p.name == play_name:
-				chosen = p
-		if chosen == null:
-			print("No play named '%s'" % play_name)
+		var picked: Dictionary = PlayPick.pick(g.plays, play_name)
+		if picked["play"] == null:
+			print(picked["why"])
 			quit(1)
 			return
-		g.call_play(chosen)
-		if def_name != "":
-			for dp: DefPlayData in g.def_plays:
-				if dp.name == def_name:
-					g.def_play = dp
+		var called: Dictionary = {"play": null} if def_name == "" else PlayPick.pick(g.user_def_plays, def_name)
+		if def_name != "" and called["play"] == null:
+			print(called["why"])
+			quit(1)
+			return
+		g.call_play(picked["play"])
+		if called["play"] != null:
+			g.def_play = called["play"]
 			g._setup_play()
 		print("\n=== %s vs %s ===" % [g.play.name, g.def_play.name])
 		var next_print := 0.0

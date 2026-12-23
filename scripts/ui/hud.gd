@@ -81,9 +81,9 @@ func _ready() -> void:
 	_designer.book = book
 	root.add_child(_designer)
 	_designer.build()
-	_designer.closed.connect(func(saved_play: String) -> void:
+	_designer.closed.connect(func(saved_id: String) -> void:
 		for p: PlayCallScreen in _panels:
-			p.rebuild(saved_play))
+			p.rebuild(saved_id))
 
 	_pause = PauseMenu.new()
 	_pause.full_game = game.rules != null

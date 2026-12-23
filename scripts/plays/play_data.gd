@@ -29,8 +29,12 @@ extends RefCounted
 ##   qb_option   mesh: Vector2 (none on a pitch play), path: where he keeps it
 ## and `run` and `qb_handoff` may have a wait and a delay, in seconds.
 
+var id := ""                # what the play is known by, whatever it is called: the same from one game to the next
 var name := ""
 var formation := ""
+var src := "built"          # whose formation the label means: "built" (one that comes with the game), "own" or "lost"
+var own := false            # made in the play designer
+var shown := ""             # the name to show when it is not the plain one; "" = `name`
 var kind := "pass"          # "run", "pass", "rpo", "punt", "field_goal" or "pat"
 var play_action := false
 var blurb := ""
@@ -90,8 +94,12 @@ func validate() -> Array[String]:
 ## An independent copy, so a play can be adjusted for one snap.
 func copy() -> PlayData:
 	var p := PlayData.new()
+	p.id = id
 	p.name = name
 	p.formation = formation
+	p.src = src
+	p.own = own
+	p.shown = shown
 	p.kind = kind
 	p.play_action = play_action
 	p.blurb = blurb

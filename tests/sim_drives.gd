@@ -141,11 +141,15 @@ func _stats(log: Array[PlayResult]) -> Dictionary:
 	var rush_yards := 0.0
 	var scrambles := 0
 	var by_play := {}
+	var played := {}         # a play's id -> its name
 	for r: PlayResult in log:
-		if not by_play.has(r.play_name):
-			by_play[r.play_name] = {"n": 0, "yards": 0.0}
-		by_play[r.play_name]["n"] += 1
-		by_play[r.play_name]["yards"] += r.gain
+		# Counted by the play's id: two plays of one name are two plays.
+		var key := r.play_id if r.play_id != "" else r.play_name
+		if not by_play.has(key):
+			by_play[key] = {"n": 0, "yards": 0.0}
+			played[key] = r.play_name
+		by_play[key]["n"] += 1
+		by_play[key]["yards"] += r.gain
 		match r.type:
 			"complete":
 				att += 1
@@ -167,7 +171,7 @@ func _stats(log: Array[PlayResult]) -> Dictionary:
 	var dropbacks := att + sacks + scrambles
 	return {
 		"attempts": att, "completions": comp, "carries": carries,
-		"scrambles": scrambles, "dropbacks": dropbacks, "by_play": by_play,
+		"scrambles": scrambles, "dropbacks": dropbacks, "by_play": SimReport.labelled(by_play, played),
 		"completion_pct": 100.0 * comp / maxf(att, 1),
 		"yards_per_attempt": pass_yards / maxf(att, 1),
 		"yards_per_carry": rush_yards / maxf(carries, 1),

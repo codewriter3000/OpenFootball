@@ -229,7 +229,11 @@ func start(config: Dictionary) -> void:
 	var g := game
 	var use_book := func() -> void:
 		g.plays = OffensePlaybook.with_saved(book.play_data())
-		g.user_def_plays = DefensePlaybook.for_people() + book.def_play_data()
+		var notes: Array[String] = []
+		g.user_def_plays = DefensePlaybook.with_saved(book.def_play_data(notes))
+		g.def_packages = book.packages()
+		for note: String in notes:
+			push_warning(note)
 	use_book.call()
 	book.changed.connect(use_book)
 	field.game = game

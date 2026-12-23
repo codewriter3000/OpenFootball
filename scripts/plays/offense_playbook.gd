@@ -18,6 +18,12 @@ const REPERTOIRE := {
 	"Y Cross": {"X": "go", "H": "out_5", "Z": "curl", "Y": "crosser", "RB": "bump"},
 	"Ohio": {"X": "go", "H": "out_5", "Z": "fat_post", "Y": "hitch", "RB": "flat_right"},
 }
+## What each of them is known by, whatever it comes to be called.
+const REPERTOIRE_IDS := {
+	"Shallow Cross": "shotgun.shallow_cross", "Drive": "shotgun.drive", "Post Wheel": "shotgun.post_wheel",
+	"Strum": "shotgun.strum", "Texas": "shotgun.texas", "Smash": "shotgun.smash", "Spot": "shotgun.spot",
+	"Y Cross": "shotgun.y_cross", "Ohio": "shotgun.ohio",
+}
 
 
 static func all() -> Array[PlayData]:
@@ -39,7 +45,9 @@ static func core() -> Array[PlayData]:
 static func repertoire() -> Array[PlayData]:
 	var out: Array[PlayData] = []
 	for name: String in REPERTOIRE:
-		out.append(custom_pass(name, "Shotgun", Formations.shotgun(), REPERTOIRE[name]))
+		var p := custom_pass(name, "Shotgun", Formations.shotgun(), REPERTOIRE[name])
+		p.id = REPERTOIRE_IDS[name]
+		out.append(p)
 	return out
 
 
@@ -51,15 +59,22 @@ static func for_people() -> Array[PlayData]:
 
 
 ## Everything a person may call along with the plays they saved themselves. A
-## saved play with the name of one in the repertoire stands in for it, so
-## whoever designed it sees their own version, once.
+## saved play that is the very one a built-in play is (the same name in the
+## same built-in formation) stands in for it, so whoever designed it sees
+## their own version, once. The same name in another formation is another
+## play, and both are offered.
 static func with_saved(saved: Array[PlayData]) -> Array[PlayData]:
+	return merged(for_people(), saved)
+
+
+## `built` with `saved` after it, less any built-in play a saved one stands in for.
+static func merged(built: Array[PlayData], saved: Array[PlayData]) -> Array[PlayData]:
 	var theirs := {}
 	for p: PlayData in saved:
-		theirs[p.name.to_lower()] = true
+		theirs[CustomPlaybook.key(p.src, p.formation, p.name)] = true
 	var out: Array[PlayData] = []
-	for p: PlayData in for_people():
-		if not (REPERTOIRE.has(p.name) and theirs.has(p.name.to_lower())):
+	for p: PlayData in built:
+		if not theirs.has(CustomPlaybook.key("built", p.formation, p.name)):
 			out.append(p)
 	out.append_array(saved)
 	return out
@@ -81,6 +96,7 @@ static func _base(name: String, formation: String, kind: String, blurb: String) 
 
 static func inside_zone() -> PlayData:
 	var p := _base("Inside Zone", "Singleback", "run", "Downhill run behind the right guard.")
+	p.id = "singleback.inside_zone"
 	var mesh := Vector2(0.5, -3.8)
 	p.aim_x = 1.4
 	p.assign["QB"] = {"type": "qb_handoff", "mesh": mesh}
@@ -93,6 +109,7 @@ static func inside_zone() -> PlayData:
 
 static func outside_toss() -> PlayData:
 	var p := _base("Outside Toss", "Singleback", "run", "Quick pitch to the right edge.")
+	p.id = "singleback.outside_toss"
 	p.aim_x = 11.0
 	p.assign["QB"] = {"type": "qb_toss", "to": Vector2(1.2, -2.8)}
 	p.assign["RB"] = {"type": "run", "path": [Vector2(5.0, -6.2), Vector2(10.0, -3.5), Vector2(12.5, 4.0)]}
@@ -104,6 +121,7 @@ static func outside_toss() -> PlayData:
 
 static func slants() -> PlayData:
 	var p := _base("Slants", "Shotgun", "pass", "Quick inside breaks. Beats the blitz.")
+	p.id = "shotgun.slants"
 	var f := p.positions
 	p.assign["QB"] = {"type": "qb_pass"}
 	p.assign["X"] = Routes.assign(f["X"], Routes.slant(), false, 0)
@@ -116,6 +134,7 @@ static func slants() -> PlayData:
 
 static func curl_flat() -> PlayData:
 	var p := _base("Curl Flat", "Singleback", "pass", "Curls outside, flats underneath. Reads the flat defender.")
+	p.id = "singleback.curl_flat"
 	var f := p.positions
 	p.assign["QB"] = {"type": "qb_pass"}
 	p.assign["X"] = Routes.assign(f["X"], Routes.curl(11.0), true, 0)
@@ -128,6 +147,7 @@ static func curl_flat() -> PlayData:
 
 static func four_verticals() -> PlayData:
 	var p := _base("Four Verticals", "Shotgun", "pass", "Four deep. Stretches zone coverage.")
+	p.id = "shotgun.four_verticals"
 	var f := p.positions
 	p.assign["QB"] = {"type": "qb_pass"}
 	p.assign["X"] = RouteLibrary.build("go", "X", f, 0)
@@ -140,6 +160,7 @@ static func four_verticals() -> PlayData:
 
 static func pa_post() -> PlayData:
 	var p := _base("PA Post", "Singleback", "pass", "Fake the run, throw the deep post.")
+	p.id = "singleback.pa_post"
 	var f := p.positions
 	var mesh := Vector2(0.5, -3.8)
 	p.play_action = true
@@ -157,6 +178,7 @@ static func pa_post() -> PlayData:
 ## three depths on the side he rolls to.
 static func pa_naked() -> PlayData:
 	var p := _base("PA Naked", "Singleback", "pass", "Fake right, roll left alone. Throw on the move.")
+	p.id = "singleback.pa_naked"
 	var f := p.positions
 	p.play_action = true
 	p.protection = "naked"
@@ -173,6 +195,7 @@ static func pa_naked() -> PlayData:
 ## The same fake with a guard pulling out in front of him, and time to throw deep.
 static func pa_boot() -> PlayData:
 	var p := _base("PA Boot", "Singleback", "pass", "Fake right, roll left behind a pulling guard.")
+	p.id = "singleback.pa_boot"
 	var f := p.positions
 	p.play_action = true
 	p.protection = "boot"
@@ -208,6 +231,7 @@ static func _kick(name: String, kind: String, blurb: String, kicker_y: float) ->
 
 static func punt() -> PlayData:
 	var p := _kick("Punt", "punt", "Kick it away and make them go the long way.", -13.0)
+	p.id = "special.punt"
 	p.positions["Y"] = Vector2(4.3, Formations.LINE_Y)
 	p.positions["X"] = Vector2(-18.0, Formations.LINE_Y)
 	p.positions["Z"] = Vector2(18.0, Formations.OFF_Y)
@@ -221,12 +245,14 @@ static func punt() -> PlayData:
 
 static func field_goal() -> PlayData:
 	var p := _kick("Field Goal", "field_goal", "Three points if it is good.", -7.5)
+	p.id = "special.field_goal"
 	_kick_wall(p)
 	return p
 
 
 static func extra_point() -> PlayData:
 	var p := _kick("Extra Point", "pat", "Kick for one point.", -7.5)
+	p.id = "special.extra_point"
 	_kick_wall(p)
 	return p
 

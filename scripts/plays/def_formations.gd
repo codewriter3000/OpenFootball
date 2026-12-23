@@ -11,6 +11,10 @@ const MIN_Y := 0.9           # the nearest anyone may be to the ball without bei
 const MAX_Y := 20.0          # still on the diagram
 const MAX_X := 23.0
 const MIN_GAP := 1.0
+const BOX_DEPTH := 6.0       # a man this close to the line,
+const BOX_HALF := 7.0        # and this close to the ball, is in the box
+const BOX_MIN := 4           # fewer in the box than this,
+const BOX_MAX := 9           # or more than this, is worth a warning
 
 
 ## Four down linemen, three linebackers, two corners, two deep safeties.
@@ -52,6 +56,108 @@ static func prevent() -> Dictionary:
 
 static func built_in() -> Dictionary:
 	return {"4-3 Base": base(), "4-3 Pressure": pressure(), "Prevent": prevent()}
+
+
+## A formation as it is kept: {"name", "positions", "box", "tech"}. The box is
+## who plays up at the line (they stand where the formation puts them); "tech"
+## gives a man in it a technique to line up in. Both may be left out: the box
+## is then worked out from where everybody stands.
+static func make(name: String, positions: Dictionary, box: Array = [], tech: Dictionary = {}) -> Dictionary:
+	var f := {"name": name, "positions": positions.duplicate()}
+	if not box.is_empty():
+		f["box"] = _in_order(box)
+	if not tech.is_empty():
+		f["tech"] = tech.duplicate()
+	return f
+
+
+## The built-in formations in that shape, in the order they are offered.
+static func shaped() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var all := built_in()
+	for name: String in all:
+		out.append(make(name, all[name]))
+	return out
+
+
+## Who is in the box when nobody has said: the four down linemen, and anybody
+## else standing close to the line and close to the ball.
+static func default_box(positions: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for role: String in FC.DEF_ROLES:
+		if role in FC.DL_ROLES:
+			out.append(role)
+		elif positions.has(role):
+			var v: Vector2 = positions[role]
+			if v.y <= BOX_DEPTH and absf(v.x) <= BOX_HALF:
+				out.append(role)
+	return out
+
+
+## Who is in a formation's box: the men it names, or the ones worked out from
+## where they stand. The down linemen always are.
+static func box_of(formation: Dictionary) -> Array[String]:
+	var named: Variant = formation.get("box")
+	if not named is Array or (named as Array).is_empty():
+		return default_box(formation.get("positions", {}))
+	return _in_order((named as Array) + FC.DL_ROLES)
+
+
+## A play moved onto another formation. The men in the new box line up where
+## the formation puts them, in its techniques, and lose any place of their own.
+## Anybody who was in the old box and is not in the new one goes to the
+## formation's spot for him too. Everybody else stays exactly where the play
+## had him.
+##
+## `old_box` empty means the box worked out from the play's own spots.
+## Returns {"positions": all eleven, "box": the new box, "taken": who went to
+## the formation's spot (a technique of his own goes with the old spot),
+## "tech": the techniques the formation gives those men, "unplace": whose
+## `place` is to be forgotten}.
+static func rebox(play_positions: Dictionary, old_box: Array, formation: Dictionary) -> Dictionary:
+	var spots: Dictionary = formation.get("positions", {})
+	var gives: Dictionary = formation.get("tech", {}) if formation.get("tech") is Dictionary else {}
+	var new_box := box_of(formation)
+	var was: Array = old_box if not old_box.is_empty() else default_box(play_positions)
+	var positions := {}
+	var tech := {}
+	var taken: Array[String] = []
+	var unplace: Array[String] = []
+	for role: String in FC.DEF_ROLES:
+		var inside := role in new_box
+		if (inside or role in was) and spots.has(role):
+			positions[role] = spots[role]
+			taken.append(role)
+			if gives.has(role):
+				tech[role] = gives[role]
+		elif play_positions.has(role):
+			positions[role] = play_positions[role]
+		elif spots.has(role):
+			positions[role] = spots[role]
+		if inside:
+			unplace.append(role)
+	return {"positions": positions, "box": new_box, "taken": taken, "tech": tech, "unplace": unplace}
+
+
+## Things about a formation that are worth a second look. None of them stops
+## it being saved. `box` empty means the box worked out from the spots.
+static func warnings(positions: Dictionary, box: Array = []) -> Array[String]:
+	var out: Array[String] = []
+	var n := box.size() if not box.is_empty() else default_box(positions).size()
+	if n < BOX_MIN:
+		out.append("Only %d in the box: there is nobody to stop a run up the middle." % n)
+	elif n > BOX_MAX:
+		out.append("%d in the box: that leaves %d to cover the whole field." % [n, FC.DEF_ROLES.size() - n])
+	return out
+
+
+## The defenders in `roles`, each once, in the order they are always listed.
+static func _in_order(roles: Array) -> Array[String]:
+	var out: Array[String] = []
+	for role: String in FC.DEF_ROLES:
+		if role in roles:
+			out.append(role)
+	return out
 
 
 ## The nearest legal spot to `pos`.

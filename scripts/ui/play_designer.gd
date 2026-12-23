@@ -9,7 +9,7 @@ extends Control
 ## its own draft. Nothing reaches the playbook until Save is pressed, and Save
 ## is only available when the draft is legal.
 
-signal closed(saved_play: String)
+signal closed(saved_id: String)
 
 enum Tab { PLAYS, FORMATIONS }
 enum Side { OFFENSE, DEFENSE }
@@ -39,7 +39,8 @@ var play_formation := ""
 var play_positions := {}
 var play_routes := {}                # role -> route id; kept even while illegal
 var play_name := ""
-var play_editing := ""               # saved name being edited, or ""
+var play_editing := ""               # key of the saved play being edited, or ""
+var play_src := CustomPlaybook.SRC_BUILT     # whose formation `play_formation` means
 var play_role := "X"
 var play_kind := "pass"
 ## Runs and options: see RunPlays. The motion in it is used by every kind of play.
@@ -60,7 +61,9 @@ var dplay_formation := ""
 var dplay_positions := {}
 var dplay_assigns := {}              # role -> DefAssign id
 var dplay_name := ""
-var dplay_editing := ""
+var dplay_editing := ""              # key of the saved call being edited, or ""
+var dplay_src := CustomPlaybook.SRC_BUILT    # whose formation `dplay_formation` means
+var dplay_extra := {}                # whatever else the call says (see CustomPlaybook.DEF_EXTRAS)
 var dplay_role := "MLB"
 
 # The defensive formation being edited.
@@ -71,7 +74,8 @@ var dform_role := "MLB"
 
 var _dirty := [false, false, false, false]      # indexed by _k()
 var _armed := ""                     # an action waiting for a second press
-var _last_play := ""
+var _last_play := ""                 # id of the play last saved, for the play-call screen to pick
+var _last_defense := false           # and whether that play is a defensive call
 var _tab_buttons: Array[Button] = []
 var _side_buttons: Array[Button] = []
 var _kind_buttons: Array[Button] = []
@@ -253,7 +257,8 @@ func open(defense: bool = false) -> void:
 	get_tree().paused = true
 	_show_tab(Tab.PLAYS)
 	if not book.problems.is_empty():
-		_say("%s Your old file is kept as a backup when you next save." % book.problems[0], RED)
+		var backup := " Your old file is kept as a backup when you next save." if book.will_back_up() else ""
+		_say(book.problems[0] + backup, RED)
 
 
 func close() -> void:
@@ -377,13 +382,16 @@ func _on_run() -> bool:
 	return _k() == 0 and play_kind != "pass"
 
 
-## The formations a play on this side can be built from.
+## The formations a play on this side can be built from: {"name", "positions",
+## "in"}. One of the player's own may have a built-in formation's name, so
+## "in" says which is which.
 func _all_formations() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var built := DefFormations.built_in() if _on_defense() else Formations.built_in()
 	for n: String in built:
-		out.append({"name": n, "positions": built[n]})
-	out.append_array(book.def_formations if _on_defense() else book.formations)
+		out.append({"name": n, "positions": built[n], "in": CustomPlaybook.SRC_BUILT})
+	for e: Dictionary in (book.def_formations if _on_defense() else book.formations):
+		out.append({"name": e["name"], "positions": e["positions"], "in": CustomPlaybook.SRC_OWN})
 	return out
 
 
@@ -392,6 +400,8 @@ func _new_play() -> void:
 		dplay_editing = ""
 		dplay_name = CustomPlaybook.free_name(book.def_plays, NEW_NAMES[2])
 		dplay_formation = "4-3 Base"
+		dplay_src = CustomPlaybook.SRC_BUILT
+		dplay_extra = {}
 		dplay_positions = DefFormations.base()
 		dplay_assigns = {}
 		dplay_role = "MLB"
@@ -399,6 +409,7 @@ func _new_play() -> void:
 		play_editing = ""
 		play_name = CustomPlaybook.free_name(book.plays, NEW_NAMES[0])
 		play_formation = "Shotgun"
+		play_src = CustomPlaybook.SRC_BUILT
 		play_positions = Formations.shotgun()
 		play_routes = {}
 		play_role = "X"
@@ -409,15 +420,18 @@ func _new_play() -> void:
 
 func _load_play(e: Dictionary) -> void:
 	if _on_defense():
-		dplay_editing = e["name"]
+		dplay_editing = CustomPlaybook.key_of(e)
 		dplay_name = e["name"]
 		dplay_formation = e["formation"]
+		dplay_src = e["in"]
+		dplay_extra = CustomPlaybook.extras(e)
 		dplay_positions = e["positions"].duplicate()
 		dplay_assigns = e["assigns"].duplicate()
 	else:
-		play_editing = e["name"]
+		play_editing = CustomPlaybook.key_of(e)
 		play_name = e["name"]
 		play_formation = e["formation"]
+		play_src = e["in"]
 		play_positions = e["positions"].duplicate()
 		play_spec = RunPlays.empty_spec()
 		if e.has("spec"):
@@ -523,22 +537,34 @@ func _refresh_list() -> void:
 	_clear(_list)
 	var editing := _editing()
 	if tab == Tab.PLAYS:
-		_list_button("+ New play", "", _new_play)
+		_list_button("+ New play", false, _new_play)
 		_list.add_child(_label("Your defensive plays" if _on_defense() else "Your plays", 13, DIM))
 	else:
 		_list.add_child(_label("New formation from", 13, DIM))
 		var built := DefFormations.built_in() if _on_defense() else Formations.built_in()
 		for n: String in built:
-			_list_button("+ " + n, "", _start_formation.bind(n, built[n]))
+			_list_button("+ " + n, false, _start_formation.bind(n, built[n]))
 		_list.add_child(_label("Your defensive formations" if _on_defense() else "Your formations", 13, DIM))
 	var saved := _saved()
 	for e: Dictionary in saved:
-		_list_button(e["name"], editing, (_load_play if tab == Tab.PLAYS else _load_formation).bind(e))
+		if tab == Tab.PLAYS:
+			_list_button(_listed(e, saved), CustomPlaybook.key_of(e) == editing, _load_play.bind(e))
+		else:
+			_list_button(e.get("shown", e["name"]), String(e["name"]).to_lower() == editing.to_lower(), _load_formation.bind(e))
 	if saved.is_empty():
 		_list.add_child(_label("None yet", 14))
 
 
-func _list_button(text: String, editing: String, load_draft: Callable) -> void:
+## A saved play as the list names it: with its formation after it when
+## another saved play has the same name.
+func _listed(e: Dictionary, saved: Array[Dictionary]) -> String:
+	for other: Dictionary in saved:
+		if not is_same(other, e) and String(other["name"]).to_lower() == String(e["name"]).to_lower():
+			return "%s · %s" % [e["name"], CustomPlaybook.formation_label(e["formation"], e["in"], _on_defense())]
+	return e["name"]
+
+
+func _list_button(text: String, current: bool, load_draft: Callable) -> void:
 	var b := _button(text, _list, func() -> void:
 		if _dirty[_k()] and not _confirm("load " + text, "You have unsaved changes. Press again to discard them."):
 			return
@@ -551,7 +577,7 @@ func _list_button(text: String, editing: String, load_draft: Callable) -> void:
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.clip_text = true
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if text == editing:
+	if current:
 		b.add_theme_color_override("font_color", GOLD)
 
 
@@ -662,7 +688,7 @@ func _refresh() -> void:
 					jobs[r] = dplay_assigns[r]
 			canvas.play = null
 			canvas.resolve_def = true
-			canvas.def_play = DefensePlaybook.custom(dplay_name, dplay_formation, positions, jobs)
+			canvas.def_play = DefensePlaybook.custom(dplay_name, dplay_formation, positions, jobs, dplay_extra)
 		3:
 			var d := DefPlayData.new()
 			d.positions = positions
@@ -670,7 +696,7 @@ func _refresh() -> void:
 			canvas.resolve_def = false       # show him where he is put, so he can be dragged
 			canvas.def_play = d
 	canvas.selected = role
-	_form_label.text = dplay_formation if _on_defense() else play_formation
+	_form_label.text = CustomPlaybook.formation_label(dplay_formation if _on_defense() else play_formation, dplay_src if _on_defense() else play_src, _on_defense())
 	if _on_defense():
 		var job := DefAssign.label(_choice()) if tab == Tab.PLAYS and _choice() != "" else ""
 		_player_label.text = role if job == "" else "%s   %s" % [role, job]
@@ -822,15 +848,26 @@ func _on_player_moved(role: String, pos: Vector2) -> void:
 func _step_formation(by: int) -> void:
 	var all := _all_formations()
 	var now := dplay_formation if _on_defense() else play_formation
-	var i := CustomPlaybook.find(all, now)
+	var src := dplay_src if _on_defense() else play_src
+	var i := -1
+	for j in all.size():
+		if all[j]["in"] == src and String(all[j]["name"]).to_lower() == now.to_lower():
+			i = j
 	if i < 0:
 		i = 0 if by < 0 else -1      # it has been deleted or renamed since
 	var f := all[posmod(i + by, all.size())]
 	if _on_defense():
 		dplay_formation = f["name"]
+		dplay_src = f["in"]
 		dplay_positions = f["positions"].duplicate()
+		# Everybody is somewhere new: who was up at the line, in what
+		# technique, and who was pinned to his spot went with the old spots.
+		for part: String in ["box", "tech", "place"]:
+			if dplay_extra.has(part):
+				dplay_extra[part] = [] if part == "box" else {}
 	else:
 		play_formation = f["name"]
+		play_src = f["in"]
 		play_positions = f["positions"].duplicate()
 		_show_kind()
 	_dirty[side * 2 + Tab.PLAYS] = true
@@ -845,44 +882,100 @@ func _on_save(as_new: bool) -> void:
 	var editing := _editing()
 	var n := _name().strip_edges()
 	if as_new:
-		if n.to_lower() == editing.to_lower():
+		# A play is edited by its key, which ends in its name.
+		var was := editing.get_slice("\n", 2) if plays else editing.to_lower()
+		if n.to_lower() == was:
 			n = CustomPlaybook.free_name(list, KIND_NAMES[KINDS.find(play_kind)] if _k() == 0 else NEW_NAMES[_k()])
 		editing = ""
+	var last_at := _last_at()
 	var err := ""
 	match _k():
 		0:
 			if _on_run():
-				err = book.save_run(n, play_formation, play_positions, editor.finished(), editing)
+				err = book.save_run(n, play_formation, play_positions, editor.finished(), editing, play_src)
 			else:
-				err = book.save_play(n, play_formation, play_positions, play_routes, editing, play_spec["motion"])
+				err = book.save_play(n, play_formation, play_positions, play_routes, editing, play_spec["motion"], play_src)
 		1: err = book.save_formation(n, form_positions, editing)
-		2: err = book.save_def_play(n, dplay_formation, dplay_positions, dplay_assigns, editing)
+		2: err = book.save_def_play(n, dplay_formation, dplay_positions, dplay_assigns, editing, dplay_extra, dplay_src)
 		3: err = book.save_def_formation(n, dform_positions, editing)
 	if err != "":
 		_say(err, RED)
 		return
 	_set_name(n)
-	_set_editing(n)
 	if plays:
-		_last_play = n
+		var k := CustomPlaybook.key(dplay_src if _on_defense() else play_src, dplay_formation if _on_defense() else play_formation, n)
+		_set_editing(k)
+		_last_play = CustomPlaybook.OWN_ID + k
+		_last_defense = _on_defense()
+	else:
+		_set_editing(n)
+		# Its plays are renamed with it, and plays that had lost a formation
+		# of this name are its plays now.
+		_follow_formation(editing, CustomPlaybook.SRC_OWN, n, CustomPlaybook.SRC_OWN)
+		_follow_formation(n, CustomPlaybook.SRC_LOST, n, CustomPlaybook.SRC_OWN)
+		_keep_last(last_at)
 	_dirty[_k()] = false
 	_refresh_all()
 	_say("Saved %s.%s" % [n, " It is on the play-call screen." if plays else " You can use it on the Plays tab."], GREEN)
 	save_button.grab_focus()
 
 
+## The play being drawn up on this side keeps up with its formation: the one
+## called `was` (whose it was is `was_src`) is now called `now`, and is `src`'s.
+func _follow_formation(was: String, was_src: String, now: String, src: String) -> void:
+	if was == "":
+		return
+	if _on_defense():
+		if dplay_src == was_src and dplay_formation.to_lower() == was.to_lower():
+			dplay_formation = now
+			dplay_src = src
+			if dplay_editing != "":
+				dplay_editing = CustomPlaybook.key(src, now, dplay_editing.get_slice("\n", 2))
+	elif play_src == was_src and play_formation.to_lower() == was.to_lower():
+		play_formation = now
+		play_src = src
+		if play_editing != "":
+			play_editing = CustomPlaybook.key(src, now, play_editing.get_slice("\n", 2))
+
+
+## The list the play last saved is in.
+func _last_list() -> Array[Dictionary]:
+	return book.def_plays if _last_defense else book.plays
+
+
+## Where the play last saved is in its list, or -1 if it is not there.
+func _last_at() -> int:
+	return CustomPlaybook.find_id(_last_list(), _last_play)
+
+
+## The play last saved was at `at` in its list before a formation was saved
+## or deleted. That can change what its plays are known by (they follow a new
+## name, lose their formation, or are taken in by one), but never where they
+## are in the list: so its id is read again from there.
+func _keep_last(at: int) -> void:
+	if at >= 0 and at < _last_list().size():
+		_last_play = CustomPlaybook.id_of(_last_list()[at])
+
+
 func _on_delete() -> void:
 	var editing := _editing()
-	if not _confirm("delete " + editing, "Press Delete again to remove %s." % editing):
+	var what := editing
+	var list := _saved()
+	if tab == Tab.PLAYS and CustomPlaybook.find_key(list, editing) >= 0:
+		what = list[CustomPlaybook.find_key(list, editing)]["name"]
+	if not _confirm("delete " + editing, "Press Delete again to remove %s." % what):
 		return
-	var err := book.remove(_saved(), editing)
+	var last_at := _last_at()
+	var err := book.remove_play(list, editing) if tab == Tab.PLAYS else book.remove(list, editing)
 	if err != "":
 		_say(err, RED)
 		return
 	if tab == Tab.PLAYS:
 		_new_play()
 	else:
+		_follow_formation(editing, CustomPlaybook.SRC_OWN, editing, CustomPlaybook.SRC_LOST)
+		_keep_last(last_at)
 		_new_formation()
 	_refresh_all()
-	_say("Deleted %s." % editing, GREEN)
+	_say("Deleted %s." % what, GREEN)
 	_tab_buttons[tab].grab_focus()

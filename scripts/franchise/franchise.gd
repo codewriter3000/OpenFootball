@@ -18,9 +18,16 @@ extends RefCounted
 enum Phase { SETUP, FANTASY_DRAFT, PRESEASON, REGULAR_SEASON, PLAYOFFS, OFFSEASON, ROOKIE_DRAFT, CUTS }
 
 ## 1 had linebackers as fast as receivers (Ratings.update_speed); 2 had one
-## coverage rating, and no route running or footwork (Ratings.update_skills).
-const VERSION := 3
+## coverage rating, and no route running or footwork (Ratings.update_skills);
+## 3 had none of the eight defensive skills (Ratings.update_defense).
+const VERSION := 4
 const DIR := "user://franchises"
+## What a league saved by an older build is kept as, beside the file, before
+## this build writes over it: the old version number goes in. A second older
+## file at the same place is kept with a 2 on the end, and so on.
+const KEPT := ".v%d.bak"
+## What the list of saves says of a league this build is too old to open.
+const NEWER := "made by a newer version"
 const PHASE_NAMES := ["Setup", "Fantasy draft", "Preseason", "Regular season", "Playoffs", "Offseason", "Rookie draft", "Roster cuts"]
 ## What a person can play of their own team's games. The computer plays the rest.
 const SIDES := ["both", "offense", "defense"]
@@ -49,6 +56,7 @@ var report := {}                 # what the last offseason did
 var last_results: Array = []     # the games of the week or round just finished
 var _next_id := 1
 var _schedule_for := ""          # the settings the schedule was built from
+var _safe_path := ""             # the file it is known to be safe to write over
 
 
 # -------------------------------------------------------------------- setup
@@ -657,7 +665,10 @@ static func _whole(d: Dictionary, keys: Array) -> Dictionary:
 	return out
 
 
-static func from_dict(d: Dictionary) -> Franchise:
+## The franchise a saved file describes. `settled` is for a league from an
+## older build that this build has brought up to date once before (see
+## `_settled`): each man's potential has had its move, and is not moved again.
+static func from_dict(d: Dictionary, settled: bool = false) -> Franchise:
 	var f := Franchise.new()
 	f.name = String(d.get("name", "League"))
 	f.season = int(d.get("season", 1))
@@ -676,7 +687,17 @@ static func from_dict(d: Dictionary) -> Franchise:
 			Ratings.update_speed(p)
 		if version < 3:
 			Ratings.update_skills(p)
+		# A file from before the defensive skills, or one that has lost them.
+		# His potential moves with his overall, which can change by a point,
+		# but never past the most a rating can be.
+		var saved: Variant = pd.get("r")
+		var was := -1
+		if version < 4 or not saved is Array or (saved as Array).size() < PlayerData.RATINGS.size():
+			was = Ratings.overall_v3(p)
+			Ratings.update_defense(p)
 		Ratings.refresh(p)
+		if was >= 0 and not settled:
+			p.potential = mini(p.potential + p.ovr - was, Ratings.HIGHEST)
 		p.potential = maxi(p.potential, p.ovr)
 		by_id[p.id] = p
 	for td: Dictionary in d.get("teams", []):
@@ -720,11 +741,17 @@ static func from_dict(d: Dictionary) -> Franchise:
 	return f
 
 
-## Writes the franchise to `path`. Returns false if it could not.
+## Writes the franchise to `path`. Returns false if it could not. A league
+## saved there by an older build is first copied to one side (see `KEPT`), and
+## one saved by a newer build is never written over.
 func save() -> bool:
 	if path == "":
 		return false
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	if path != _safe_path:
+		if not _keep_older(path):
+			return false
+		_safe_path = path
 	var tmp := path + ".tmp"
 	var file := FileAccess.open(tmp, FileAccess.WRITE)
 	if file == null:
@@ -736,14 +763,103 @@ func save() -> bool:
 	return DirAccess.rename_absolute(tmp, path) == OK
 
 
-## Null if the file is missing or is not a franchise.
-static func load_file(p_path: String) -> Franchise:
+## What is saved at `p_path`, or nothing if it is missing or is not a franchise.
+static func _read(p_path: String) -> Dictionary:
 	if not FileAccess.file_exists(p_path):
-		return null
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(p_path))
+		return {}
+	var json := JSON.new()
+	if json.parse(FileAccess.get_file_as_string(p_path)) != OK:
+		return {}
+	var parsed: Variant = json.data
 	if not (parsed is Dictionary) or not (parsed as Dictionary).has("teams"):
+		return {}
+	return parsed
+
+
+## The version of the build that saved the franchise at `p_path`: 0 if there
+## is no franchise there.
+static func saved_version(p_path: String) -> int:
+	var d := _read(p_path)
+	return 0 if d.is_empty() else int(d.get("version", 1))
+
+
+## Makes it safe to write a franchise to `p_path`. Returns false if it is not:
+## the league there was saved by a newer build, or it is an older one and no
+## copy of it could be kept. A copy is never replaced, so the first is always
+## the file as the older build left it; an older file that is not the same as
+## any copy already there (the league went back to the older build and was
+## saved again, or another league has taken the name) is kept as one more.
+static func _keep_older(p_path: String) -> bool:
+	var version := saved_version(p_path)
+	if version > VERSION:
+		return false
+	if version < 1 or version == VERSION:
+		return true
+	var first := p_path + KEPT % version
+	var kept := first
+	var n := 1
+	while FileAccess.file_exists(kept):
+		if _same_file(kept, p_path):
+			return true
+		n += 1
+		kept = "%s%d" % [first, n]
+	var tmp := kept + ".tmp"
+	if DirAccess.copy_absolute(p_path, tmp) != OK:
+		return false
+	return DirAccess.rename_absolute(tmp, kept) == OK
+
+
+static func _same_file(a: String, b: String) -> bool:
+	return FileAccess.get_file_as_bytes(a) == FileAccess.get_file_as_bytes(b)
+
+
+## True when the older-version league at `p_path` is one this build has
+## brought up to date before: there is a copy kept from then, and this file is
+## not that copy put back. It has been through an older build since, which
+## wrote down what this build had made of it.
+static func _settled(p_path: String, version: int) -> bool:
+	if version < 1 or version >= VERSION:
+		return false
+	var first := p_path + KEPT % version
+	return FileAccess.file_exists(first) and not _same_file(first, p_path)
+
+
+## Deletes the league saved at `p_path`, and with it every copy of it kept
+## from an older build, so that none is ever taken for a copy of whatever
+## league is saved under that name next.
+static func remove_save(p_path: String) -> void:
+	var dir := p_path.get_base_dir()
+	var file := p_path.get_file()
+	for name: String in DirAccess.get_files_at(dir):
+		if name == file or name == file + ".tmp" or _is_kept(name, file):
+			DirAccess.remove_absolute(dir.path_join(name))
+
+
+## True if the file called `name` is a copy kept of the league in `file` (see
+## `KEPT`), or one that was being written.
+static func _is_kept(name: String, file: String) -> bool:
+	if not name.begins_with(file + ".v"):
+		return false
+	var rest := name.trim_prefix(file + ".v").trim_suffix(".tmp")
+	var at := rest.find(".bak")
+	if at < 1 or not rest.substr(0, at).is_valid_int():
+		return false
+	var count := rest.substr(at + 4)
+	return count == "" or count.is_valid_int()
+
+
+## Null if the file is missing, is not a franchise, or was saved by a newer
+## build than this one. Nothing is written.
+static func load_file(p_path: String) -> Franchise:
+	return _opened(_read(p_path), p_path)
+
+
+## The franchise in `parsed`, which was read from `p_path`, or null.
+static func _opened(parsed: Dictionary, p_path: String) -> Franchise:
+	var version := int(parsed.get("version", 1))
+	if parsed.is_empty() or version > VERSION:
 		return null
-	var f := from_dict(parsed)
+	var f := from_dict(parsed, _settled(p_path, version))
 	f.path = p_path
 	if f.teams.size() < 2 or f.user() == null:
 		return null
@@ -769,7 +885,10 @@ static func free_path(dir: String, title: String) -> String:
 	return candidate
 
 
-## Every saved franchise in `dir`: [{"path", "name", "season", "phase", "team", "status"}].
+## Every saved franchise in `dir`: [{"path", "name", "season", "phase", "team",
+## "status", "newer"}]. One saved by a newer build is listed, so that nobody
+## thinks it is gone, but with `newer` set and `NEWER` for its status: it
+## cannot be opened.
 static func list_saves(dir: String) -> Array:
 	var out: Array = []
 	var d := DirAccess.open(dir)
@@ -780,9 +899,17 @@ static func list_saves(dir: String) -> Array:
 	for file: String in names:
 		if not file.ends_with(".json"):
 			continue
-		var f := load_file(dir.path_join(file))
+		var at := dir.path_join(file)
+		var raw := _read(at)
+		if not raw.is_empty() and int(raw.get("version", 1)) > VERSION:
+			out.append({
+				"path": at, "name": str(raw.get("name", file.get_basename())), "season": int(raw.get("season", 1)),
+				"phase": clampi(int(raw.get("phase", 0)), 0, Phase.size() - 1), "team": "", "status": NEWER, "newer": true,
+			})
+			continue
+		var f := _opened(raw, at)
 		if f != null:
-			out.append({"path": f.path, "name": f.name, "season": f.season, "phase": f.phase, "team": f.user().full_name(), "status": f.status()})
+			out.append({"path": f.path, "name": f.name, "season": f.season, "phase": f.phase, "team": f.user().full_name(), "status": f.status(), "newer": false})
 	return out
 
 

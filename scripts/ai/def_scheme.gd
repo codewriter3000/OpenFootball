@@ -14,15 +14,25 @@ const NAMES := {TAMPA_2: "Tampa 2", COVER_3: "Cover 3", COVER_4: "Cover 4", MAN:
 ## For a team nobody has picked one for.
 const DEFAULT := COVER_3
 
-## The call each identity is built on, by the play's name.
-const BASE := {TAMPA_2: "Tampa 2", COVER_3: "Cover 3", COVER_4: "Cover 4", MAN: "Cover 1 Man"}
+## The built-in calls, by id.
+const COVER_2_CALL := "4_3_base.cover_2"
+const TAMPA_2_CALL := "4_3_base.tampa_2"
+const COVER_3_CALL := "4_3_base.cover_3"
+const COVER_1_CALL := "4_3_base.cover_1_man"
+const COVER_4_CALL := "4_3_base.cover_4"
+const COVER_2_MAN_CALL := "4_3_base.cover_2_man"
+const MAN_BLITZ_CALL := "4_3_pressure.man_blitz"
 
-## How often each call comes up on an ordinary down, out of about 100.
+## The call each identity is built on, by the play's id.
+const BASE := {TAMPA_2: TAMPA_2_CALL, COVER_3: COVER_3_CALL, COVER_4: COVER_4_CALL, MAN: COVER_1_CALL}
+
+## How often each call comes up on an ordinary down, out of about 100. A call
+## that is not listed (anything made in the designer) is never the CPU's.
 const MIX := {
-	TAMPA_2: {"Tampa 2": 50.0, "Cover 3": 15.0, "Cover 4": 10.0, "Cover 1 Man": 8.0, "Cover 2 Man": 7.0, "Man Blitz": 10.0},
-	COVER_3: {"Tampa 2": 10.0, "Cover 3": 50.0, "Cover 4": 12.0, "Cover 1 Man": 13.0, "Cover 2 Man": 5.0, "Man Blitz": 10.0},
-	COVER_4: {"Tampa 2": 10.0, "Cover 3": 17.0, "Cover 4": 48.0, "Cover 1 Man": 8.0, "Cover 2 Man": 7.0, "Man Blitz": 10.0},
-	MAN: {"Tampa 2": 7.0, "Cover 3": 13.0, "Cover 4": 7.0, "Cover 1 Man": 43.0, "Cover 2 Man": 15.0, "Man Blitz": 15.0},
+	TAMPA_2: {TAMPA_2_CALL: 50.0, COVER_3_CALL: 15.0, COVER_4_CALL: 10.0, COVER_1_CALL: 8.0, COVER_2_MAN_CALL: 7.0, MAN_BLITZ_CALL: 10.0},
+	COVER_3: {TAMPA_2_CALL: 10.0, COVER_3_CALL: 50.0, COVER_4_CALL: 12.0, COVER_1_CALL: 13.0, COVER_2_MAN_CALL: 5.0, MAN_BLITZ_CALL: 10.0},
+	COVER_4: {TAMPA_2_CALL: 10.0, COVER_3_CALL: 17.0, COVER_4_CALL: 48.0, COVER_1_CALL: 8.0, COVER_2_MAN_CALL: 7.0, MAN_BLITZ_CALL: 10.0},
+	MAN: {TAMPA_2_CALL: 7.0, COVER_3_CALL: 13.0, COVER_4_CALL: 7.0, COVER_1_CALL: 43.0, COVER_2_MAN_CALL: 15.0, MAN_BLITZ_CALL: 15.0},
 }
 
 const SHORT := 3.0               # yards to go: this or less is short yardage
@@ -43,26 +53,26 @@ const NEEDS := {
 const LOYALTY := 0.35
 
 
-## The weight of the call named `call` for this identity in this situation.
+## The weight of the call whose id is `call` for this identity in this situation.
 static func weight(scheme: String, call: String, down: int, to_go: float) -> float:
 	var id := scheme if MIX.has(scheme) else DEFAULT
-	if call == "Cover 2":
+	if call == COVER_2_CALL:
 		return COVER_2_SHORT if to_go <= SHORT else 0.0
 	var w: float = MIX[id].get(call, 0.0)
 	if to_go <= SHORT:
 		match call:
-			"Cover 1 Man", "Man Blitz":
+			COVER_1_CALL, MAN_BLITZ_CALL:
 				w *= 1.6
-			"Cover 4":
+			COVER_4_CALL:
 				w *= 0.5
 	elif down >= 2 and to_go >= LONG:
 		if call == BASE[id] and id != MAN:
 			w *= 1.3
-		elif call == "Cover 4":
+		elif call == COVER_4_CALL:
 			w *= 1.5
-		elif call == "Cover 2 Man" and id == MAN:
+		elif call == COVER_2_MAN_CALL and id == MAN:
 			w *= 1.8
-		elif call == "Man Blitz":
+		elif call == MAN_BLITZ_CALL:
 			w *= 0.5
 	return w
 
