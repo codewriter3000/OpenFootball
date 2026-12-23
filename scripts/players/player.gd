@@ -18,6 +18,9 @@ const MOVE_COOLDOWN := {
 const STAND_REACH := 2.6          # how high he can get his hands, in yards
 const JUMP_REACH := 3.2
 const JUMP_TIME := 0.5
+const JUMP_GATHER := 0.14         # the share of a jump spent getting off the ground
+const GATHER_BRAKE := 22.0        # yards a second, each second, that securing a catch takes off him
+const DIVE_TIME := 0.42           # a receiver laid out for a pass
 const WRAP_TIME := 0.5
 const STRAFE_SPEED := 0.62        # share of top speed while shuffling
 const STRAFE_SPRINT := 0.82
@@ -72,6 +75,9 @@ var wrap_cd := 0.0
 var hit_on_catch := false         # this wrap was timed for the catch
 var jump_t := 0.0                 # off the ground, going up for the ball
 var jump_cd := 0.0
+var dive_t := 0.0                 # laid out for a pass, with no say in where he goes
+var gather := 1.0                 # the share of his top speed he can hold while he secures a catch
+var land_slow := 1.0              # what is left of his speed when he comes down from a jump
 var strafing := false             # square to the ball, shuffling
 var reading := false              # a passer set in the pocket, going through his reads
 var heeded := Vector3.ZERO        # the velocity he is acting on: `want_vel`, a moment late in a cut
@@ -97,6 +103,7 @@ var look_dir := Vector3.ZERO      # where he keeps facing while he knocks it awa
 var look_yaw := 0.0               # a reading passer: how far his head is turned
 var selected := false
 var figure: PlayerFigure = null
+var grab := CatchState.new()      # his play on a pass (the rules write it, the figure shows it)
 
 
 func setup(p_data: PlayerData, p_role: String, offense: bool, p_team: TeamData, visual: bool) -> void:
@@ -238,6 +245,10 @@ func reset_for_play(pos: Vector3, face: float, p_stance: String) -> void:
 	hit_on_catch = false
 	jump_t = 0.0
 	jump_cd = 0.0
+	dive_t = 0.0
+	gather = 1.0
+	land_slow = 1.0
+	grab.clear()
 	strafing = false
 	ball_play = FC.PLAY_NONE
 	heeded = Vector3.ZERO
@@ -289,6 +300,7 @@ func knock_down(t: float, style: String) -> void:
 	lunge_t = 0.0
 	wrap_t = 0.0
 	jump_t = 0.0
+	dive_t = 0.0
 	want_vel = Vector3.ZERO
 
 
@@ -382,8 +394,51 @@ func break_up_pass(at: Vector3, from: Vector3) -> Vector3:
 	return right * -play_side * 4.5 + look_dir * 1.5 + Vector3(0.0, lerpf(1.2, -2.0, play_height), 0.0)
 
 
+## How high he can get his hands right now.
 func reach_height() -> float:
-	return JUMP_REACH if jump_t > 0.0 else STAND_REACH
+	return STAND_REACH + (JUMP_REACH - STAND_REACH) * jump_lift()
+
+
+## How far through a jump he is off the ground: 0 on it, 1 at the top.
+func jump_lift() -> float:
+	if jump_t <= 0.0:
+		return 0.0
+	return lift_at(1.0 - jump_t / JUMP_TIME)
+
+
+## The same for a jump that is `u` of the way through (0..1): a moment to
+## gather, then up and down.
+static func lift_at(u: float) -> float:
+	if u <= JUMP_GATHER or u >= 1.0:
+		return 0.0
+	return sin((u - JUMP_GATHER) / (1.0 - JUMP_GATHER) * PI)
+
+
+## How high he will be able to reach `s` seconds from now. `will_jump` = he
+## means to go up for it and can be trusted to time it.
+func reach_in(s: float, will_jump: bool) -> float:
+	if jump_t > 0.0:
+		var u := 1.0 - (jump_t - s) / JUMP_TIME
+		return STAND_REACH + (JUMP_REACH - STAND_REACH) * lift_at(u)
+	return JUMP_REACH if will_jump else STAND_REACH
+
+
+func right_dir() -> Vector3:
+	return Vector3(cos(heading), 0.0, -sin(heading))
+
+
+## A receiver throwing himself at a ball he cannot run to. `to` is where it
+## is coming down.
+func start_catch_dive(to: Vector3) -> void:
+	if dive_t > 0.0 or jump_t > 0.0 or act != Act.FREE:
+		return
+	var way := Vector3(to.x - position.x, 0.0, to.z - position.z)
+	if way.length() < 0.1:
+		way = forward()
+	way = way.normalized()
+	dive_t = DIVE_TIME
+	vel = (vel + way * 4.5).limit_length(maxf(vel.length(), top_speed() * 0.92))
+	heading = atan2(-way.x, -way.z)
 
 
 ## True while a juke, spin or sidestep can still make a tackler miss.
@@ -404,7 +459,15 @@ func integrate(dt: float) -> void:
 	wrap_cd = maxf(0.0, wrap_cd - dt)
 	wrap_t = maxf(0.0, wrap_t - dt)
 	jump_cd = maxf(0.0, jump_cd - dt)
+	if jump_t > 0.0 and jump_t <= dt:
+		vel *= land_slow            # he is down again
+		land_slow = 1.0
 	jump_t = maxf(0.0, jump_t - dt)
+	if dive_t > 0.0 and dive_t <= dt and act == Act.FREE and not has_ball:
+		dive_t = 0.0
+		knock_down(0.9, "dive_miss")    # laid out and came up with nothing
+	dive_t = maxf(0.0, dive_t - dt)
+	_step_grab(dt)
 	timed_left = maxf(0.0, timed_left - dt)
 	plant_left = maxf(0.0, plant_left - dt)
 	if move != Move.NONE and move != Move.DIVE:
@@ -442,7 +505,7 @@ func integrate(dt: float) -> void:
 
 func _integrate_free(dt: float) -> void:
 	var target := _heed(dt)
-	if move == Move.DIVE or lunge_t > 0.0 or jump_t > 0.0:
+	if move == Move.DIVE or lunge_t > 0.0 or jump_t > 0.0 or dive_t > 0.0:
 		target = vel
 	elif move == Move.SIDESTEP:
 		target *= 0.6
@@ -454,6 +517,17 @@ func _integrate_free(dt: float) -> void:
 		target *= 0.85
 	if engaged_with != null and not is_offense:
 		target = want_vel.limit_length(eng_speed) + eng_push
+	if gather < 1.0:
+		# Putting a catch away costs him pace until it is done.
+		if securing():
+			# The step comes off him as the ball lands in his hands, over a
+			# few strides rather than in one frame.
+			var cap := top_speed() * gather
+			target = target.limit_length(cap)
+			if vel.length() > cap:
+				vel = vel.move_toward(vel.limit_length(cap), GATHER_BRAKE * dt)
+		else:
+			gather = 1.0
 
 	# Momentum: at speed a player turns his velocity toward where he wants
 	# to go (quicker with agility) and loses pace in the cut. From a crawl,
@@ -498,7 +572,33 @@ func _integrate_free(dt: float) -> void:
 	if fd.length_squared() < 0.01 and vel.length() > 0.7:
 		fd = vel
 	if fd.length_squared() >= 0.01:
-		heading = lerp_angle(heading, atan2(-fd.x, -fd.z), 1.0 - exp(-12.0 * dt))
+		# A man still putting the ball away comes round with it, not ahead of it.
+		var quick := 12.0
+		if securing():
+			quick *= clampf((grab.t / maxf(grab.secure + grab.bobble_t, 0.05) - 0.25) / 0.75, 0.08, 1.0)
+		heading = lerp_angle(heading, atan2(-fd.x, -fd.z), 1.0 - exp(-quick * dt))
+
+
+## His play on a pass moves on by itself once he has touched the ball.
+func _step_grab(dt: float) -> void:
+	if grab.phase == CatchState.Phase.NONE:
+		return
+	grab.t += dt
+	match grab.phase:
+		CatchState.Phase.SECURE:
+			if grab.t >= grab.secure + grab.bobble_t:
+				grab.set_phase(CatchState.Phase.TUCK)
+		CatchState.Phase.TUCK:
+			if grab.t >= grab.tuck:
+				grab.set_phase(CatchState.Phase.NONE)
+		CatchState.Phase.LOST:
+			if grab.t >= 0.6:
+				grab.set_phase(CatchState.Phase.NONE)
+
+
+## True until a ball he has just caught is put away: a hit can still jar it loose.
+func securing() -> bool:
+	return grab.phase == CatchState.Phase.SECURE
 
 
 func current_anim() -> String:
@@ -506,6 +606,8 @@ func current_anim() -> String:
 		return down_style
 	if act == Act.STUNNED:
 		return "stumble"
+	if dive_t > 0.0:
+		return "lay_out"
 	if celebrate:
 		return "celebrate"
 	match move:

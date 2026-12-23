@@ -29,7 +29,7 @@ func _initialize() -> void:
 		"test_defender_control", "test_person_runs_it_back", "test_both_sides_must_call",
 		"test_defense_designer_rules", "test_defense_round_trip", "test_old_playbook_still_loads",
 		"test_every_defensive_call_can_be_played", "test_button_names", "test_teams_are_complete",
-		"test_first_contact", "test_catch_and_ball_play_odds", "test_catch_types",
+		"test_first_contact", "test_catch_and_ball_play_odds", "test_contact_is_felt", "test_catch_types", "test_catch_plan", "test_catch_edges",
 		"test_pocket_steps_and_sidestep", "test_tackle_styles", "test_strafe",
 		"test_defender_plays_the_ball", "test_scramble_contain", "test_tampa_2",
 		"test_hitch_and_snag", "test_pass_hold_and_flick",
@@ -110,6 +110,9 @@ class Scripted extends InputProvider:
 	func sprint_held() -> bool:
 		return sprint
 
+	func felt_contact(strength: float) -> void:
+		felt.append(strength)
+
 	# Defense, and the calls in a full game.
 	var manual := false
 	var confirm := false
@@ -122,6 +125,7 @@ class Scripted extends InputProvider:
 	var flicked := Vector2.ZERO
 	var pocket := Vector2.ZERO
 	var catch_as: int = FC.CATCH_NONE
+	var felt: Array[float] = []
 	var call_off: PlayData = null
 	var call_def: DefPlayData = null
 
@@ -1876,7 +1880,7 @@ func test_catch_and_ball_play_odds() -> void:
 
 ## A pass on its way to an uncovered receiver, with the catch type called.
 ## Tries a few seeds, since even an open man drops one now and then.
-func _thrown_and_caught(style: int, power: float) -> FootballMatch:
+func _thrown_and_caught(style: int, power: float, press_at: float = 0.3) -> FootballMatch:
 	for s in 6:
 		var g := _scripted(60 + s, "Four Verticals")
 		var inp := g.input as Scripted
@@ -1885,20 +1889,66 @@ func _thrown_and_caught(style: int, power: float) -> FootballMatch:
 		_run(g, 1.2)
 		inp.throw = {"index": 0, "power": power}
 		_run(g, 0.2, func() -> bool: return g.phase == FootballMatch.Phase.AIR)
-		inp.catch_as = style
 		g.set_meta("jumped", false)
 		g.set_meta("speed_in", 0.0)
+		g.set_meta("dived", false)
 		_run(g, 8.0, func() -> bool:
 			var r: Player = g.receivers[0]
+			# Called on time: with the ball about a third of a second away.
+			if g.phase == FootballMatch.Phase.AIR and g.catch_style == FC.CATCH_NONE and r.grab.eta <= press_at:
+				inp.catch_as = style
 			if r.jump_t > 0.0:
 				g.set_meta("jumped", true)
+			if r.dive_t > 0.0:
+				g.set_meta("dived", true)
 			if g.phase == FootballMatch.Phase.AIR:
 				g.set_meta("speed_in", r.vel.length())
 			return g.pass_caught or g.state != FootballMatch.State.LIVE)
-		if g.pass_caught:
+		# A throw he had to lay out for is a different catch: try another.
+		if g.pass_caught and not g.get_meta("dived"):
 			return g
 		g.queue_free()
 	return null
+
+
+## The person steering a player is told, once, when he meets somebody.
+func test_contact_is_felt() -> void:
+	var g := _scripted(61, "Four Verticals")
+	var inp := g.input as Scripted
+	inp.manual = true
+	_freeze_defense(g)
+	_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+	_run(g, 0.2)
+	var d: Player = g.def_by_role["FS"]
+	d.position = g.qb.position + Vector3(3, 0, 0)
+	d.act = Player.Act.FREE
+	d.tackle_cd = 9.0                # so that this is a bump and not a tackle
+	inp.felt.clear()
+	g._feel_contact(g.user, inp)
+	_ok(inp.felt.is_empty(), "nobody near him, nothing felt")
+	d.position = g.qb.position + Vector3(0.6, 0, 0)
+	d.vel = Vector3(-6, 0, 0)
+	for i in 5:
+		g._feel_contact(g.user, inp)
+	_ok(inp.felt.size() == 1, "a man running into him is felt once, not every tick (%d)" % inp.felt.size())
+	d.position = g.qb.position + Vector3(3, 0, 0)
+	g._feel_contact(g.user, inp)
+	g.time += 1.0
+	d.position = g.qb.position + Vector3(0.6, 0, 0)
+	d.vel = Vector3.ZERO
+	g._feel_contact(g.user, inp)
+	_ok(inp.felt.size() == 2 and inp.felt[1] < inp.felt[0], "and again when they meet again, softer at a walk")
+	inp.felt.clear()
+	d.tackle_cd = 0.0
+	g._check_tackles()
+	_ok(not inp.felt.is_empty() and inp.felt[0] > 0.5, "a tackle is felt harder than a bump")
+	inp.felt.clear()
+	inp.manual = false
+	g._felt.clear()
+	d.position = g.qb.position + Vector3(0.6, 0, 0)
+	g._feel_contact(g.qb, inp)
+	_ok(inp.felt.is_empty(), "the computer is not told")
+	g.queue_free()
 
 
 func test_catch_types() -> void:
@@ -1907,23 +1957,49 @@ func test_catch_types() -> void:
 	if g == null:
 		return
 	var r: Player = g.receivers[0]
-	var plain_kept: float = r.vel.length() / maxf(g.get_meta("speed_in"), 0.1)
 	_ok(g.pass_style == FC.TOUCH and g.catch_style == FC.CATCH_NONE, "with no button it is a plain catch")
-	_ok(g.phase == FootballMatch.Phase.CARRIER and g.user == r and plain_kept < 0.85, "which costs him a step (kept %.2f of his speed)" % plain_kept)
+	_ok(g.phase == FootballMatch.Phase.CARRIER and g.user == r and r.securing(), "which he has to put away before he runs with it")
+	# The step it costs him comes off as he gathers the ball in, not all at once.
+	var inp := g.input as Scripted
+	inp.mv = Vector2(0, 1)
+	inp.sprint = true
+	var slowest := 9.0
+	for i in 18:
+		g.step(1.0 / 60.0)
+		slowest = minf(slowest, r.vel.length() / maxf(g.get_meta("speed_in"), 0.1))
+	var plain_kept := slowest
+	_ok(plain_kept < 0.85, "which costs him a step (kept %.2f of his speed)" % plain_kept)
 	g.queue_free()
 
 	g = _thrown_and_caught(FC.CATCH_RAC, 0.7)
 	r = g.receivers[0]
-	var rac_kept: float = r.vel.length() / maxf(g.get_meta("speed_in"), 0.1)
-	_ok(g.catch_style == FC.CATCH_RAC and rac_kept > 0.95 and rac_kept > plain_kept, "a catch on the run keeps his speed (%.2f)" % rac_kept)
-	_ok(g.catch_grace <= 0.0 and g.phase == FootballMatch.Phase.CARRIER, "and he can make a move at once")
+	_ok(g.catch_style == FC.CATCH_RAC and g.catch_grade == CatchState.Grade.PERFECT, "a catch on the run, called on time")
+	_ok(g.catch_grace <= 0.0 and g.phase == FootballMatch.Phase.CARRIER, "lets him make a move at once")
+	inp = g.input as Scripted
+	inp.mv = Vector2(0, 1)
+	inp.sprint = true
+	slowest = 9.0
+	for i in 18:
+		g.step(1.0 / 60.0)
+		slowest = minf(slowest, r.vel.length() / maxf(g.get_meta("speed_in"), 0.1))
+	var rac_kept := slowest
+	_ok(rac_kept > 0.95 and rac_kept > plain_kept, "and keeps his speed (%.2f)" % rac_kept)
 	g.queue_free()
+
+	# The same catch called as soon as the ball is thrown is worth much less.
+	g = _thrown_and_caught(FC.CATCH_RAC, 0.7, 9.0)
+	if g != null:
+		_ok(g.catch_grade == CatchState.Grade.EARLY and g.catch_grace > 0.1, "called far too early, it is nearly an ordinary catch")
+		g.queue_free()
 
 	g = _thrown_and_caught(FC.CATCH_AGGRESSIVE, 0.2)
 	r = g.receivers[0]
-	var high_kept: float = r.vel.length() / maxf(g.get_meta("speed_in"), 0.1)
 	_ok(g.pass_style == FC.LOB and g.get_meta("jumped"), "an aggressive catch sends him up for the ball")
-	_ok(high_kept < 0.4 and g.catch_grace > 0.3 and g.state == FootballMatch.State.LIVE, "and he comes down flat-footed, but still on his feet (%.2f)" % high_kept)
+	_ok(g.catch_grace > 0.3 and g.state == FootballMatch.State.LIVE, "and he cannot make a move as he comes down")
+	_run(g, Player.JUMP_TIME + 0.05, func() -> bool: return r.jump_t <= 0.0)
+	_run(g, 0.03)
+	var high_kept: float = r.vel.length() / maxf(g.get_meta("speed_in"), 0.1)
+	_ok(high_kept < 0.5 and g.state == FootballMatch.State.LIVE, "he lands flat-footed, but still on his feet (%.2f)" % high_kept)
 	g.queue_free()
 
 	g = _thrown_and_caught(FC.CATCH_POSSESSION, 0.7)
@@ -1931,6 +2007,177 @@ func test_catch_types() -> void:
 	_ok(g.state != FootballMatch.State.LIVE and r.act == Player.Act.DOWN, "a possession catch puts him on the ground with it")
 	_ok(g.last_result.type == "complete" and g.last_result.gain > 5.0, "for a completion where he caught it (%.1f)" % g.last_result.gain)
 	g.queue_free()
+
+
+## The catch model's own rules: timing, reach by bearing, which catch the
+## ball's flight asks for, and what ratings change.
+func test_catch_plan() -> void:
+	_ok(CatchPlan.grade(0.75) == CatchState.Grade.EARLY and CatchPlan.grade(0.5) == CatchState.Grade.GOOD
+		and CatchPlan.grade(0.3) == CatchState.Grade.PERFECT and CatchPlan.grade(0.15) == CatchState.Grade.GOOD
+		and CatchPlan.grade(0.04) == CatchState.Grade.LATE, "a catch call is early, good, perfect, good, then late")
+	var g := _scripted(61, "Four Verticals")
+	_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+	var r: Player = g.receivers[0]
+	r.heading = 0.0
+	r.vel = Vector3.ZERO
+	var good := CatchResolver.receiver_chance(r, 0.6, 0.1, FC.CATCH_POSSESSION, CatchState.Grade.GOOD)
+	var perfect := CatchResolver.receiver_chance(r, 0.6, 0.1, FC.CATCH_POSSESSION, CatchState.Grade.PERFECT)
+	var early := CatchResolver.receiver_chance(r, 0.6, 0.1, FC.CATCH_POSSESSION, CatchState.Grade.EARLY)
+	var plain := CatchResolver.receiver_chance(r, 0.6, 0.1)
+	_ok(perfect > good and good > early and early > plain, "timing scales what a possession catch is worth (%.3f, %.3f, %.3f, plain %.3f)" % [perfect, good, early, plain])
+
+	# Reach depends on where the ball is: all of it in front, little behind.
+	var ahead := r.position + r.forward() * 0.8 + Vector3(0, 1.4, 0)
+	var behind := r.position - r.forward() * 0.8 + Vector3(0, 1.4, 0)
+	_ok(CatchResolver.hands(r, true, false, ahead) > CatchResolver.hands(r, true, false, behind) * 1.8, "he reaches further in front of him than behind")
+	_ok(CatchResolver.touches(r.position, r.forward(), CatchResolver.HANDS, 2.6, ahead)
+		and not CatchResolver.touches(r.position, r.forward(), CatchResolver.HANDS, 2.6, behind), "a ball a step behind his back is not in his hands")
+
+	# The catch the flight asks for.
+	var st := CatchState.new()
+	var kinds := {}
+	var cases := [
+		["hands", Vector3(0, 1.4, -0.8), Vector3(0, 0, 20), Vector3.ZERO, false, 0.0],
+		["high", Vector3(0, 2.3, -0.6), Vector3(0, 0, 20), Vector3.ZERO, false, 0.0],
+		["low", Vector3(0, 0.5, -0.6), Vector3(0, 0, 20), Vector3.ZERO, false, 0.0],
+		["side", Vector3(0.66, 1.4, -0.4), Vector3(0, 0, 20), Vector3.ZERO, false, 0.0],
+		["one_hand", Vector3(1.15, 1.6, -0.3), Vector3(0, 0, 20), Vector3.ZERO, false, 0.0],
+		["shoulder", Vector3(0.1, 1.7, 0.3), Vector3(0, -4, -15), Vector3(0, 0, -8), false, 0.0],
+		["jump", Vector3(0, 2.8, -0.6), Vector3(0, -6, 12), Vector3.ZERO, true, 0.0],
+		["dive", Vector3(0, 0.9, -1.5), Vector3(0, -6, 12), Vector3.ZERO, false, 1.7],
+	]
+	for c: Array in cases:
+		st.clear()
+		st.rel = c[1]
+		st.at = r.position + (c[1] as Vector3)
+		st.vel = c[2]
+		st.miss = c[5]
+		r.vel = c[3]
+		st.kind = CatchPlan.kind_for(r, st, c[4])
+		kinds[c[0]] = st.kind_name()
+		_ok(st.kind_name() == c[0], "a ball like that is a %s catch (got %s)" % [c[0], st.kind_name()])
+	r.vel = Vector3.ZERO
+
+	# Hands: the better they are, the sooner the ball is put away, the less
+	# often it is bobbled, and the harder it is to knock out.
+	var d: Player = g.def_by_role["FS"]
+	var was := r.data.catching
+	r.data.catching = 60
+	var poor := [CatchPlan.secure_for(CatchState.Kind.HANDS, 60, FC.CATCH_NONE, CatchState.Grade.NONE),
+		CatchResolver.bobble_band(r, 0.1), CatchResolver.jar_chance(r, d, FC.CATCH_NONE, false), CatchResolver.receiver_chance(r, 0.6, 0.1)]
+	r.data.catching = 96
+	var sure := [CatchPlan.secure_for(CatchState.Kind.HANDS, 96, FC.CATCH_NONE, CatchState.Grade.NONE),
+		CatchResolver.bobble_band(r, 0.1), CatchResolver.jar_chance(r, d, FC.CATCH_NONE, false), CatchResolver.receiver_chance(r, 0.6, 0.1)]
+	r.data.catching = was
+	_ok(poor[0] > sure[0] * 1.5, "good hands put it away sooner (%.2fs against %.2fs)" % [sure[0], poor[0]])
+	_ok(poor[1] > sure[1], "bobble it less (%.3f against %.3f)" % [sure[1], poor[1]])
+	_ok(poor[2] > sure[2], "are harder to jar it out of (%.3f against %.3f)" % [sure[2], poor[2]])
+	_ok(sure[3] > poor[3], "and catch more (%.2f against %.2f)" % [sure[3], poor[3]])
+	_ok(CatchPlan.secure_for(CatchState.Kind.HANDS, 80, FC.CATCH_NONE, CatchState.Grade.PERFECT)
+		< CatchPlan.secure_for(CatchState.Kind.HANDS, 80, FC.CATCH_NONE, CatchState.Grade.EARLY), "a catch called on time is put away sooner too")
+	_ok(CatchResolver.jar_chance(r, d, FC.CATCH_NONE, true) > CatchResolver.jar_chance(r, d, FC.CATCH_NONE, false), "a big hit jars more loose than a wrap")
+	_ok(CatchResolver.jar_chance(r, d, FC.CATCH_POSSESSION, true) < CatchResolver.jar_chance(r, d, FC.CATCH_RAC, true), "and a possession catch is the hardest to knock out")
+	g.queue_free()
+
+
+## The edges of the catch model: the sideline, a ball he has to lay out for,
+## the secure window, and the same seed giving the same play.
+func test_catch_edges() -> void:
+	var g := _scripted(61, "Four Verticals")
+	_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+	var r: Player = g.receivers[0]
+	r.position = Vector3(0, 0, -20)
+	r.vel = Vector3(8, 0, 0)
+	var mid := CatchResolver.feet_in(r, FC.CATCH_NONE, CatchState.Grade.NONE)
+	_ok(not mid["out"] and not mid["tap"], "in the middle of the field his feet are no question")
+	r.position = Vector3(FC.HALF_WIDTH - 0.8, 0, -20)
+	var poss := CatchResolver.feet_in(r, FC.CATCH_POSSESSION, CatchState.Grade.PERFECT)
+	var rac := CatchResolver.feet_in(r, FC.CATCH_RAC, CatchState.Grade.EARLY)
+	_ok(poss["tap"] and not poss["out"], "running out of bounds a step from the sideline, he has to get them down")
+	_ok(float(poss["chance"]) > float(rac["chance"]) + 0.3, "a possession catch called on time does it far more often than a badly timed catch on the run (%.2f against %.2f)" % [poss["chance"], rac["chance"]])
+	r.vel = Vector3(-8, 0, 0)
+	_ok(not CatchResolver.feet_in(r, FC.CATCH_NONE, CatchState.Grade.NONE)["tap"], "coming back in from there he has no trouble")
+	r.position = Vector3(FC.HALF_WIDTH + 0.3, 0, -20)
+	_ok(CatchResolver.feet_in(r, FC.CATCH_NONE, CatchState.Grade.NONE)["out"], "and a man already out of bounds cannot catch it at all")
+	g.queue_free()
+
+	# A catch out of bounds is no catch.
+	g = _scripted(61, "Four Verticals")
+	_freeze_defense(g)
+	_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+	r = g.receivers[0]
+	g.ball.throw_pass(g.qb.position + Vector3(0, 1.8, 0), r.position + Vector3(0, 1.4, 0), 0.4, r, g.qb)
+	g.phase = FootballMatch.Phase.AIR
+	g.pass_thrown = true
+	g._pass_away()
+	r.position = Vector3(FC.HALF_WIDTH + 0.5, 0, r.position.z)
+	g._complete_catch(r)
+	_ok(g.state != FootballMatch.State.LIVE and g.last_result.type == "incomplete" and not g.pass_caught, "caught with his feet out of bounds, it is incomplete")
+	g.queue_free()
+
+	# Laid out for it: the catch ends the play where he comes down.
+	g = _scripted(61, "Four Verticals")
+	_freeze_defense(g)
+	_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+	r = g.receivers[0]
+	g.ball.throw_pass(g.qb.position + Vector3(0, 1.8, 0), r.position + Vector3(0, 0.9, -1.0), 0.4, r, g.qb)
+	g.phase = FootballMatch.Phase.AIR
+	g.pass_thrown = true
+	g._pass_away()
+	r.start_catch_dive(g.ball.land_point)
+	_ok(r.dive_t > 0.0 and r.current_anim() == "lay_out", "a receiver can lay out for a ball")
+	_ok(CatchResolver.hands(r, true) > CatchResolver.HANDS, "which lets him reach further")
+	g._complete_catch(r)
+	_ok(g.state != FootballMatch.State.LIVE and g.last_result.type == "complete" and r.act == Player.Act.DOWN and r.down_style == "catch_dive",
+		"and a diving catch is down where he lands")
+	g.queue_free()
+
+	# Hit while he is still putting it away, the ball can come out.
+	var lost := 0
+	var held := 0
+	for s in 40:
+		g = _scripted(300 + s, "Four Verticals")
+		_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+		r = g.receivers[0]
+		var d: Player = g.def_by_role["FS"]
+		for o: Player in g.defense:
+			if o != d:
+				o.brain = Brain.new()
+				o.position = Vector3(o.position.x, 0, -45.0)
+		g.ball.throw_pass(g.qb.position + Vector3(0, 1.8, 0), r.position + Vector3(0, 1.4, 0), 0.3, r, g.qb)
+		g.phase = FootballMatch.Phase.AIR
+		g.pass_thrown = true
+		g._pass_away()
+		r.data.catching = 55
+		g._complete_catch(r)
+		if not r.securing():
+			g.queue_free()
+			continue
+		d.position = r.position + Vector3(0.5, 0, 0.3)
+		d.act = Player.Act.FREE
+		d.engaged_with = null
+		d.start_lunge(Steering.flat(r.position - d.position))
+		_run(g, 0.4, func() -> bool: return g.state != FootballMatch.State.LIVE or g.ball.state == Ball.S.LOOSE)
+		if g.ball.state == Ball.S.LOOSE or (g.state != FootballMatch.State.LIVE and g.last_result.type == "incomplete"):
+			lost += 1
+		elif g.state != FootballMatch.State.LIVE:
+			held += 1
+		g.queue_free()
+	_ok(lost > 0 and held > lost, "a hit in the secure window jars some loose, but most are held (%d lost, %d held)" % [lost, held])
+
+	# Headless, the same seed plays out the same way.
+	var ends: Array[String] = []
+	for n in 2:
+		g = _scripted(77, "Four Verticals")
+		var inp := g.input as Scripted
+		g.trace = true
+		_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+		_run(g, 1.0)
+		inp.throw = {"index": 0, "power": 0.7}
+		_run(g, 8.0, func() -> bool: return g.state != FootballMatch.State.LIVE)
+		ends.append("%s|%s|%s" % [g.last_result.type if g.last_result != null else "none", g.ball.position, "\n".join(g.events)])
+		g.queue_free()
+	_ok(ends[0] == ends[1], "the same seed gives the same catch, with nothing drawn")
 
 
 # ------------------------------------------------------------------ the pocket
@@ -2525,11 +2772,13 @@ func test_break_up_animation() -> void:
 			_ok(fs.current_anim() == "break_up", "he swats at it")
 			_ok(fs.play_side == side and (fs.play_height > 0.9) == high, "with the hand it came to, high or low")
 			_ok(g.ball.vel.x * side > 2.0, "and it comes off across his body")
-			_ok(g.ball.state == Ball.S.LOOSE and g.last_result.type == "incomplete", "the pass is incomplete")
+			_ok(g.ball.state == Ball.S.LOOSE and g.state == FootballMatch.State.LIVE, "the ball is loose, and live until it is down")
 			g.step(dt)
-			_ok(fs.current_anim() == "break_up", "the swat carries on after the whistle")
+			_ok(fs.current_anim() == "break_up", "the swat carries on")
+			_run(g, 1.2, func() -> bool: return g.state != FootballMatch.State.LIVE)
+			_ok(g.state != FootballMatch.State.LIVE and g.last_result.type == "incomplete", "the pass is incomplete once it hits the ground")
 			_run(g, 0.7)
-			_ok(fs.current_anim() != "break_up", "and then ends")
+			_ok(fs.current_anim() != "break_up", "and then the swat ends")
 			g.queue_free()
 
 	var g := _ball_thrown_near("FS", 16.0, Vector3.ZERO, Vector3.ZERO, 0.6)

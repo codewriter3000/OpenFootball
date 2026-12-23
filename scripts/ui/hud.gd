@@ -537,7 +537,7 @@ func _hint_text(who: InputProvider) -> String:
 				return "%sThrow: tap lob / press touch / hold bullet   ·   %s: Sidestep   ·   %s: Sprint   ·   %s: Throw away" % [
 					tag, _g(human, "pocket"), _g(human, "sprint"), _g(human, "away")]
 			if game.input == who and game.phase == FootballMatch.Phase.AIR and not game.returning:
-				return "%sCatch   ·   %s: Aggressive   ·   %s: Run after catch   ·   %s: Possession" % [
+				return "%sCatch, as the ring closes into the green   ·   %s: Aggressive   ·   %s: Run after catch   ·   %s: Possession" % [
 					tag, _g(human, "north"), _g(human, "west"), _g(human, "south")]
 			if on_ball and game.phase in [FootballMatch.Phase.CARRIER, FootballMatch.Phase.RETURN] and game.user != null:
 				return "%s%s: Sprint   ·   %s: Juke   ·   %s: Spin   ·   %s: Truck   ·   %s: Dive" % [

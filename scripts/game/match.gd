@@ -41,8 +41,10 @@ const PITCH_BACK := 0.3        # and how far behind the quarterback he has to be
 const SKIP_BUDGET := 11000     # microseconds a frame spent running through the computer's possessions
 const SKIP_PLAY := 0.4         # and seconds each of their plays stays up to be read,
 const SKIP_LAST := 1.6         # the last one longer
-const HIT_WINDOW := 0.4        # seconds after a catch in which a big hit can jar it loose
-const JAR_LOOSE := {FC.CATCH_NONE: 0.18, FC.CATCH_AGGRESSIVE: 0.22, FC.CATCH_RAC: 0.32, FC.CATCH_POSSESSION: 0.05}
+const CONTEST_LEAD := 0.26     # seconds before he would touch it that a covering man leaves his feet
+const CONTEST_RANGE := 2.2     # and how near the receiver he has to be to go up with him
+const CONTACT_GAP := 0.4        # seconds apart before two men meeting again is a new contact
+const DEAD_BALL := 0.9         # seconds, at most, a pass that got away is watched before the whistle
 
 var visual := true
 var manual_step := false       # true = the owner calls step() itself
@@ -97,6 +99,7 @@ var pitch_to: Player = null    # the pitch on its way to him
 var _pitch_line := 0.0         # and the line it may not be caught in front of
 var user: Player = null        # the player the side with the ball is driving
 var chaser: Player = null      # the player the side without the ball is driving
+var _felt := {}                 # what each person's player is up against: see _feel_contact
 var chaser_manual := false     # false = he is still playing his assignment
 var chase_role := "MLB"        # who a person on defense starts each play as
 var carrier: Player = null
@@ -126,6 +129,9 @@ var line_note := ""            # what the last call at the line did, for the per
 var line_note_at := -10.0      # and when, in seconds since the teams lined up
 var pass_style: int = FC.TOUCH         # the last pass thrown: FC.LOB, TOUCH or BULLET
 var catch_style: int = FC.CATCH_NONE   # how the receiver has been told to go for it
+var catch_grade: int = CatchState.Grade.NONE   # and how well that was timed
+var catch_called := -1.0       # how long before the ball got to him it was called (-1 = not yet)
+var incomplete_why := ""       # "Out of bounds", when that is why a caught ball did not count
 var caught_at := -10.0
 var scramble_t := -1.0         # when the quarterback left the pocket; -1 = he is in it
 var contain_spy: Player = null # the defender squaring up a scrambling quarterback
@@ -144,6 +150,7 @@ var _int_yards := 0.0
 var _shed_cd := 0.0
 var _pocket_walk := false      # the passer is on the right stick: his feet are set
 var _catch_ready := false      # the receiver has started going for the ball
+var _loose_until := -1.0       # a pass that got away: when it is whistled dead if it has not landed
 var _strafer: Player = null
 var _ball_player: Player = null
 
@@ -1111,6 +1118,7 @@ func snap() -> void:
 	if def_input != null:
 		def_input.reset()
 	user = null
+	_felt.clear()
 	snapped.emit()
 
 
@@ -1172,11 +1180,14 @@ func _step_live(dt: float) -> void:
 			else:
 				_watch_scramble()
 		Phase.AIR:
-			var cs := input.catch_pressed()
-			if cs != FC.CATCH_NONE and cs != catch_style and not _catch_ready:
-				catch_style = cs
-				_note("catch type %d called" % cs)
-			_step_air()
+			if _loose_until >= 0.0:
+				# It got away from everybody: the whistle goes when it lands.
+				if ball.position.y <= 0.14 or time >= _loose_until:
+					_loose_until = -1.0
+					_end_play("incomplete", ball.position)
+			else:
+				_call_catch(input.catch_pressed())
+				_step_air()
 		Phase.KICK:
 			_step_kick()
 	if state != State.LIVE:
@@ -1192,6 +1203,8 @@ func _step_live(dt: float) -> void:
 	for p: Player in players:
 		p.integrate(dt)
 	_separate()
+	_feel_contact(user, ball_provider())
+	_feel_contact(chaser, chase_provider())
 	ball.step(dt)
 
 	_check_score()
@@ -1705,8 +1718,7 @@ func throw_to(index: int, power: float, style: int = -1) -> void:
 	phase = Phase.AIR
 	pass_thrown = true
 	pass_style = style
-	catch_style = FC.CATCH_NONE
-	_catch_ready = false
+	_pass_away()
 	scramble_t = -1.0
 	contain_spy = null
 	user = null
@@ -1725,13 +1737,54 @@ func throw_away() -> void:
 	qb.brain = Brain.new()
 	phase = Phase.AIR
 	pass_thrown = true
+	_pass_away()
 	user = null
+
+
+## A pass has just left the passer's hand: nothing has been called for it yet.
+func _pass_away() -> void:
+	catch_style = FC.CATCH_NONE
+	catch_grade = CatchState.Grade.NONE
+	catch_called = -1.0
+	incomplete_why = ""
+	_catch_ready = false
+	_loose_until = -1.0
+	for p: Player in players:
+		p.grab.clear()
+
+
+## The receiver is told how to catch it. The first call is the one that
+## counts, and when it is made matters: see CatchPlan.grade.
+func _call_catch(style: int) -> void:
+	if style == FC.CATCH_NONE or catch_style != FC.CATCH_NONE or ball.state != Ball.S.PASS or ball.target == null:
+		return
+	var recv := ball.target
+	var left := recv.grab.eta if recv.grab.ball == ball and recv.grab.eta < 50.0 else ball.time_left()
+	catch_style = style
+	catch_called = left
+	catch_grade = CatchPlan.grade(left)
+	recv.grab.grade = catch_grade
+	_note("catch type %d called %.2fs before it arrives: %s" % [style, left, CatchState.GRADE_NAMES[catch_grade].to_lower()])
+
+
+## How long before the ball arrives the receiver starts a called catch. A
+## catch called too soon is started too soon.
+func _catch_lead() -> float:
+	var lead := CatchPlan.JUMP_LEAD
+	match catch_grade:
+		CatchState.Grade.EARLY:
+			lead += 0.11
+		CatchState.Grade.GOOD:
+			if catch_called > CatchPlan.PERFECT_FROM:
+				lead += 0.05
+	return lead
 
 
 func _step_air() -> void:
 	if ball.state != Ball.S.PASS:
 		return
 	var recv := ball.target
+	_plan_catches(recv)
 	_ready_receiver(recv)
 	# Whoever the ball reaches first makes the play on it: a defender in its
 	# path, or the receiver if he has got to it before them.
@@ -1747,15 +1800,13 @@ func _step_air() -> void:
 		for d: Player in defense:
 			if d.act != Player.Act.FREE or d.engaged_with != null or ball.checked.has(d):
 				continue
-			var h := CatchResolver.hands(d, false)
-			if CatchResolver.can_touch(d, ball.position, h):
+			if CatchResolver.can_touch(d, ball.position, CatchResolver.hands(d, false, false, ball.position)):
 				men.append(d)
-				hands[d] = h
+				hands[d] = CatchResolver.hands(d, false)
 		if recv != null and recv.act == Player.Act.FREE:
-			var h := CatchResolver.hands(recv, true, attacking)
-			if CatchResolver.can_touch(recv, ball.position, h):
+			if CatchResolver.can_touch(recv, ball.position, CatchResolver.hands(recv, true, attacking, ball.position)):
 				men.append(recv)
-				hands[recv] = h
+				hands[recv] = CatchResolver.hands(recv, true, attacking)
 		if men.size() > 1:
 			var at := ball.position
 			var way := Steering.flat(ball.vel).normalized()
@@ -1776,62 +1827,169 @@ func _step_air() -> void:
 				"deflect":
 					_break_up(m)
 					return
+			_touch(m, "miss")
 			if m.ball_play == FC.PLAY_INT:
 				m.stun(0.4)         # he went for it and came down with nothing
 	if ball.t >= ball.T:
 		_resolve_arrival(ball.land_point, false)
 
 
-## The receiver starts going for the ball the way he has been told to, a
-## moment before it gets there.
-func _ready_receiver(recv: Player) -> void:
-	if _catch_ready or recv == null or recv.act != Player.Act.FREE:
+## Everybody who may get a hand to this pass works out where and how, so
+## that they are ready for it when it comes (see CatchPlan).
+func _plan_catches(recv: Player) -> void:
+	if recv != null and recv.act == Player.Act.FREE:
+		CatchPlan.plan_receiver(recv, ball, catch_style)
+	if ball.t <= CatchResolver.IN_HAND:
 		return
-	var left := ball.time_left()
+	for d: Player in defense:
+		var can := d.act == Player.Act.FREE and d.engaged_with == null and d.ball_play != FC.PLAY_RECEIVER and not ball.checked.has(d)
+		CatchPlan.plan_defender(d, ball, can, recv)
+		# A covering man with a play on the ball goes up when the receiver
+		# does: a jump ball is two men in the air. (A person's defender jumps
+		# when he is told to.)
+		if can and d != _ball_player and recv != null and recv.jump_t > 0.0 and d.jump_t <= 0.0 \
+				and d.grab.phase == CatchState.Phase.REACH and d.grab.eta < CONTEST_LEAD \
+				and FieldGeo.hdist(d.position, recv.position) < CONTEST_RANGE:
+			d.start_jump("swat" if d.grab.kind == CatchState.Kind.SWAT else "catch_high")
+
+
+## The receiver starts going for the ball the way he has been told to, a
+## moment before it gets there, and leaves his feet for one he cannot run to.
+func _ready_receiver(recv: Player) -> void:
+	if recv == null or recv.act != Player.Act.FREE:
+		return
+	var st := recv.grab
+	if recv.dive_t <= 0.0 and recv.jump_t <= 0.0 and catch_style != FC.CATCH_AGGRESSIVE \
+			and st.miss > CatchPlan.DIVE_FROM and st.miss < CatchPlan.DIVE_REACH and st.eta <= CatchPlan.DIVE_LEAD:
+		_note("%s dives for it, %.1f yds away" % [recv.role, st.miss])
+		recv.start_catch_dive(ball.land_point)
+	if _catch_ready:
+		return
 	match catch_style:
 		FC.CATCH_AGGRESSIVE:
-			if left < 0.34:
+			if st.eta < _catch_lead():
 				_catch_ready = true
 				recv.start_jump("catch_high")
-		FC.CATCH_RAC:
-			if left < 0.22:
+		FC.CATCH_RAC, FC.CATCH_POSSESSION:
+			if st.eta < 0.25:
 				_catch_ready = true
-				recv.play_timed("catch_rac", 0.4)
-		FC.CATCH_POSSESSION:
-			if left < 0.25:
-				_catch_ready = true
-				recv.play_timed("catch_fall", 0.4)
+
+
+## A man has got his hands to the ball. `how` is what came of it: "catch",
+## "drop" (it went through them), "knocked" (a defender got it out), "deflect"
+## (he batted it away), "miss", "jarred" (hit out of his arms) or "out" (caught
+## out of bounds).
+func _touch(p: Player, how: String, bobbled: bool = false) -> void:
+	var st := p.grab
+	if st.ball != ball or st.phase == CatchState.Phase.NONE:
+		# Nobody saw this coming (a test, or a ball that fell to him).
+		st.clear()
+		st.ball = ball
+		st.kind = CatchState.Kind.HANDS
+		st.at = ball.position
+		st.rel = ball.position - p.position
+		st.secure = CatchPlan.secure_for(st.kind, p.data.catching, catch_style, catch_grade)
+	st.eta = 0.0
+	st.touched_at = ball.position
+	st.touched_vel = ball.vel
+	st.result = how
+	st.bobble = bobbled
+	st.bobble_t = 0.0
+	if bobbled:
+		st.bobble_t = 0.34 if how == "catch" else 0.22
+	if how == "catch" or how == "out":
+		st.carry_side = _carry_side(p)
+		st.set_phase(CatchState.Phase.SECURE)
+	else:
+		st.set_phase(CatchState.Phase.LOST)
+	# Everybody else going for it sees that it is gone.
+	for o: Player in players:
+		if o != p and o.grab.ball == ball and o.grab.phase <= CatchState.Phase.REACH and o.grab.phase != CatchState.Phase.NONE:
+			o.grab.rival = p
+			o.grab.result = "beaten"
+			o.grab.set_phase(CatchState.Phase.LOST)
+
+
+## The arm a ball goes under: the one away from the nearest man who wants it.
+func _carry_side(p: Player) -> float:
+	var near: Player = null
+	var nd := 6.0
+	for o: Player in players:
+		if o.is_offense == p.is_offense or o.act == Player.Act.DOWN:
+			continue
+		var dd := FieldGeo.hdist(o.position, p.position)
+		if dd < nd:
+			nd = dd
+			near = o
+	if near == null:
+		# Nobody about: the sideline side, as he is taught.
+		return 1.0 if p.position.x >= 0.0 else -1.0
+	return -1.0 if (near.position - p.position).dot(p.right_dir()) > 0.0 else 1.0
 
 
 ## The ball is at `spot` and it is the receiver's, or it has come down.
 func _resolve_arrival(spot: Vector3, recv_first: bool) -> void:
 	var recv := ball.target
-	var out := CatchResolver.at_arrival(recv, spot, defense, rng, catch_style, ball.checked, recv_first)
+	var out := CatchResolver.at_arrival(recv, spot, defense, rng, catch_style, ball.checked, recv_first, catch_grade)
 	var first: Player = out["first"]
-	_note("ball arrives: %s (first to it %s, receiver %.1f yds away, catch chance %.2f)" % [
-		out["result"], first.role if first != null else "nobody", out["reach"], out["chance"]])
+	_note("ball arrives: %s (first to it %s, receiver %.1f yds away, catch chance %.2f)%s" % [
+		out["result"], first.role if first != null else "nobody", out["reach"], out["chance"], ", bobbled" if out["bobble"] else ""])
 	match out["result"]:
 		"catch":
-			_complete_catch(recv)
+			_complete_catch(recv, out["bobble"])
 		"interception":
 			_intercept(out["by"])
 		_:
-			_break_up(out["broken_by"])
+			var knocked: Player = out["broken_by"]
+			var his := recv != null and recv.act == Player.Act.FREE and float(out["reach"]) <= CatchResolver.REACH and first == recv
+			if his:
+				_touch(recv, "knocked" if knocked != null else "drop", out["bobble"])
+			_break_up(knocked, his)
 
 
-## The pass is incomplete. `by` is the defender who knocked it away, if one did.
-func _break_up(by: Player = null) -> void:
+## The pass is incomplete. `by` is the defender who knocked it away, if one
+## did; `off_hands` = it got as far as the receiver's hands. The play is not
+## over until the ball is on the ground.
+func _break_up(by: Player = null, off_hands: bool = false) -> void:
+	var was := ball.vel
+	if ball.state == Ball.S.HELD and ball.holder != null:
+		ball.position = ball.holder.position + Vector3(0, 1.25, 0)
 	if by != null and by.act == Player.Act.FREE:
 		_note("%s breaks it up" % by.role)
-		ball.vel = by.break_up_pass(ball.position, ball.vel)
+		ball.vel = by.break_up_pass(ball.position, was)
+		if not off_hands:
+			_touch(by, "deflect")
+	elif off_hands:
+		# Through his hands: it keeps some of its pace and pops up off them.
+		var along := Steering.flat(was)
+		ball.vel = along * 0.3 + Vector3(0.0, 2.2, 0.0) + along.normalized().cross(Vector3.UP) * rng.randf_range(-1.6, 1.6)
 	else:
-		ball.vel = Vector3(ball.vel.x * 0.25, 2.5, ball.vel.z * 0.25)
+		ball.vel = Vector3(was.x * 0.25, 2.5, was.z * 0.25)
 	ball.go_loose()
-	_end_play("incomplete", ball.position)
+	if state != State.LIVE:
+		return
+	phase = Phase.AIR
+	carrier = null
+	user = null
+	_loose_until = time + DEAD_BALL
 
 
 ## He has it. What happens next depends on how he went for it.
-func _complete_catch(recv: Player) -> void:
+func _complete_catch(recv: Player, bobbled: bool = false) -> void:
+	# At the edge of the field it only counts with his feet in it.
+	var feet := CatchResolver.feet_in(recv, catch_style, catch_grade)
+	if feet["out"] or (feet["tap"] and rng.randf() >= float(feet["chance"])):
+		_note("%s has it but is out of bounds (chance of getting his feet in %.2f)" % [recv.role, feet["chance"]])
+		_touch(recv, "out", bobbled)
+		ball.give(recv)
+		incomplete_why = "Out of bounds"
+		recv.gather = 0.5
+		_end_play("incomplete", recv.position)
+		return
+	_touch(recv, "catch", bobbled)
+	if feet["tap"]:
+		recv.grab.sideline = true
+		_note("%s gets his feet down in bounds: a toe tap (chance %.2f)" % [recv.role, feet["chance"]])
 	ball.give(recv)
 	pass_caught = true
 	caught_at = time
@@ -1840,6 +1998,16 @@ func _complete_catch(recv: Player) -> void:
 		chaser.wrap_cd = 0.0
 		chaser.start_wrap()
 		chaser.hit_on_catch = chaser.wrap_t > 0.0
+	if recv.dive_t > 0.0:
+		# Laid out for it: he comes down with the ball where he is.
+		recv.vel *= 0.7
+		if recv.position.z <= -FC.GOAL_Z:
+			_end_play("td", recv.position)
+			return
+		recv.knock_down(99.0, "catch_dive")
+		_end_play("tackle", recv.position)
+		return
+	var share := CatchPlan.grade_share(catch_grade)
 	match catch_style:
 		FC.CATCH_POSSESSION:
 			# Both hands on it and down he goes: nothing more, nothing lost.
@@ -1851,15 +2019,18 @@ func _complete_catch(recv: Player) -> void:
 			_end_play("tackle", recv.position)
 			return
 		FC.CATCH_AGGRESSIVE:
-			recv.vel *= 0.25            # he comes down flat-footed
+			# He comes down flat-footed.
+			if recv.jump_t > 0.0:
+				recv.land_slow = 0.25
+			else:
+				recv.vel *= 0.25
 			catch_grace = 0.45
 		FC.CATCH_RAC:
-			catch_grace = 0.0           # in stride, and already running
-			if recv.timed_left <= 0.0:
-				recv.play_timed("catch_rac", 0.25)
+			# In stride, and already running: if it was called on time.
+			recv.gather = lerpf(0.72, 1.0, share)
+			catch_grace = lerpf(0.3, 0.0, share)
 		_:
-			recv.vel *= 0.72            # securing the catch costs a step
-			recv.play_timed("catch", 0.3)
+			recv.gather = 0.72          # securing the catch costs a step
 			catch_grace = 0.3
 	_set_carrier(recv, true)
 
@@ -1867,8 +2038,8 @@ func _complete_catch(recv: Player) -> void:
 ## The defense has the ball. Except on a try, the play carries on: the man who
 ## caught it runs it back and the offense has to get him down.
 func _intercept(d: Player) -> void:
+	_touch(d, "catch")
 	ball.give(d)
-	d.play_timed("catch", 0.4)
 	if drive.is_try:
 		_end_play("interception", d.position)
 		return
@@ -1956,17 +2127,24 @@ func _check_tackles() -> void:
 			chance = maxf(chance, 0.9)      # he was waiting for him
 		var made := rng.randf() < chance
 		_note("%s tackle attempt on %s at %.1f yds, style %d, chance %.2f: %s" % [d.role, c.role, dist, style, chance, "made" if made else "broken"])
+		var big_hit := style == FC.TACKLE_AGGRESSIVE or d.hit_on_catch
+		_feel_tackle(c, d, (1.0 if big_hit else 0.8) if made else 0.55)
 		if made:
-			var big_hit := style == FC.TACKLE_AGGRESSIVE or d.hit_on_catch
-			if big_hit and pass_caught and not returning and time - caught_at < HIT_WINDOW:
-				if rng.randf() < float(JAR_LOOSE[catch_style]):
-					# Hit before he had it tucked away: it is on the ground.
-					_note("%s jars the ball loose" % d.role)
+			if pass_caught and not returning and c.securing():
+				# Hit before he had it put away.
+				var p_jar := CatchResolver.jar_chance(c, d, catch_style, big_hit)
+				if rng.randf() < p_jar:
+					_note("%s jars the ball loose (chance %.2f)" % [d.role, p_jar])
 					pass_caught = false
-					d.knock_down(1.2, "hit")
-					c.knock_down(1.5, "down_back")
+					var hit_way := Steering.flat(c.position - d.position).normalized()
+					_touch(c, "jarred")
 					_break_up()
+					ball.vel = hit_way * 3.0 + Steering.flat(d.vel) * 0.4 + Vector3(0.0, 2.6, 0.0)
+					d.knock_down(1.2, "hit")
+					c.vel = c.vel * 0.3 + hit_way * 2.0
+					c.knock_down(1.5, "down_back")
 					return
+				_note("%s holds on through the hit (chance of losing it %.2f)" % [c.role, p_jar])
 			var going := c.vel.normalized() if c.vel.length() > 0.5 else Vector3.ZERO
 			var spot := c.position
 			match style:
@@ -2050,6 +2228,45 @@ func _separate() -> void:
 		if p != ball.holder:
 			p.position.x = clampf(p.position.x, -FC.HALF_WIDTH - 2.5, FC.HALF_WIDTH + 2.5)
 			p.position.z = clampf(p.position.z, -FC.GOAL_Z - FC.END_DEPTH - 2.0, FC.GOAL_Z + FC.END_DEPTH + 2.0)
+
+
+## Tells a person when the player he is steering runs into somebody or gets
+## tied up in a block. It is told once for each meeting, not all the while
+## they lean on each other, and men he was already touching when he took
+## control of this player do not count.
+func _feel_contact(p: Player, who: InputProvider) -> void:
+	if not is_human(who):
+		return
+	if p == null or p.act == Player.Act.DOWN:
+		_felt.erase(who)
+		return
+	var was: Dictionary = _felt.get(who, {})
+	var fresh: bool = was.get("player") != p
+	var met: Dictionary = {} if fresh else was["met"]
+	var hardest := 0.0
+	for o: Player in players:
+		if o == p or o.act == Player.Act.DOWN:
+			continue
+		var held := p.engaged_with == o or o.engaged_with == p
+		if not held and FieldGeo.hdist(p.position, o.position) > FC.PLAYER_RADIUS * 2.0 + 0.04:
+			continue
+		if not fresh and time - float(met.get(o, -9.0)) > CONTACT_GAP:
+			var way := Steering.flat(o.position - p.position).normalized()
+			var closing := maxf((p.vel - o.vel).dot(way), 0.0)
+			var hard := clampf(0.2 + closing * 0.05, 0.2, 0.7)
+			hardest = maxf(hardest, hard * (0.6 if o.is_offense == p.is_offense else 1.0))
+		met[o] = time
+	_felt[who] = {"player": p, "met": met}
+	if hardest > 0.0:
+		who.felt_contact(hardest)
+
+
+## The same for a tackle, for whoever is steering either man in it.
+func _feel_tackle(c: Player, d: Player, strength: float) -> void:
+	if c == user and is_human(ball_provider()):
+		ball_provider().felt_contact(strength)
+	if d == chaser and chase_provider() != null:
+		chase_provider().felt_contact(strength)
 
 
 ## What the blockers are protecting and the defense is hunting.
@@ -2180,6 +2397,7 @@ func _describe(res: PlayResult) -> Array[String]:
 			match res.type:
 				"incomplete":
 					title = "INCOMPLETE"
+					sub = incomplete_why
 				"sack":
 					title = "SACK"
 					sub = "Loss of %d" % g

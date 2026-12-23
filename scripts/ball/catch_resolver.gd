@@ -14,6 +14,15 @@ const HANDS := 0.9          # how close the ball has to pass the man it was thro
 const HANDS_ATTACK := 1.3   # the same man coming back up the ball's path to meet it
 const HANDS_DEF := 0.7      # a defender, who has to find the ball first
 const HANDS_DEF_JUMP := 0.9 # a defender who has gone up for it
+const HANDS_DIVE := 1.5     # a receiver laid out for it
+const BEHIND_DEF := 0.85    # a defender gets a hand to one he is not square to more easily than a receiver catches it
+const BEHIND := 0.45        # the share of his reach a man has for a ball coming from behind him
+const PERFECT_BONUS := 0.015    # what calling a catch at the right moment adds to its chance
+const MISTIMED_COST := 0.03     # and what calling it far too early or too late takes away
+const TAP_TIME := 0.3           # a receiver this close (in seconds) to going out has to get his feet down
+## The chance a big hit knocks out a ball that is not yet put away, by the catch that was called.
+const JAR_LOOSE := {FC.CATCH_NONE: 0.18, FC.CATCH_AGGRESSIVE: 0.22, FC.CATCH_RAC: 0.32, FC.CATCH_POSSESSION: 0.05}
+const JAR_PLAIN := 0.35         # the share of that for an ordinary tackle
 const CUT_REACH := 0.45     # how far from its path a defender can plan to take a ball
 const CUT_LATE := 0.12      # seconds behind the ball he may look to be and still try for it
 const REACH_TIME := 0.2     # he gets his hands up this long before the ball arrives
@@ -28,16 +37,38 @@ const FIRST_BY := 0.25      # how much nearer a defender must be to beat the rec
 ## How close the ball has to come for a man to get his hands on it.
 ##   target     he is the man it was thrown to
 ##   attacking  and he is going up to get it (an aggressive catch)
-static func hands(p: Player, target: bool, attacking: bool = false) -> float:
+##   ball_pos   where the ball is: a man reaches less far behind him than in
+##              front. Left out, it is his reach in front.
+static func hands(p: Player, target: bool, attacking: bool = false, ball_pos: Vector3 = Vector3.INF) -> float:
+	var h := HANDS_DEF_JUMP if p.jump_t > 0.0 else HANDS_DEF
 	if target:
-		return HANDS_ATTACK if attacking else HANDS
-	return HANDS_DEF_JUMP if p.jump_t > 0.0 else HANDS_DEF
+		h = HANDS_ATTACK if attacking else HANDS
+		if p.dive_t > 0.0:
+			h = HANDS_DIVE
+	if ball_pos != Vector3.INF:
+		h *= facing_share(p.forward(), p.position, ball_pos, BEHIND if target else BEHIND_DEF)
+	return h
+
+
+## The share of his reach a man facing `fwd` has toward a ball at `ball_pos`:
+## all of it in front and to the side, falling to BEHIND straight behind him.
+static func facing_share(fwd: Vector3, pos: Vector3, ball_pos: Vector3, behind: float = BEHIND) -> float:
+	var to := Steering.flat(ball_pos - pos)
+	if to.length() < 0.05:
+		return 1.0
+	return lerpf(1.0, behind, clampf(-to.normalized().dot(fwd), 0.0, 1.0))
 
 
 ## True if the ball is somewhere this man's hands can get to. `h` is from
 ## `hands`. A man who has jumped also reaches higher (see Player.reach_height).
 static func can_touch(p: Player, ball_pos: Vector3, h: float) -> bool:
 	return ball_pos.y <= p.reach_height() and FieldGeo.hdist(p.position, ball_pos) <= h
+
+
+## The same question about a man who will be at `pos` facing `fwd`, reaching
+## `base` in front of him and `top` high.
+static func touches(pos: Vector3, fwd: Vector3, base: float, top: float, ball_pos: Vector3, behind: float = BEHIND) -> bool:
+	return ball_pos.y <= top and FieldGeo.hdist(pos, ball_pos) <= base * facing_share(fwd, pos, ball_pos, behind)
 
 
 ## Where a defender can get in front of a pass: the first point on its path,
@@ -134,23 +165,95 @@ static func pressure(spot: Vector3, defenders: Array[Player]) -> float:
 
 
 ## The receiver's chance of holding on.
-##   rd     how far the ball is from him
-##   pen    from `pressure`
-##   style  FC.CATCH_*
-static func receiver_chance(recv: Player, rd: float, pen: float, style: int = FC.CATCH_NONE) -> float:
+##   rd      how far the ball is from him
+##   pen     from `pressure`
+##   style   FC.CATCH_*
+##   timing  how well that catch was called (CatchState.Grade): a mistimed
+##           call is worth less of what its catch gives and takes
+static func receiver_chance(recv: Player, rd: float, pen: float, style: int = FC.CATCH_NONE, timing: int = CatchState.Grade.NONE) -> float:
 	var base := 0.52 + recv.data.catching * 0.0044
 	var stretch := pow(rd / REACH, 2.0) * 0.3
+	var share := CatchPlan.grade_share(timing)
 	match style:
 		FC.CATCH_AGGRESSIVE:
-			base -= 0.04        # a harder catch than it needs to be when nobody is there
-			pen *= 0.55
+			base -= 0.04 * share            # a harder catch than it needs to be when nobody is there
+			pen *= lerpf(1.0, 0.55, share)
 		FC.CATCH_RAC:
-			pen *= 1.35         # already looking upfield: fine in space, bad in a crowd
+			pen *= lerpf(1.0, 1.35, share)  # already looking upfield: fine in space, bad in a crowd
 		FC.CATCH_POSSESSION:
-			base += 0.06
-			pen *= 0.75
-			stretch *= 0.5
+			base += 0.06 * share
+			pen *= lerpf(1.0, 0.75, share)
+			stretch *= lerpf(1.0, 0.5, share)
+	match timing:
+		CatchState.Grade.PERFECT:
+			base += PERFECT_BONUS
+		CatchState.Grade.EARLY, CatchState.Grade.LATE:
+			base -= MISTIMED_COST
 	return clampf(base - stretch - pen, 0.03, 0.99)
+
+
+## How near the dice have to fall to his chance for the ball to be bobbled
+## rather than cleanly caught or cleanly dropped. Poor hands and a crowd make
+## more of them.
+static func bobble_band(recv: Player, pen: float) -> float:
+	return 0.008 + (99 - recv.data.catching) * 0.0006 + pen * 0.03
+
+
+## A catch near the edge of the field: {"out": he is already over the line,
+## "tap": he is about to be, and has to get his feet down first, "chance":
+## of doing that}.
+static func feet_in(recv: Player, style: int, timing: int) -> Dictionary:
+	var mx := FC.HALF_WIDTH - absf(recv.position.x)
+	var mz := recv.position.z + FC.GOAL_Z + FC.END_DEPTH
+	var out := {"out": mx < 0.05 or mz < 0.05, "tap": false, "chance": 1.0}
+	if out["out"]:
+		out["chance"] = 0.0
+		return out
+	var ox := recv.vel.x * signf(recv.position.x)
+	var oz := -recv.vel.z
+	var left := INF
+	if ox > 0.5:
+		left = minf(left, mx / ox)
+	if oz > 0.5:
+		left = minf(left, mz / oz)
+	if left >= TAP_TIME:
+		return out
+	out["tap"] = true
+	var c := 0.42 + 0.3 * clampf(left / TAP_TIME, 0.0, 1.0)
+	c += (recv.data.catching - 75) * 0.006 + (recv.data.agility - 80) * 0.004
+	match style:
+		FC.CATCH_POSSESSION:
+			c += 0.2            # the ball and his feet are all he is thinking about
+		FC.CATCH_RAC:
+			c -= 0.2            # he is looking upfield, and there is none
+		FC.CATCH_AGGRESSIVE:
+			c -= 0.05
+	match timing:
+		CatchState.Grade.PERFECT:
+			c += 0.08
+		CatchState.Grade.EARLY, CatchState.Grade.LATE:
+			c -= 0.1
+	out["chance"] = clampf(c, 0.05, 0.97)
+	return out
+
+
+## The chance a tackle that lands before the ball is put away knocks it out.
+##   big_hit  a tackle a person chose to make as a hit
+static func jar_chance(recv: Player, d: Player, style: int, big_hit: bool) -> float:
+	var c: float = JAR_LOOSE[style]
+	if not big_hit:
+		c *= JAR_PLAIN
+	c *= lerpf(1.35, 0.6, clampf((recv.data.catching - 60) / 39.0, 0.0, 1.0))
+	c *= 1.0 + (d.data.tackle - 75) * 0.008 + (d.data.strength - recv.data.strength) * 0.004
+	var st := recv.grab
+	if st.bobble:
+		c *= 1.7
+	match st.kind:
+		CatchState.Kind.ONE_HAND, CatchState.Kind.JUMP:
+			c *= 1.25
+	# The longer he has had it the tighter he has it.
+	c *= 1.0 - 0.5 * clampf(st.t / maxf(st.secure + st.bobble_t, 0.05), 0.0, 1.0)
+	return clampf(c, 0.0, 0.9)
 
 
 ## A defender the ball has reached on its way. Returns "", "deflect" or "interception".
@@ -186,13 +289,15 @@ static func in_flight(d: Player, rng: RandomNumberGenerator, contested: bool = f
 ## Returns {"result": "catch" | "incomplete" | "interception", "by": Player or null,
 ## "reach": how far the receiver was from the ball, "chance": his catch
 ## probability, "first": whoever had the first play on it, "broken_by": the
-## defender who knocked it away, or null if it was simply dropped or missed}.
+## defender who knocked it away, or null if it was simply dropped or missed,
+## "bobble": he did not take it or lose it cleanly}.
 ##   style       how the receiver is going for it (FC.CATCH_*)
 ##   played      men who have already had their go at this pass
 ##   recv_first  the ball reached the receiver before anyone else, however near they are
+##   timing      how well the catch was called (CatchState.Grade)
 static func at_arrival(recv: Player, spot: Vector3, defenders: Array[Player], rng: RandomNumberGenerator,
-		style: int = FC.CATCH_NONE, played: Dictionary = {}, recv_first: bool = false) -> Dictionary:
-	var out := {"result": "incomplete", "by": null, "reach": -1.0, "chance": 0.0, "first": null, "broken_by": null}
+		style: int = FC.CATCH_NONE, played: Dictionary = {}, recv_first: bool = false, timing: int = CatchState.Grade.NONE) -> Dictionary:
+	var out := {"result": "incomplete", "by": null, "reach": -1.0, "chance": 0.0, "first": null, "broken_by": null, "bobble": false}
 	if absf(spot.x) > FC.HALF_WIDTH - 0.15 or spot.z < -(FC.GOAL_Z + FC.END_DEPTH) + 0.15:
 		return out
 
@@ -232,14 +337,16 @@ static func at_arrival(recv: Player, spot: Vector3, defenders: Array[Player], rn
 		out["first"] = recv
 
 	if in_reach:
-		var p := receiver_chance(recv, rd, pen, style)
+		var p := receiver_chance(recv, rd, pen, style, timing)
 		out["chance"] = p
 		var roll := rng.randf()
+		# A near thing either way is not clean: it is bobbled first.
+		out["bobble"] = absf(roll - p) < bobble_band(recv, pen)
 		if roll < p:
 			out["result"] = "catch"
 			out["by"] = recv
 			return out
-		if best_def != null and best_dd <= HANDS_ATTACK and roll < receiver_chance(recv, rd, 0.0, style):
+		if best_def != null and best_dd <= HANDS_ATTACK and roll < receiver_chance(recv, rd, 0.0, style, timing):
 			out["broken_by"] = best_def     # he had it but for the man on him
 
 	# Dropped, or nobody's: a defender who has not played it yet may come up with it.

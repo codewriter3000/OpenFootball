@@ -21,6 +21,7 @@ var _move_t := 0.0
 var _scramble := 0.0        # 0 = in the pocket, otherwise the side to run to
 var _catch: int = FC.CATCH_NONE
 var _catch_called := false
+var _press_at := -1.0           # seconds before the ball arrives that he will call the catch
 var _line_called := false
 var _option := false        # keep it at the handoff, or pitch it now
 var _read := false          # it has made its read on this play
@@ -31,6 +32,7 @@ func reset() -> void:
 	_decide_t = 0.0
 	_move_t = 0.0
 	_catch_called = false
+	_press_at = -1.0
 	_line_called = false
 	_option = false
 	_read = false
@@ -313,9 +315,20 @@ func _qb(g: FootballMatch, dt: float) -> void:
 ## down, in stride when there is room to run.
 func _call_catch(g: FootballMatch) -> void:
 	var ball := g.ball
-	if _catch_called or ball.state != Ball.S.PASS or ball.target == null or ball.time_left() > 0.45:
+	if _catch_called or ball.state != Ball.S.PASS or ball.target == null:
+		return
+	var recv := ball.target
+	if _press_at < 0.0:
+		# He means to call it in the middle of the window. How near he gets
+		# is down to the receiver's feel for the ball.
+		var feel := clampf((recv.data.awareness - 50) / 49.0, 0.0, 1.0)
+		var off := (g.rng.randf() + g.rng.randf() - 1.0) * lerpf(0.3, 0.1, feel)
+		_press_at = clampf((CatchPlan.PERFECT_FROM + CatchPlan.PERFECT_TO) * 0.5 + off, 0.03, 0.8)
+	var left := recv.grab.eta if recv.grab.ball == ball and recv.grab.eta < 50.0 else ball.time_left()
+	if left > _press_at:
 		return
 	_catch_called = true
+	_press_at = -1.0
 	var spot := ball.land_point
 	var near := 99.0
 	for d: Player in g.defense:

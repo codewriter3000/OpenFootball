@@ -17,6 +17,8 @@ const CUT_COST := 0.9        # yards lost in a 90 degree cut, for leading passes
 const ROUTE_PAR := 85.0
 const ROUTE_STEP := 0.007
 const BLOCK_REACTION := 0.5  # seconds before a receiver turns into a blocker
+const TURN_TO_BALL := 0.5    # seconds before a pass arrives that a receiver who is not running squares up to it
+const IN_STRIDE := 0.45      # the share of his top speed above which he takes it on the run
 
 
 func _init() -> void:
@@ -49,7 +51,10 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 			p.want_vel = Vector3.ZERO
 		else:
 			p.want_vel = (to / maxf(ball.time_left(), 0.05)).limit_length(p.top_speed())
-		if ball.time_left() < 0.35:
+		# A man standing or slowing squares up to the ball. One on the run
+		# keeps going the way he is going and turns his head and shoulders.
+		# A man who has left his feet for it goes up facing it.
+		if p.jump_t > 0.0 or (ball.time_left() < TURN_TO_BALL and p.vel.length() < p.top_speed() * IN_STRIDE):
 			p.face_dir = Steering.flat(ball.position - p.position)
 		return
 

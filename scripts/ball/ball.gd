@@ -19,6 +19,13 @@ var checked := {}               # defenders who already had a play on this pass
 var mesh: MeshInstance3D = null
 var marker: MeshInstance3D = null
 var _spin := 0.0
+var _drawn_for: Player = null   # whose hands it is being drawn in
+var _slip := Vector3.ZERO       # how far from his grip it was when he got it
+var _slip_t := 0.0
+var _drawn_at := Vector3.INF    # where it was drawn last frame
+
+const SHAPE := Vector3(1.0, 1.0, 1.7)
+const GRIP_TIME := 0.07         # seconds to bring it from where it was to his grip
 
 
 func setup(visual: bool) -> void:
@@ -26,13 +33,14 @@ func setup(visual: bool) -> void:
 	if not visual:
 		return
 	var sm := SphereMesh.new()
-	sm.radius = 0.15
-	sm.height = 0.30
+	sm.radius = 0.125
+	sm.height = 0.25
 	sm.radial_segments = 12
 	sm.rings = 6
 	mesh = MeshInstance3D.new()
 	mesh.mesh = sm
-	mesh.scale = Vector3(1.0, 1.0, 1.75)
+	mesh.scale = SHAPE
+	process_priority = 10       # after the players, so their hands are where they will be drawn
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.55, 0.28, 0.13)
 	mat.roughness = 0.6
@@ -156,9 +164,20 @@ func _process(dt: float) -> void:
 	if marker.visible:
 		marker.global_position = Vector3(land_point.x, 0.05, land_point.z)
 	if state == S.HELD and holder != null and holder.figure != null:
-		mesh.global_position = holder.figure.hand_r.global_position
-		mesh.global_rotation = Vector3(0.0, holder.heading, 0.0)
+		# In his hands. It is brought there from wherever it was last drawn
+		# over a few frames, so it never jumps into a grip.
+		var want := holder.figure.ball_world(holder)
+		if _drawn_for != holder:
+			_drawn_for = holder
+			_slip = (_drawn_at - want) if _drawn_at != Vector3.INF else Vector3.ZERO
+			_slip_t = 1.0
+		_slip_t = maxf(0.0, _slip_t - dt / GRIP_TIME)
+		mesh.global_position = want + _slip * (_slip_t * _slip_t)
+		_drawn_at = mesh.global_position
+		var held := Quaternion(Vector3.UP, holder.heading)
+		mesh.global_basis = Basis(mesh.global_basis.orthonormalized().get_rotation_quaternion().slerp(held, 1.0 - exp(-14.0 * dt))).scaled(SHAPE)
 		return
+	_drawn_for = null
 	mesh.position = Vector3.ZERO
 	if (state == S.PASS or state == S.LOOSE) and vel.length() > 1.0:
 		_spin += dt * 22.0
@@ -168,3 +187,4 @@ func _process(dt: float) -> void:
 			mesh.rotate_object_local(Vector3(0, 0, 1), _spin)
 	elif state == S.DEAD:
 		mesh.rotation = Vector3.ZERO
+	_drawn_at = mesh.global_position

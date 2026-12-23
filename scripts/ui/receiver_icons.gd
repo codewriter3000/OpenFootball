@@ -13,6 +13,14 @@ const PASS_COLORS := [Color(0.55, 0.85, 1.0), Color(1.0, 0.86, 0.3), Color(1.0, 
 ## The catch buttons, as [receiver-button index, word, FC.CATCH_*].
 const CATCHES := [[3, "HIGH", FC.CATCH_AGGRESSIVE], [0, "RAC", FC.CATCH_RAC], [1, "SAFE", FC.CATCH_POSSESSION]]
 
+const RING_FROM := 0.9      # seconds out that the timing ring appears
+const RING_FADE := 0.25     # seconds it takes to fade in
+const RING_ALPHA := 0.5     # how solid the closing ring is; the bands are fainter still
+const BAND_ALPHA := 0.22
+const RING_INNER := 58.0    # its radius when the ball arrives, just clear of the buttons
+const RING_GROW := 48.0     # and how much wider it is for each second still to go
+const GRADE_COLORS := [Color(1, 1, 1), Color(1.0, 0.55, 0.3), Color(1.0, 0.92, 0.45), Color(0.35, 1.0, 0.5), Color(1.0, 0.55, 0.3)]
+
 var game: FootballMatch
 var camera: Camera3D
 
@@ -145,6 +153,34 @@ func _draw_catch(style: int) -> void:
 			draw_arc(at, 17.0, 0.0, TAU, 28, Color(1, 1, 1), 3.0, true)
 		_button(c[0], at, 12.0, style, alpha)
 		_word(c[1], at + Vector2(0, -22), 11, Color(1, 1, 1, alpha))
+	_draw_timing(r, p)
+
+
+## When to press: a ring that closes on the catch buttons as the ball comes
+## in. Pressing with it inside the green band is a perfectly timed catch,
+## inside the pale band a good one. Kept faint and small, because the catch is
+## what he should be watching; it goes away once he has pressed.
+func _draw_timing(r: Player, p: Vector2) -> void:
+	if game.catch_style != FC.CATCH_NONE:
+		# Called: say how well, and get out of the way of the catch.
+		_word(CatchState.GRADE_NAMES[game.catch_grade].to_upper(), p + Vector2(0, 26), 14, GRADE_COLORS[game.catch_grade])
+		return
+	var left := r.grab.eta if r.grab.ball == game.ball and r.grab.eta < 50.0 else game.ball.time_left()
+	if left > RING_FROM:
+		return
+	var fade := clampf((RING_FROM - left) / RING_FADE, 0.0, 1.0)
+	var pale := Color(1, 1, 1, BAND_ALPHA * 0.5 * fade)
+	draw_arc(p, _ring(CatchPlan.GOOD_TO), 0.0, TAU, 48, pale, 1.0, true)
+	draw_arc(p, _ring(CatchPlan.GOOD_FROM), 0.0, TAU, 48, pale, 1.0, true)
+	var mid := (_ring(CatchPlan.PERFECT_FROM) + _ring(CatchPlan.PERFECT_TO)) * 0.5
+	var wide := _ring(CatchPlan.PERFECT_FROM) - _ring(CatchPlan.PERFECT_TO)
+	draw_arc(p, mid, 0.0, TAU, 48, Color(0.35, 1.0, 0.5, BAND_ALPHA * fade), wide, true)
+	draw_arc(p, _ring(left), 0.0, TAU, 48, Color(1, 1, 1, RING_ALPHA * fade), 2.0, true)
+
+
+## The ring's radius with `left` seconds to go.
+func _ring(left: float) -> float:
+	return RING_INNER + clampf(left, 0.0, RING_FROM) * RING_GROW
 
 
 ## The PlayStation face buttons, drawn rather than typed so they do not

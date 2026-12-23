@@ -13,7 +13,7 @@ Everything here is original. The teams, players and art are fictional, and nothi
 - Franchise mode: a league of 4 to 32 teams that you name, place and colour; a fantasy draft of 53-man rosters; depth charts; seasons with a schedule, division alignment, playoff seeding and playoff bracket you set yourself; and a rookie draft every offseason.
 - Full games: four quarters with a running clock, score, changes of possession, halftime, and sudden-death overtime.
 - Offense and defense are both playable. On defense you call the play, pick a defender, and chase, dive, shed blocks and play the ball yourself.
-- Keyboard, Xbox controllers and PlayStation controllers, with the right button names on screen for each. In a two-player game each person has their own device.
+- Keyboard, Xbox controllers and PlayStation controllers, with the right button names on screen for each. In a two-player game each person has their own device. The controller vibrates when the player you are steering bumps into somebody, is blocked, or is in a tackle; the harder the hit, the stronger.
 - A play-call screen with play diagrams. Twenty-five offensive plays from two formations, and eight defensive calls from a 4-3 front (Cover 2, Tampa 2, Cover 3, Cover 1 Man, Man Blitz, Cover 4, Cover 2 Man, Goal Line).
 - Pass protection you can change at the line (slides, half-slides, man, fan, naked, boot and more), hot routes, and pass rushers with their own gaps, techniques and moves.
 - A play designer for both sides of the ball: make your own formations, passes, runs, option plays and defensive calls, save them, and call them in the game.
@@ -209,9 +209,20 @@ To keep it, press the button once, any time between the snap and the handoff. Th
 
 **Catching.** Once the ball is away, the receiver it is going to shows three buttons. Press one before it arrives to tell him how to catch it; press nothing and he makes an ordinary catch.
 
+*When* you press matters. A ring closes on the buttons as the ball comes in. Press with it inside the green band (about a third of a second before the ball gets to his hands) for a **perfect** call: the catch is a little surer and he puts the ball away sooner. Inside the pale band is **good**, which is the catch as described below. Earlier or later than that and the call is worth less than half: an early jump is already coming down when the ball arrives. The word under the buttons tells you which you got. The computer times its own calls by the receiver's awareness.
+
 - **Aggressive**: he jumps and meets the ball early. Much the best in a crowd and against a defender in front of him, slightly worse when he is open, and he lands flat-footed.
 - **Run after catch**: he takes it in stride and keeps his speed. Costs nothing in space; in a crowd it is the likeliest to be dropped or knocked loose.
 - **Possession**: the surest hands, and the best when he has to stretch. He goes to ground with the ball, so the play ends where he caught it.
+
+What the receiver does with his body follows from where the ball actually is. His head finds it first (sooner with better awareness), then his hands go to it: out in front, above his head, down at his shins, over his shoulder on a deep ball he is running under, out to one side, or one hand for a ball he cannot get two to. A man reaches much less far behind him than in front, so a deep ball has to drop in over his shoulder rather than be plucked from behind his head.
+
+- **Securing it.** The ball is not safe the moment he touches it. It takes between about a tenth and four tenths of a second to put away, less with good hands and a well-timed call, more for a one-handed or diving catch. A tackle that lands in that window can **jar it loose**, a big hit more than a wrap, and he does not turn upfield or reach full speed until it is done.
+- **Bobbles.** A throw that was nearly dropped, or nearly caught, is bobbled first: it comes up off his hands and he either finds it again or does not.
+- **Diving.** A ball thrown more than a stride and a half past where he can run to, he lays out for. If he catches it he is down where he lands.
+- **The sideline.** Running out of bounds within a step of the line, a catch only counts if he gets his feet down: likelier with good hands and agility, with a possession catch, and with good timing; least likely with a catch on the run. Already out of bounds, it is incomplete.
+- **Incompletions.** A dropped or deflected ball stays live until it hits the ground, so a defender who has not had his go can still pick it off.
+- **Jump balls.** A covering defender with a play on the ball goes up when the receiver does.
 
 **Computer defenses.** A defense calls its base coverage about half the time and mixes in the others, both man coverages and a blitz: more man and blitzing in short yardage, more Cover 4 when it is long. Regular Cover 2 leaves the deep middle open, so the computer only calls it with three yards or less to go. The numbers are in [def_scheme.gd](scripts/ai/def_scheme.gd). In an exhibition game the Herons are a Tampa 2 team and the Stags a Cover 3 team.
 
@@ -321,9 +332,9 @@ World units are yards. The offense always drives toward -Z. When the ball change
 | [scripts/core](scripts/core) | Constants, field maths, player and team data, the uniform pattern, the two exhibition teams |
 | [scripts/plays](scripts/plays) | Formations, route shapes, who may run which route, every kind of block, runs and option plays, motion, the built-in and custom playbooks |
 | [scripts/game](scripts/game) | The match state machine, drive rules, the game clock and score, kicking, blocking and tackling rules, and [who blocks whom on a run](scripts/game/run_scheme.gd) |
-| [scripts/players](scripts/players) | Player movement and the code-built figure |
+| [scripts/players](scripts/players) | Player movement, the code-built figure and its joints ([figure_ik.gd](scripts/players/figure_ik.gd) aims arms and legs), and [catch_anim.gd](scripts/players/catch_anim.gd), which turns the catch being made into where the head, hands and ball go |
 | [scripts/ai](scripts/ai) | Route running, blocking, pass rush, coverage, pursuit, interception returns, moving before the snap, pitches, CPU play calling (a quarter of its runs are options, an eighth of its passes RPOs, and half of its calls are flipped) |
-| [scripts/ball](scripts/ball) | Ball flight, pass leading, catch resolution |
+| [scripts/ball](scripts/ball) | Ball flight, pass leading, catch odds ([catch_resolver.gd](scripts/ball/catch_resolver.gd)), and the catch as the rules see it: where and when each man will get his hands to the ball and what kind of catch that is ([catch_plan.gd](scripts/ball/catch_plan.gd), [catch_state.gd](scripts/ball/catch_state.gd)). None of it needs anything drawn |
 | [scripts/input](scripts/input) | Input bindings per player, button names per controller, the human input provider, and the bot |
 | [scripts/franchise](scripts/franchise) | The league: rules, schedule maker, standings, seeding, brackets, drafts, depth charts, aging, the quick game simulation, saving |
 | [scripts/ui](scripts/ui), [scripts/camera](scripts/camera), [scripts/field](scripts/field) | Start menu, HUD, play-call screen, play designer, pause menu, camera, stadium |
@@ -366,6 +377,16 @@ To see why a single play went the way it did:
 ```sh
 godot --headless -s tests/trace_play.gd -- --play="PA Post" --defense="Cover 3" --seed=3 --watch=X,CB1
 ```
+
+To look at catches rather than count them, the catch lab stages each situation (in stride, high, low, over the shoulder, one hand, diving, toe-tap, drops, bobbles, contested balls, picks, hits) with the real match code, finds a seed that gives the outcome it is meant to show, and saves contact sheets from a side camera, a front camera and the game camera:
+
+```sh
+godot --path . --fixed-fps 60 res://tools/catch_lab.tscn -- --out=/tmp/catches            # every case
+godot --path . --fixed-fps 60 res://tools/catch_lab.tscn -- --out=/tmp/catches --cases=dive,toe_tap --tight
+godot --path . --fixed-fps 60 res://tools/catch_lab.tscn -- --list
+```
+
+It opens a small window (it has to draw), and prints for each case how far the hands were from the ball, the largest jump of the ball or a hand between frames, and how far planted feet slid. The cases are in [catch_cases.gd](tools/catch_cases.gd).
 
 ## Roadmap
 

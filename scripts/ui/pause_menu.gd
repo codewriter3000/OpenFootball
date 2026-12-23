@@ -26,6 +26,7 @@ const OFFENSE := [
 	["Ball in the air: aggressive catch", "north"],
 	["  catch on the run (RAC)", "west"],
 	["  possession catch", "south"],
+	["  timing: press as the ring closes into the green", ["", "", ""]],
 	["Juke left / right", "juke"],
 	["Spin", "east"],
 	["Truck", "south"],

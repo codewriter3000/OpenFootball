@@ -18,6 +18,11 @@ func tick(_g: FootballMatch, _dt: float) -> void:
 func reset() -> void:
 	pass
 
+## The player he is steering has just run into somebody, been blocked, or been
+## in a tackle. `strength` is 0..1. Only for feel: nothing in the rules asks.
+func felt_contact(_strength: float) -> void:
+	pass
+
 ## x = right, y = upfield, length 0..1.
 func move_vector() -> Vector2:
 	return Vector2.ZERO

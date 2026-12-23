@@ -35,6 +35,8 @@ var _hold: Array[float] = [-1.0, -1.0, -1.0, -1.0, -1.0]
 var _flick := Vector2.ZERO
 var _rs_moving := 99.0               # seconds since the right stick left centre
 var _rs_armed := false               # it has been back to centre since the last flick
+var _buzz := 0.0                     # how strong the controller's vibration is now
+var _buzz_until := 0                 # and when it stops (Time.get_ticks_msec)
 
 
 func _ready() -> void:
@@ -51,6 +53,21 @@ func _input(e: InputEvent) -> void:
 	elif e is InputEventKey:
 		if device == InputSetup.DEV_ANY or device == InputSetup.DEV_KEYBOARD:
 			using_gamepad = false
+
+
+## Shakes the controller in his hands: a short tap for a bump, a longer thump
+## for a hit. A bump never cuts a harder hit short. Nothing on the keyboard.
+func felt_contact(strength: float) -> void:
+	if not using_gamepad:
+		return
+	var now := Time.get_ticks_msec()
+	strength = clampf(strength, 0.0, 1.0)
+	if now < _buzz_until and strength <= _buzz:
+		return
+	var seconds := lerpf(0.08, 0.35, strength)
+	_buzz = strength
+	_buzz_until = now + int(seconds * 1000.0)
+	Input.start_joy_vibration(last_pad, lerpf(0.25, 0.8, strength), clampf((strength - 0.3) / 0.7, 0.0, 1.0), seconds)
 
 
 ## The prefixed name of one of this player's actions.
