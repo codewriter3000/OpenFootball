@@ -214,15 +214,16 @@ func _hang_in(g: DrillMatch) -> void:
 func _read_him(g: DrillMatch) -> void:
 	var d: DbBreakDrill = g.drill
 	var to := d.target
-	var from := d.look_at
+	var from := d.look_at + react
+	if react < 0.0 and g.time > 0.3:
+		from = 0.0           # one who does not wait to be on the spot
 	if _bites:
 		for l: Array in d.looks:
 			if int(l[1]) in [DbBreakDrill.Look.OFF, DbBreakDrill.Look.PUMP]:
-				from = l[0]
+				from = l[0] + react
 				to = l[2]
 				break
-	if g.time < from + react:
-		_strafe = true
+	if g.time < from:
 		_mv = Vector2(0, 1)
 		return
 	var r: Player = g.receivers[to]

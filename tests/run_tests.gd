@@ -13607,6 +13607,8 @@ func test_break_drill_looks() -> void:
 		var square := true
 		var turned := true
 		var ringed := false
+		var on_spot := true
+		var marked := true
 		var last_look := Vector2(-1.0, 0.0)
 		var right_man := true
 		for i in 12 * 1500:
@@ -13615,10 +13617,13 @@ func test_break_drill_looks() -> void:
 				break
 			if g.state != FootballMatch.State.LIVE:
 				continue
-			ringed = ringed or not d.props(g).is_empty()
+			var up := d.props(g).map(func(x: Dictionary) -> String: return x["kind"])
+			ringed = ringed or up.has("ring")
+			marked = marked and up.has("spot") == (d.look_at == INF)
 			if g.phase == FootballMatch.Phase.QB:
 				var kind: int = d.looking(g)[1]
 				if kind == DbBreakDrill.Look.REAL:
+					on_spot = on_spot and g.me.start_pos.z - g.me.position.z >= g.me.start_pos.z - d.spot.z - DbBreakDrill.AT_SPOT - 0.01
 					if g.time < d.look_at + 0.03:
 						continue         # he turns on the next tick
 					var side := signf((g.receivers[d.target] as Player).position.x)
@@ -13632,6 +13637,8 @@ func test_break_drill_looks() -> void:
 			elif g.ball.state == Ball.S.PASS and g.ball.target != null:
 				right_man = right_man and g.ball.target == g.receivers[d.target]
 		_ok(turned, "level %d: on the real look his head and shoulders both turn to that side" % level)
+		_ok(on_spot, "level %d: he turns once the person is on the spot, and not before" % level)
+		_ok(marked, "level %d: the spot is marked until then" % level)
 		_ok(square, "level %d: his shoulders stay square until then" % level)
 		_ok(right_man, "level %d: and that is who he throws to" % level)
 		_ok((fakes > 0) == (level > 0), "level %d: %d fakes" % [level, fakes])
@@ -13643,11 +13650,11 @@ func test_break_drill_looks() -> void:
 func test_break_drill_going_early() -> void:
 	var idle := _drill("db_break", 0, 0, 4, 0.2, true)
 	_play_set(idle)
-	_ok(idle.reps.all(func(r: DrillRep) -> bool: return r.early and not r.won and r.points == 0), "a man who never gets into his backpedal has given it up: it does not count")
+	_ok(idle.reps.all(func(r: DrillRep) -> bool: return not r.won and r.points == 0 and r.title == "NEVER GOT THERE"), "the quarterback turns to nobody until the person has got to the spot")
 	idle.free()
 	var keen := _drill("db_break", 0, 0, 6, -0.3)
 	_play_set(keen)
-	_ok(keen.reps.all(func(r: DrillRep) -> bool: return r.early and not r.won), "breaking before the look does not count")
+	_ok(keen.reps.all(func(r: DrillRep) -> bool: return r.early and not r.won), "breaking before the spot does not count")
 	keen.free()
 	var biting := _drill("db_break", 0, 2, 8, 0.2, false, 1.0)
 	_play_set(biting)

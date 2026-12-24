@@ -26,14 +26,14 @@ func _process(_dt: float) -> void:
 			n.queue_free()
 		_nodes.clear()
 		for p: Dictionary in list:
-			var n := _make(p["kind"], float(p.get("wide", 1.0)))
+			var n := _make(p["kind"], float(p.get("wide", 1.0)), String(p.get("says", "")))
 			add_child(n)
 			_nodes.append(n)
 	for i in list.size():
 		_nodes[i].position = list[i]["at"]
 
 
-func _make(kind: String, wide: float) -> Node3D:
+func _make(kind: String, wide: float, says: String) -> Node3D:
 	var n := Node3D.new()
 	match kind:
 		"bag":           # a long bag lying along the lane
@@ -52,6 +52,24 @@ func _make(kind: String, wide: float) -> Node3D:
 			var strip := BoxMesh.new()
 			strip.size = Vector3(wide, 0.02, 0.22)
 			_glow(_part(n, strip, Vector3(0.0, 0.03, 0.0), MARK), 0.9)
+		"spot":          # a box painted on the grass, with a sign standing over it
+			for side: Array in [[Vector3(wide * 2.0, 0.02, 0.22), Vector3(0.0, 0.03, 1.0)], [Vector3(wide * 2.0, 0.02, 0.22), Vector3(0.0, 0.03, -1.0)],
+					[Vector3(0.22, 0.02, 2.2), Vector3(-wide, 0.03, 0.0)], [Vector3(0.22, 0.02, 2.2), Vector3(wide, 0.03, 0.0)]]:
+				var edge := BoxMesh.new()
+				edge.size = side[0]
+				_glow(_part(n, edge, side[1], MARK), 0.95)
+			var fill := BoxMesh.new()
+			fill.size = Vector3(wide * 2.0, 0.01, 2.0)
+			_glow(_part(n, fill, Vector3(0.0, 0.02, 0.0), MARK), 0.3)
+			var sign := Label3D.new()
+			sign.text = says
+			sign.font_size = 96
+			sign.pixel_size = 0.013
+			sign.outline_size = 24
+			sign.modulate = MARK
+			sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			sign.position = Vector3(0.0, 3.4, -1.0)
+			n.add_child(sign)
 		"ring":
 			var ring := TorusMesh.new()
 			ring.outer_radius = wide

@@ -46,7 +46,7 @@ const NAMES := {
 	"tap": ["tap: lob", "tap: lob", "tap: lob"],
 	"press": ["press: touch pass", "press: touch pass", "press: touch pass"],
 	"hold": ["hold: bullet", "hold: bullet", "hold: bullet"],
-	"pedal": ["Space + W", "LT + left stick up", "L2 + left stick up"],
+	"pedal": ["W or up arrow", "Left stick up", "Left stick up"],
 }
 ## The five receiver buttons in FC.BUTTON_ACTIONS order.
 const RECEIVER := ["west", "south", "east", "north", "rb"]

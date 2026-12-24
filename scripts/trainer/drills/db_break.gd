@@ -1,23 +1,27 @@
 class_name DbBreakDrill
 extends Drill
-## Reading the quarterback. The person gives ground in a backpedal until the
-## quarterback's eyes and shoulders settle on a receiver, then has to beat the
-## ball to him.
+## Reading the quarterback. The person backpedals to a spot marked on the
+## field. The moment he is there the quarterback turns to a receiver, and he
+## has to beat the ball to him.
 ##
 ## What the quarterback does is a list of looks. His head can lie: on a
-## look-off only the head turns, and on a pump fake the arm goes with it. His
-## shoulders cannot. They turn once, to the man he is throwing to.
+## look-off only the head turns, and on a pump fake the arm goes with it: that
+## is on the way back, before the spot. His shoulders cannot. They turn once,
+## to the man he is throwing to.
 
 enum Look { AHEAD, OFF, PUMP, REAL }
 
 const PLACES := [Vector2(-15.0, 11.0), Vector2(-7.0, 14.0), Vector2(7.0, 14.0), Vector2(15.0, 11.0)]
 const ROLES := ["X", "H", "Y", "Z"]
-const START := 7.0                       # how deep he starts
-const GRACE := 0.7                       # seconds he pedals on his own before he has to do it himself
-const SPARE := [0.60, 0.30, 0.15]        # seconds to react and still be there
-const REAL_FROM := [1.1, 1.0, 0.9]       # when the look can come: between this
-const REAL_TO := [1.8, 1.7, 1.6]         # and this, with no fakes
-const FAKES := [0, 1, 2]                 # the most fakes before it
+const START := 5.0                       # how deep he starts
+const SPOT_FROM := [10.5, 11.5, 12.5]    # how deep the spot is: between this
+const SPOT_TO := [12.0, 14.0, 15.5]      # and this
+const AT_SPOT := 0.5                     # yards short of the middle of it that will do
+const LANE := 2.5                        # he may drift this far to the side on his way
+const ASTRAY := 0.25                     # going any other way than back for this long is breaking early
+const GIVE_UP := 8.0                     # seconds to get there
+const SPARE := [0.60, 0.25, 0.05]        # seconds to react and still be there
+const FAKES := [0, 1, 2]                 # the most fakes on the way
 const FAKE_FOR := 0.42
 const LOOK_LEAST := 0.25                  # he looks at him this long at least before it goes
 const IN_TIME := 2.0                     # this close when the ball gets there is there
@@ -27,8 +31,12 @@ const SHOULDERS := [0.45, 0.95]          # and his shoulders: far enough apart t
 const PEDAL := 0.5                       # a pedal is mostly backward: this share of it at least
 
 var target := 0
-var looks: Array = []                    # [when, Look, index]
-var look_at := 0.0                       # when the real one comes
+var looks: Array = []                    # [when, Look, index]; the real one is added when he gets to the spot
+var look_at := INF                       # when that is
+var spot := Vector3.ZERO
+var _fakes: Array = []                   # [how far along the way back, Look, index]
+var _astray := 0.0           # seconds he has been going somewhere else than back
+var _furthest := 0.0                     # the deepest he has been, as a z
 var reaction := -1.0
 var closest := -1.0
 var _passer: DrillBrains.Passer
@@ -39,11 +47,11 @@ var _seen := -1
 func _init() -> void:
 	id = "db_break"
 	title = "DB break drill"
-	about = "Four receivers, one of you. Backpedal with your eyes on the quarterback. When he looks at a receiver, plant and get there before the ball. His head can lie, on a look-off or a pump fake. His shoulders cannot: they turn to the man he is throwing to."
+	about = "Four receivers, one of you. Backpedal to the spot marked on the field. The moment you are there the quarterback turns to a receiver: plant, and get to that receiver before the ball. On the harder levels he looks off or pump fakes on your way back, but his shoulders only turn once."
 	reps = 10
 	variants = [{"id": "reader", "name": "Defensive back", "defense": true,
-		"goal": "Hold your backpedal until his shoulders turn, then sprint to that receiver. Going early does not count, and neither does giving up the pedal.",
-		"controls": [["Start", "snap"], ["Backpedal (hold both)", "pedal"], ["Break: let go of it and run", "move"], ["Sprint", "sprint"], ["Ball in the air: intercept (hold)", "north"], ["  swat it down (hold)", "west"]]}]
+		"goal": "Backpedal to the marked spot. When you reach it, watch which receiver his shoulders turn to, and sprint there.",
+		"controls": [["Start", "snap"], ["Backpedal to the spot", "pedal"], ["Break to the receiver", "move"], ["Sprint", "sprint"], ["Ball in the air: intercept (hold)", "north"], ["  swat it down (hold)", "west"]]}]
 
 
 func cpu_offense() -> InputProvider:
@@ -55,6 +63,7 @@ func line_up(g: DrillMatch) -> void:
 	reaction = -1.0
 	closest = -1.0
 	_seen = -1
+	look_at = INF
 	g.own_eyes = true
 	var q := g.add_man("QB", true, Vector2(0.0, -5.0))
 	DrillMatch.rate(q, ["throw_acc"], 12)
@@ -74,40 +83,47 @@ func line_up(g: DrillMatch) -> void:
 	b.kind = DefenderBrain.Kind.ZONE
 	b.landmark = g.me.position
 	g.me.brain = b
+	_furthest = g.me.position.z
+	_astray = 0.0
 	_plan(g)
 
 
-## Draws up the rep: which fakes, when the real look comes, and how long after
-## it the ball does.
+## Draws up the rep: where the spot is, who the ball will go to, and which
+## fakes there are on the way back.
 func _plan(g: DrillMatch) -> void:
 	target = g.rng.randi() % ROLES.size()
 	looks = [[0.0, Look.AHEAD, -1]]
-	var t := g.rng.randf_range(by_level(REAL_FROM), by_level(REAL_TO))
-	var fakes: int = by_level(FAKES)
-	if fakes > 0:
-		fakes = g.rng.randi_range(0 if level == 1 else 1, fakes)
-		t = g.rng.randf_range(GRACE + 0.1, GRACE + 0.5)
-		for i in fakes:
-			var at := (target + 1 + g.rng.randi() % (ROLES.size() - 1)) % ROLES.size()
-			var kind := Look.PUMP if level >= 2 and g.rng.randf() < 0.5 else Look.OFF
-			looks.append([t, kind, at])
-			looks.append([t + FAKE_FOR, Look.AHEAD, -1])
-			t += FAKE_FOR + g.rng.randf_range(0.25, 0.5)
-	look_at = t
+	_fakes = []
+	spot = FieldGeo.play_to_world(Vector2(0.0, g.rng.randf_range(by_level(SPOT_FROM), by_level(SPOT_TO))), g.ball_x, g.los_z)
+	_passer.at = target
+	_passer.when = INF
+	var n: int = by_level(FAKES)
+	if n > 0:
+		n = g.rng.randi_range(0 if level == 1 else 1, n)
+	for i in n:
+		var at := (target + 1 + g.rng.randi() % (ROLES.size() - 1)) % ROLES.size()
+		var kind := Look.PUMP if level >= 2 and g.rng.randf() < 0.5 else Look.OFF
+		_fakes.append([0.12 + 0.45 * i + g.rng.randf_range(0.0, 0.08), kind, at])
+
+
+## How much of the way back to the spot he has gone, 0 to 1.
+func _along(g: DrillMatch) -> float:
+	return clampf((g.me.start_pos.z - g.me.position.z) / maxf(g.me.start_pos.z - spot.z, 0.1), 0.0, 1.0)
+
+
+## He is there: the quarterback turns to his man. The ball gets there `SPARE`
+## seconds after somebody would who broke at once.
+func _turn(g: DrillMatch) -> void:
+	look_at = g.time
 	looks.append([look_at, Look.REAL, target])
-	# The ball gets there `SPARE` seconds after a man who broke at the look
-	# would have, had he pedalled all along.
 	var recv: Player = g.receivers[target]
-	var deep := START + g.me.top_speed() * Player.STRAFE_SPEED * maxf(look_at - 0.25, 0.0)
-	var from := FieldGeo.play_to_world(Vector2(0.0, deep), g.ball_x, g.los_z)
-	var run := _run_time(g.me, from, recv.position)
+	var run := _run_time(g.me, g.me.position, recv.position)
 	var flight := 0.0
 	for s: int in [FC.BULLET, FC.TOUCH, FC.LOB]:
 		_style = s
 		flight = FieldGeo.hdist(g.qb.position, recv.position) / PassSolver.speed(s, g.qb.data.throw_power)
 		if run + float(by_level(SPARE)) - flight <= 1.1:
 			break
-	_passer.at = target
 	_passer.style = _style
 	_passer.when = look_at + maxf(run + float(by_level(SPARE)) - flight, LOOK_LEAST)
 
@@ -143,6 +159,13 @@ func before(g: DrillMatch, _dt: float) -> void:
 	var q := g.qb
 	if g.phase != FootballMatch.Phase.QB:
 		return
+	if look_at == INF:
+		if g.me.position.z <= spot.z + AT_SPOT:
+			_turn(g)
+		elif not _fakes.is_empty() and _along(g) >= float(_fakes[0][0]):
+			var f: Array = _fakes.pop_front()
+			looks.append([g.time, f[1], f[2]])
+			looks.append([g.time + FAKE_FOR, Look.AHEAD, -1])
 	q.reading = true
 	var l := looking(g)
 	var at := looks.find(l)
@@ -162,32 +185,36 @@ func before(g: DrillMatch, _dt: float) -> void:
 	_seen = at
 
 
-## True while the person is doing as he was told: going back, square to the ball.
-func pedalling(g: DrillMatch) -> bool:
-	var w := g.me.want_vel
-	return g.me.strafing and w.length() > 1.0 and -w.z >= w.length() * PEDAL
-
-
-## He starts out in his pedal; there is a moment to get hold of it.
+## He goes back square to the quarterback without having to hold anything for
+## it, until he breaks. Pushing the stick somewhere else is the break.
 func blocks(g: DrillMatch, _dt: float) -> void:
 	var me := g.me
-	if g.time < GRACE and me.want_vel.length() < 1.0:
-		me.strafing = true
-		g._strafer = me
-		me.want_vel = Vector3(0.0, 0.0, -me.top_speed() * Player.STRAFE_SPEED)
-		me.face_dir = Vector3(0.0, 0.0, 1.0)
-
-
-func after(g: DrillMatch, _dt: float) -> void:
-	var me := g.me
-	if g.time < look_at:
-		if not pedalling(g):
-			var l := looking(g)
-			g.finish(_early(_why_early(g, int(l[1]))))
-			return
-	elif reaction < 0.0 and not pedalling(g) and me.want_vel.length() > 1.0:
+	if reaction >= 0.0 or me.act != Player.Act.FREE:
+		return
+	var w := me.want_vel
+	if look_at < INF and w.length() > 1.0 and -w.z < w.length() * PEDAL:
 		reaction = g.time - look_at
-		me.plant(me.want_vel)
+		me.strafing = false
+		me.face_dir = Vector3.ZERO
+		me.plant(w)
+		return
+	me.strafing = true
+	g._strafer = me
+	me.want_vel = w.limit_length(me.top_speed() * Player.STRAFE_SPEED)
+	me.face_dir = Steering.flat(g.qb.position - me.position)
+
+
+func after(g: DrillMatch, dt: float) -> void:
+	var me := g.me
+	if look_at == INF:
+		_furthest = minf(_furthest, me.position.z)
+		var w := me.want_vel
+		_astray = _astray + dt if w.length() > 1.0 and -w.z < w.length() * PEDAL else 0.0
+		if _astray > ASTRAY or absf(me.position.x - spot.x) > LANE or me.position.z > _furthest + 1.0:
+			g.finish(_early(_why_early(g)))
+		elif g.time > GIVE_UP:
+			g.finish(DrillRep.loss(0, "NEVER GOT THERE", "Backpedal to the marked spot: he does not look at anybody until you are on it"))
+		return
 	var thrown := g.ball.state == Ball.S.PASS and g.ball.target != null
 	if thrown or (reaction >= 0.0 and g.phase == FootballMatch.Phase.QB):
 		# He may be there early, and go on through the spot to cut the ball
@@ -197,15 +224,19 @@ func after(g: DrillMatch, _dt: float) -> void:
 	if g.pass_caught:
 		g.finish(_result(g, "complete"))
 
-func _why_early(g: DrillMatch, l: int) -> String:
-	if g.me.want_vel.length() < 1.0 or (g.me.strafing and g.me.want_vel.z > -1.0):
-		return "You stopped giving ground before he had looked at anybody"
+
+## A fake he has only just seen is what he went for.
+func _why_early(g: DrillMatch) -> String:
+	var l: int = Look.AHEAD
+	for x: Array in looks:
+		if int(x[1]) != Look.AHEAD and g.time - float(x[0]) < 1.2:
+			l = x[1]
 	match l:
 		Look.OFF:
-			return "That was a look-off: his head turned and his shoulders did not"
+			return "That was a look-off: his head turned and his shoulders did not. Get to the spot first"
 		Look.PUMP:
-			return "That was a pump fake: his shoulders never turned"
-	return "You broke before he had looked at anybody"
+			return "That was a pump fake: his shoulders never turned. Get to the spot first"
+	return "You broke before you got to the marked spot"
 
 
 func _early(why: String) -> DrillRep:
@@ -218,9 +249,22 @@ func whistle(g: DrillMatch, how: String, _spot: Vector3) -> DrillRep:
 	return _result(g, how)
 
 
+## The receiver he ran at, or -1: the one nearest to where he ended up, if he
+## got anywhere near one.
+func _went_to(g: DrillMatch) -> int:
+	var best := -1
+	var least := 6.0
+	for i in ROLES.size():
+		var away := FieldGeo.hdist(g.me.position, (g.receivers[i] as Player).start_pos)
+		if away < least:
+			least = away
+			best = i
+	return best
+
+
 func _result(g: DrillMatch, how: String) -> DrillRep:
 	if reaction < 0.0:
-		return DrillRep.loss(0, "NEVER BROKE", "He looked, his shoulders turned, and you were still backpedalling")
+		return DrillRep.loss(0, "NEVER BROKE", "His shoulders turned the moment you got to the spot, and you did not go")
 	var stats := {"reaction": reaction, "away": closest}
 	var said := "Broke %.2f seconds after the look" % reaction
 	var quick := clampf((0.75 - reaction) / 0.5, 0.0, 1.0)
@@ -231,16 +275,26 @@ func _result(g: DrillMatch, how: String) -> DrillRep:
 		return DrillRep.win(70.0 + 25.0 * quick, "BROKEN UP", said, stats)
 	if closest >= 0.0 and closest <= IN_TIME:
 		return DrillRep.win(55.0 + 30.0 * quick, "THERE IN TIME", said, stats)
+	var to := _went_to(g)
+	if to >= 0 and to != target:
+		return DrillRep.loss(0, "WRONG RECEIVER", "His shoulders turned to the %s one" % ["far left", "inside left", "inside right", "far right"][target], stats)
 	return DrillRep.loss(20.0 * clampf(1.0 - (closest - IN_TIME) / 5.0, 0.0, 1.0), "TOO LATE", "%s, and %.1f yards short" % [said, closest - IN_TIME], stats)
 
 
 func averages() -> Array:
-	return [["Look to break", "reaction", "%.2f s"], ["Closest to the spot before the ball", "away", "%.1f yds"]]
+	return [["Look to break", "reaction", "%.2f s"], ["Closest to the receiver before the ball", "away", "%.1f yds"]]
 
 
-## Only Rookie is told where he is looking.
+func call_out(g: DrillMatch) -> String:
+	return "BACK TO THE SPOT" if look_at == INF or g.state == FootballMatch.State.PRE_SNAP else ""
+
+
+## The spot, until he has got to it. After that only Rookie is told where the
+## quarterback is looking.
 func props(g: DrillMatch) -> Array[Dictionary]:
-	if level == 0 and g.state == FootballMatch.State.LIVE and g.time >= look_at and g.phase == FootballMatch.Phase.QB:
+	if g.state == FootballMatch.State.PRE_SNAP or (g.state == FootballMatch.State.LIVE and look_at == INF):
+		return [{"kind": "spot", "at": spot, "wide": LANE, "says": "BACKPEDAL TO HERE"}]
+	if level == 0 and g.state == FootballMatch.State.LIVE and g.phase == FootballMatch.Phase.QB:
 		return [{"kind": "ring", "at": (g.receivers[target] as Player).position, "wide": 1.3}]
 	return []
 

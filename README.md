@@ -104,21 +104,25 @@ Choose **Skills Trainer** on the menu, a drill, a side and a level (Rookie, Star
 
 | Drill | You are | You win a rep by | Also measured |
 |---|---|---|---|
-| Oklahoma drill | The ball carrier or the defender | Getting out of the far end of the lane, or bringing him down before he does | Yards gained |
+| Oklahoma drill | The ball carrier or the defender | Getting out of the far end of the lane, or bringing him down before he does. Choose one to five blockers and one to five defenders: the more men, the wider the lane, and each size has its own best | Yards gained |
 | Pass defense | A cornerback in man, or a linebacker in a zone | An interception, a breakup, a tight-coverage incompletion, or a tackle on the spot: 3 yards after the catch is the most to give at Rookie, 1.5 at Starter and 0.3 at All-Pro | Separation when the ball arrives |
-| QB passing | The quarterback | Completing it to the receiver running to the range that was called | Accuracy, and whether the pass fitted |
-| QB pocket awareness | The quarterback, with nobody blocking | Completing a pass once somebody comes open | Time in the pocket, rushers beaten |
+| QB passing | The quarterback | Completing it to the receiver running to the range that was called. The receivers do the catching | Accuracy, and whether the pass fitted |
+| QB pocket awareness | The quarterback, with nobody blocking | Completing a pass once somebody comes open. The ball cannot be thrown for the first 3 seconds, and the receivers run a different passing concept each rep | Time in the pocket, rushers beaten |
 | Dog fight | The pass rusher or the pass blocker | Reaching the dummy before time runs out, or keeping him from it | Time |
-| DB break drill | A defensive back in his backpedal | Being at the receiver before the ball | Time from the look to your break, distance from the spot |
+| DB break drill | A defensive back | Backpedaling to the marked spot, then being at the receiver before the ball | Time from the look to your break, distance from the spot |
 
-In the break drill, watch the quarterback's head **and** shoulders. A look-off turns only his head, and a pump fake adds his arm; his shoulders turn once, to the man he is throwing to. Only Rookie marks that receiver on the ground. Breaking before the look, or coming out of the pedal, loses the rep.
+In the break drill, the quarterback turns to a receiver the moment you reach the marked spot. You go back square to him without holding strafe. Watch his head **and** shoulders: on the harder levels he throws in look-offs (only his head turns) and pump fakes (his arm too) while you are on your way, but his shoulders turn once, to the man he is throwing to. Only Rookie marks that receiver on the ground. Breaking before the spot loses the rep.
+
+When you have a block to get off, in the dog fight or as the Oklahoma defender, the button for it is shown over your man's head: tap it over and over. The ring round it fills as you work free.
 
 The controls are the game's own, listed below and shown for your device before each set. These are the trainer's:
 
 | Action | Keyboard | Xbox | PlayStation |
 |---|---|---|---|
 | Start a set; snap the ball | Space or Enter | A | Cross |
-| Backpedal (break drill) | Space + W (hold) | LT + left stick up | L2 + left stick up |
+| See the routes before the snap (hold; pass defense and both quarterback drills) | Shift | RT | R2 |
+| Get off a block (tap) | K | A | Cross |
+| Backpedal (break drill) | W or up arrow | Left stick up | Left stick up |
 | Skip to the next rep | Enter | A | Cross |
 | Start the set again, at any time | Backspace | View | Create |
 | Pause: controls, back to the drills, main menu | Esc | Start | Options |
