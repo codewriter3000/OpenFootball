@@ -25,12 +25,16 @@ func _init() -> void:
 	about = "One pass rusher against one blocker. The dummy stands where the quarterback would. The rusher has to get to it before time runs out; the blocker has to see that he does not."
 	variants = [
 		{"id": "rusher", "name": "Pass rusher", "defense": true,
-			"goal": "Get to the dummy before the clock runs out. Go for a shoulder, not the middle of him, and keep fighting off his hands.",
-			"controls": [["Start", "snap"], ["Move", "move"], ["Sprint", "sprint"], ["Fight off the block (tap)", "south"]]},
+			"goal": "Get to the dummy before the clock runs out. Go for a shoulder, not the middle of him, and when he gets his hands on you, keep tapping the button over your head.",
+			"controls": [["Start", "snap"], ["Move", "move"], ["Sprint", "sprint"], ["GET OFF THE BLOCK: tap it, over and over", "south"]]},
 		{"id": "blocker", "name": "Pass blocker", "defense": false,
 			"goal": "Stay between him and the dummy until the clock runs out. Get in front of him, then slide with him when he changes sides.",
 			"controls": [["Start", "snap"], ["Slide", "move"], ["Quick feet, before he is on you", "sprint"]]},
 	]
+
+
+func sheds() -> bool:
+	return on_defense()
 
 
 func on_count() -> bool:

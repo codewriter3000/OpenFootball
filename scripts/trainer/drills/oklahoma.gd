@@ -20,7 +20,7 @@ func _init() -> void:
 			"controls": [["Start", "snap"], ["Run", "move"], ["Sprint", "sprint"], ["Juke left / right", "juke"], ["Spin", "east"], ["Truck", "south"], ["Dive", "west"]]},
 		{"id": "defender", "name": "Defender", "defense": true,
 			"goal": "Get off the block and tackle the runner before he is out of the lane. Fight to the side he is going to.",
-			"controls": [["Start", "snap"], ["Move", "move"], ["Sprint", "sprint"], ["Fight off the block (tap)", "south"], ["Sure tackle", "south"], ["Hard tackle", "hitstick"], ["Strafe (hold)", "strafe"]]},
+			"controls": [["Start", "snap"], ["Move", "move"], ["Sprint", "sprint"], ["GET OFF THE BLOCK: tap it, over and over", "south"], ["Sure tackle", "south"], ["Hard tackle", "hitstick"], ["Strafe (hold)", "strafe"]]},
 	]
 
 
@@ -28,6 +28,10 @@ func cpu_offense() -> InputProvider:
 	var bot := BotInput.new()
 	bot.rng.seed = 5
 	return bot
+
+
+func sheds() -> bool:
+	return on_defense()
 
 
 func line_up(g: DrillMatch) -> void:

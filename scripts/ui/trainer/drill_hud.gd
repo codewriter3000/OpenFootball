@@ -48,6 +48,11 @@ func _ready() -> void:
 		icons.catching = not game.drill.auto_catch()
 		_root.add_child(icons)
 		_icons = icons
+	if game.drill.sheds():
+		var shed := ShedPrompt.new()
+		shed.game = game
+		shed.camera = camera
+		_root.add_child(shed)
 	_build_top()
 	_build_banner()
 	game.state_changed.connect(_on_state)

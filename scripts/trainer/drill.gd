@@ -47,6 +47,11 @@ func auto_catch() -> bool:
 	return false
 
 
+## True where the person has a block to get off, and is shown the button for it.
+func sheds() -> bool:
+	return false
+
+
 ## False while the quarterback has to hold on to the ball.
 func may_throw(_g: DrillMatch) -> bool:
 	return true
