@@ -4,9 +4,9 @@ extends Drill
 
 const MAN_ROUTES := [["hitch", "curl", "out_5", "go"], ["slant", "in_10", "out_10", "curl", "go", "comeback"], ["slant", "in_10", "out_10", "skinny_post", "corner", "go", "comeback", "fat_post"]]
 const ZONE_ROUTES := [["curl", "in_10", "drag"], ["curl", "in_10", "crosser", "in_5"], ["in_10", "crosser", "skinny_post", "drag", "curl"]]
-const TOUGHER := [-16, -4, 5]            # the receiver and the quarterback, in rating points
-const LATE := [0.45, 0.15, -0.05]        # how long after the break the ball comes out
-const AT_THE_CATCH := 3.0                # yards: tackled inside this he was right there
+const TOUGHER := [-26, -12, 2]            # the receiver and the quarterback, in rating points
+const LATE := [0.85, 0.45, 0.1]        # how long after the break the ball comes out
+const TO_GIVE := [3.0, 1.5, 0.3]         # yards after the catch that still count as stopping him
 
 var route := ""
 var _sep := -1.0             # how far off his man he was when the ball got there
@@ -21,7 +21,7 @@ func _init() -> void:
 	about = "A receiver runs a route and the quarterback throws to him. Stay close enough to have a play on the ball, then choose one: intercept it, knock it down, or hit him as he catches it."
 	variants = [
 		{"id": "man", "name": "Cornerback, man to man", "defense": true,
-			"goal": "Stay with your man through his break. When the ball is in the air, hold the button for what you want to do about it.",
+			"goal": "Stay with your man through his break. A catch only counts as a stop if you have him down on the spot. When the ball is in the air, hold the button for what you want to do about it.",
 			"controls": [["Start", "snap"], ["Move", "move"], ["Sprint", "sprint"], ["Strafe (hold)", "strafe"], ["Ball in the air: intercept (hold)", "north"], ["  swat it down (hold)", "west"], ["  hit the receiver (hold)", "south"], ["Tackle", "hitstick"]]},
 		{"id": "zone", "name": "Linebacker, in a zone", "defense": true,
 			"goal": "You have the ground inside the ring. Let the receiver come to you, get under him, and break when the ball is thrown.",
@@ -131,9 +131,10 @@ func whistle(g: DrillMatch, how: String, spot: Vector3) -> DrillRep:
 			return DrillRep.win(65, "INCOMPLETE", "%s: he had no room to catch it" % _apart(), stats)
 		return DrillRep.loss(15, "INCOMPLETE", "He missed it: you were %.1f yards away" % _sep, stats)
 	var after := _caught_z - spot.z if _caught_t >= 0.0 else 0.0
-	if after <= AT_THE_CATCH:
-		return DrillRep.loss(35, "TACKLED AT THE CATCH", "He caught it, but got nothing more. %s" % _apart(), stats)
-	return DrillRep.loss(10, "COMPLETE", "%s, and he made %.0f more after it" % [_apart(), after], stats)
+	var most: float = by_level(TO_GIVE)
+	if after <= most:
+		return DrillRep.win(50, "TACKLED AT THE CATCH", "He caught it, but got nothing more. %s" % _apart(), stats)
+	return DrillRep.loss(25.0 - 3.0 * after, "COMPLETE", "%s, and he made %.1f yards after the catch: %.1f is the most to give" % [_apart(), after, most], stats)
 
 
 func averages() -> Array:

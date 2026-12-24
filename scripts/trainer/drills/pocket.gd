@@ -7,11 +7,13 @@ extends Drill
 const FROM := [Vector2(-5.5, 6.0), Vector2(5.5, 6.0), Vector2(0.0, 7.5), Vector2(-8.0, 1.0), Vector2(8.0, 1.0), Vector2(-5.0, -6.0), Vector2(5.0, -6.0), Vector2(0.0, -7.5)]
 const BEHIND := 5            # from here on they come from behind him
 const RUSHERS := [2, 3, 4]
-const FIRST := [0.7, 0.5, 0.35]          # when the first of them sets off,
-const GAP := [1.35, 1.05, 0.85]          # and how long after him each of the others
-const PACE := [-34, -22, -12]            # how much slower than a game's rusher he is
-const OPEN_FROM := [1.7, 2.0, 2.2]       # when somebody comes open: between this
-const OPEN_TO := [2.4, 3.0, 3.6]         # and this
+const FIRST := [1.0, 0.85, 0.7]          # when the first of them sets off,
+const GAP := [1.5, 1.2, 0.95]          # and how long after him each of the others
+const PACE := [-34, -26, -17]            # how much slower than a game's rusher he is
+const LOOK := [0.5, 0.4, 0.3]             # how often he looks again at where the quarterback is
+const OPEN_FROM := [1.5, 1.8, 2.1]       # when somebody comes open: between this
+const OPEN_TO := [2.2, 2.7, 3.2]         # and this
+const QUICK := [25, 18, 10]              # and how much better than himself the quarterback is
 const COVER := [-4, 2, 8]
 const LIMIT := 6.5
 const SPOT_Y := -6.0
@@ -42,7 +44,7 @@ func line_up(g: DrillMatch) -> void:
 	_thrown_at = -1.0
 	_to = -1
 	var q := g.add_man("QB", true, Vector2(0.0, SPOT_Y))
-	DrillMatch.rate(q, ["throw_acc", "agility"], 8)
+	DrillMatch.rate(q, ["throw_acc", "agility"], by_level(QUICK))
 	g.qb = q
 	g.me = q
 	g.play.qb_drop = SPOT_Y
@@ -102,9 +104,8 @@ func before(g: DrillMatch, _dt: float) -> void:
 	for i in _start.size():
 		var d: Player = g.def_by_role[FC.DL_ROLES[i]]
 		if g.time >= _start[i] and not d.brain is DefenderBrain:
-			var b := DefenderBrain.new()
-			b.kind = DefenderBrain.Kind.RUSH
-			b.through = true
+			var b := DrillBrains.FreeRusher.new()
+			b.look = by_level(LOOK)
 			d.brain = b
 
 

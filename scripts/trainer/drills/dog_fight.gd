@@ -5,9 +5,9 @@ extends Drill
 
 const DEEP := -6.5           # where the dummy is
 const REACH := 1.15          # the rusher is home inside this
-const RUSH_TIME := [4.4, 3.7, 3.1]       # seconds a person rushing has at each level
-const HOLD_TIME := [2.6, 3.0, 3.4]       # and a person blocking has to last
-const TOUGHER := [-14, -3, 7]
+const RUSH_TIME := [2.8, 2.6, 2.5]       # seconds a person rushing has at each level
+const HOLD_TIME := [2.4, 2.7, 3.0]       # and a person blocking has to last
+const TOUGHER := [-14, -2, 6]
 ## A person's block, on top of the odds any block goes by: square in front of
 ## his man he lasts longer, and beaten to a shoulder he does not last at all.
 const SQUARE := 0.86         # how square he has to be for the first (1 = dead in front),

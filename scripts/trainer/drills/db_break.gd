@@ -14,12 +14,12 @@ const PLACES := [Vector2(-15.0, 11.0), Vector2(-7.0, 14.0), Vector2(7.0, 14.0), 
 const ROLES := ["X", "H", "Y", "Z"]
 const START := 7.0                       # how deep he starts
 const GRACE := 0.7                       # seconds he pedals on his own before he has to do it himself
-const SPARE := [0.80, 0.52, 0.34]        # seconds to react and still be there
+const SPARE := [0.60, 0.30, 0.15]        # seconds to react and still be there
 const REAL_FROM := [1.1, 1.0, 0.9]       # when the look can come: between this
 const REAL_TO := [1.8, 1.7, 1.6]         # and this, with no fakes
 const FAKES := [0, 1, 2]                 # the most fakes before it
 const FAKE_FOR := 0.42
-const LOOK_LEAST := 0.3                  # he looks at him this long at least before it goes
+const LOOK_LEAST := 0.25                  # he looks at him this long at least before it goes
 const IN_TIME := 2.0                     # this close when the ball gets there is there
 const HEAD := 1.15                       # how far his head turns, at most, and
 const SHOULDERS := 0.75                  # his shoulders
@@ -187,8 +187,12 @@ func after(g: DrillMatch, _dt: float) -> void:
 	elif reaction < 0.0 and not pedalling(g) and me.want_vel.length() > 1.0:
 		reaction = g.time - look_at
 		me.plant(me.want_vel)
-	if g.ball.state == Ball.S.PASS and g.ball.target != null:
-		closest = FieldGeo.hdist(me.position, g.ball.land_point)
+	var thrown := g.ball.state == Ball.S.PASS and g.ball.target != null
+	if thrown or (reaction >= 0.0 and g.phase == FootballMatch.Phase.QB):
+		# He may be there early, and go on through the spot to cut the ball
+		# off: what counts is that he was there before it was.
+		var away := FieldGeo.hdist(me.position, g.ball.land_point if thrown else (g.receivers[target] as Player).position)
+		closest = away if closest < 0.0 else minf(closest, away)
 	if g.pass_caught:
 		g.finish(_result(g, "complete"))
 
@@ -230,7 +234,7 @@ func _result(g: DrillMatch, how: String) -> DrillRep:
 
 
 func averages() -> Array:
-	return [["Look to break", "reaction", "%.2f s"], ["Distance from the ball when it arrived", "away", "%.1f yds"]]
+	return [["Look to break", "reaction", "%.2f s"], ["Closest to the spot before the ball", "away", "%.1f yds"]]
 
 
 ## Only Rookie is told where he is looking.

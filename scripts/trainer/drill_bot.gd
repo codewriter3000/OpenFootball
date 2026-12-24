@@ -18,6 +18,7 @@ var _pocket := Vector2.ZERO
 var _seen: Array = []        # [time, position of the man it watches]
 var _tap_t := 0.0
 var _bites := false
+var _off := 0.0              # how far out it is with a sidestep this rep, in yards
 
 
 func _init(p_react: float = 0.25, p_idle: bool = false) -> void:
@@ -55,6 +56,7 @@ func reset() -> void:
 	_seen.clear()
 	_tap_t = 0.0
 	_bites = rng.randf() < fooled
+	_off = rng.randf_range(-1.0, 1.0) * react
 
 
 func tick(g: FootballMatch, dt: float) -> void:
@@ -155,8 +157,11 @@ func _cover(g: DrillMatch) -> void:
 		return
 	# Under him in a zone, over him in man, a yard to the inside either way.
 	at += Vector3(-signf(r.position.x) * 0.6, 0.0, 1.0 if g.me.role == "MLB" else -0.8)
-	if g.me.role != "MLB" and g.los_z - r.position.z < 3.0:
-		at.z = minf(at.z, g.los_z - 5.5)
+	if g.me.role != "MLB":
+		# He keeps a cushion until the receiver has made his break.
+		var rr := r.brain as RouteRunner
+		if rr.idx < rr.points.size() - 1 or rr.points.size() == 1:
+			at.z = minf(at.z - 1.6, g.los_z - 5.5)
 	_sprint = true
 	_to(Steering.flat(at - g.me.position) * 1.5)
 
@@ -185,7 +190,7 @@ func _hang_in(g: DrillMatch) -> void:
 		return
 	var d: PocketDrill = g.drill
 	var near: Player = null
-	var nd := 2.0 - react
+	var nd := 5.0
 	for x: Player in g.defense:
 		if x.act != Player.Act.FREE or x.brain is DrillBrains.Buster or x.vel.length() < 1.0:
 			continue
@@ -193,10 +198,16 @@ func _hang_in(g: DrillMatch) -> void:
 		if dist < nd:
 			nd = dist
 			near = x
-	if near != null and g.me.move_cd <= 0.0:
-		var away := Steering.flat(g.me.position - near.position).normalized().rotated(Vector3.UP, 1.2)
-		_flicked = Vector2(away.x, -away.z)
-	if g.time >= d.open_at + 0.35 + react:
+	if near != null:
+		# Across his path, to the side there is more room.
+		var way := near.vel.normalized() if near.vel.length() > 1.0 else Steering.flat(g.me.position - near.position).normalized()
+		var side := Vector3(-way.z, 0.0, way.x)
+		if side.dot(g.me.position - Vector3(0.0, 0.0, g.los_z + 6.0)) > 0.0:
+			side = -side
+		_pocket = Vector2(side.x, -side.z)
+		if g.me.move_cd <= 0.0 and nd < 1.4 + _off:
+			_flicked = _pocket
+	if g.time >= d.open_at + 0.45 + react:
 		_throw = {"index": d.open_man, "power": 0.7, "style": FC.BULLET}
 
 
@@ -216,7 +227,7 @@ func _read_him(g: DrillMatch) -> void:
 		return
 	var r: Player = g.receivers[to]
 	_sprint = true
-	if g.ball.state == Ball.S.PASS and FieldGeo.hdist(g.me.position, r.position) < 4.0:
+	if g.ball.state == Ball.S.PASS and FieldGeo.hdist(g.me.position, r.position) < 2.2:
 		_on_ball = FC.PLAY_SWAT
 	else:
 		_to(Steering.flat(r.position - g.me.position) * 2.0)

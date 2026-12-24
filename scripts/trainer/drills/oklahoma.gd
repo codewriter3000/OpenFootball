@@ -7,7 +7,7 @@ const HALF := 2.0            # yards from the middle of the lane to the bags
 const START := -7.5          # where the ball starts, in yards upfield of the line
 const END := 8.0             # and how far past it the lane ends
 const LIMIT := 7.0           # seconds before it is whistled dead
-const TOUGHER := [-14, -2, 8]    # the computer's man, in rating points, at each level
+const TOUGHER := [-9, -1, 8]    # the computer's man, in rating points, at each level
 
 
 func _init() -> void:

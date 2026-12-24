@@ -64,6 +64,25 @@ class Rusher extends DefenderBrain:
 		p.face_dir = to
 
 
+## A rusher nobody blocks, coming at a quarterback who can see him. He looks
+## where the quarterback is every so often and runs at that until he looks
+## again, as a man in pursuit does, so a late step off the spot makes him miss.
+class FreeRusher extends DefenderBrain:
+	var look := 0.35             # seconds between looks
+	var next := 0.0
+	var aim := Vector3.ZERO
+
+	func _init() -> void:
+		kind = Kind.RUSH
+		through = true
+
+	func _rush(p: Player, g: FootballMatch) -> void:
+		if g.time >= next:
+			next = g.time + look
+			aim = Steering.flat(g.qb.position - p.position).normalized()
+		p.want_vel = aim * p.top_speed()
+
+
 ## Covers his man until his moment comes, then leaves him for somebody else's.
 class Buster extends DefenderBrain:
 	var bust_at := INF
