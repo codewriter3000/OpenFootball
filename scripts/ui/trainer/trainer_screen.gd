@@ -5,7 +5,7 @@ extends Control
 ##
 ## Everything here works from the keyboard or from any controller.
 
-signal play_requested(id: String, variant: int, level: int)
+signal play_requested(id: String, variant: int, level: int, sizes: Array)
 signal exit_requested
 
 enum Page { LIST, SETUP }
@@ -68,10 +68,18 @@ func show_page(to: int, focus: int = 0) -> void:
 		d.level = level
 		TrainerUi.label(_box, d.title.to_upper(), 32)
 		TrainerUi.label(_box, d.about, 16, TrainerUi.SOFT, 740)
-		buttons.append(TrainerUi.button(_box, "Start   (%d reps)" % d.reps, func() -> void: play_requested.emit(d.id, d.variant, d.level)))
+		buttons.append(TrainerUi.button(_box, "Start   (%d reps)" % d.reps, func() -> void: play_requested.emit(d.id, d.variant, d.level, d.size_values())))
 		if d.variants.size() > 1:
 			buttons.append(TrainerUi.button(_box, "Play as:   %s" % d.side()["name"], _next_side))
 		buttons.append(TrainerUi.button(_box, "Level:   %s" % Drill.LEVELS[level], _next_level))
+		if not d.sizes.is_empty():
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			_box.add_child(row)
+			for i in d.sizes.size():
+				var b := TrainerUi.button(row, "%s:   %d" % [d.sizes[i]["name"], d.sizes[i]["at"]], _next_size.bind(i, buttons.size()))
+				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				buttons.append(b)
 		buttons.append(TrainerUi.button(_box, "Back to the drills", show_list))
 		TrainerUi.label(_box, "%s, %s: %s" % [d.side()["name"], Drill.LEVELS[level], TrainerUi.best_text(_best(d))], 16, TrainerUi.GOLD)
 		TrainerUi.label(_box, d.side()["goal"], 16, Color.WHITE, 740)
@@ -88,7 +96,7 @@ func _best(d: Drill) -> Dictionary:
 
 ## "best 640 at Starter": the hardest level with a best, whichever side it was.
 func _progress(d: Drill) -> String:
-	var x := DrillCatalog.make(d.id)
+	var x := DrillCatalog.make(d.id, 0, 0, d.size_values())
 	for l in range(Drill.LEVELS.size() - 1, -1, -1):
 		var top := 0
 		for v in x.variants.size():
@@ -109,6 +117,13 @@ func _next_side() -> void:
 	var d := drills[picked]
 	d.variant = (d.variant + 1) % d.variants.size()
 	show_page(Page.SETUP, 1)
+
+
+## One more, and from the most back to the fewest.
+func _next_size(i: int, focus: int) -> void:
+	var s: Dictionary = drills[picked].sizes[i]
+	s["at"] = s["at"] + 1 if s["at"] < s["to"] else s["from"]
+	show_page(Page.SETUP, focus)
 
 
 func _next_level() -> void:

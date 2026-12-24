@@ -19,6 +19,9 @@ var variants: Array[Dictionary] = []
 var variant := 0
 var level := 0
 var reps := 8
+## Numbers the person can set for himself: [{"name", "from", "to", "at"}],
+## where `at` is what it is set to now.
+var sizes: Array[Dictionary] = []
 
 
 func side() -> Dictionary:
@@ -67,9 +70,26 @@ func by_level(values: Array) -> Variant:
 	return values[clampi(level, 0, values.size() - 1)]
 
 
-## What a set is known by among the personal bests.
+## What the sizes are set to, and setting them.
+func size_values() -> Array[int]:
+	var out: Array[int] = []
+	for s: Dictionary in sizes:
+		out.append(int(s["at"]))
+	return out
+
+
+func set_sizes(to: Array) -> void:
+	for i in mini(to.size(), sizes.size()):
+		sizes[i]["at"] = clampi(int(to[i]), sizes[i]["from"], sizes[i]["to"])
+
+
+## What a set is known by among the personal bests. Every size has its own;
+## the smallest goes without saying.
 func key() -> String:
-	return "%s/%s/%d" % [id, side()["id"], level]
+	var k := "%s/%s/%d" % [id, side()["id"], level]
+	if sizes.any(func(s: Dictionary) -> bool: return s["at"] != s["from"]):
+		k += "/" + "v".join(size_values().map(func(n: int) -> String: return str(n)))
+	return k
 
 
 ## Puts the men and the ball where the rep starts.

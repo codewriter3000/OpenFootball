@@ -22,7 +22,7 @@ func _initialize() -> void:
 	var ran := 0
 	for t: String in [
 		"test_drills_are_won_and_lost", "test_drill_levels_matter", "test_drill_sets", "test_drill_leaves_ratings_alone",
-		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names", "test_drill_routes_before_the_snap", "test_pocket_holds_the_ball", "test_drill_catches_are_automatic",
+		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names", "test_drill_routes_before_the_snap", "test_oklahoma_sizes", "test_pocket_holds_the_ball", "test_drill_catches_are_automatic",
 		"test_trainer_records",
 		"test_field_geometry", "test_drive_first_down", "test_drive_turnover_on_downs",
 		"test_drive_touchdown_and_goal_to_go", "test_drive_safety_and_interception",
@@ -13740,6 +13740,34 @@ func test_drill_catches_are_automatic() -> void:
 	var dropped := g.reps.filter(func(r: DrillRep) -> bool: return not r.won and float(r.stats.get("miss", 9.0)) < 1.0 and r.title != "OUT OF BOUNDS")
 	_ok(dropped.is_empty(), "a good ball to a man with nobody on him is always caught")
 	g.free()
+
+
+func test_oklahoma_sizes() -> void:
+	var widest := 0.0
+	for n: Array in [[1, 1], [2, 1], [2, 2], [3, 3], [5, 5]]:
+		var d: OklahomaDrill = DrillCatalog.make("oklahoma", 0, 0, n)
+		_ok(d.half() > widest, "%d on %d has a wider lane than fewer men" % n)
+		widest = d.half()
+	_ok(DrillCatalog.make("oklahoma", 0, 0, [9, 0]).size_values() == [5, 1], "there are one to five of each")
+	_ok(DrillCatalog.make("oklahoma").key() == "oklahoma/carrier/0" and DrillCatalog.make("oklahoma", 0, 0, [3, 2]).key() == "oklahoma/carrier/0/3v2", "every size keeps its own best")
+	for v in 2:
+		for n: Array in [[3, 3], [4, 2], [2, 4]]:
+			var g := _drill("oklahoma", v, 1, 12)
+			g.drill.set_sizes(n)
+			g.restart()
+			var d: OklahomaDrill = g.drill
+			_ok(g.offense.size() == int(n[0]) + 1 and g.defense.size() == n[1], "%d blockers and a runner against %d" % n)
+			var inside := true
+			for i in 12 * 1500:
+				g.step(1.0 / 60.0)
+				if g.state == FootballMatch.State.LIVE:
+					inside = inside and g.players.all(func(p: Player) -> bool: return absf(p.position.x) <= d.half())
+				if g.state == FootballMatch.State.GAME_OVER:
+					break
+			_ok(inside and g.reps.size() == 12, "%d on %d: nobody leaves the lane, and every rep ends" % n)
+			_ok(g.wins() > 0 or n[0] < n[1], "%d on %d as the %s can be won" % [n[0], n[1], d.side()["name"]])
+			_ok(g.wins() < 12 or (v == 1 and n[1] > n[0]), "and lost")
+			g.free()
 
 
 class LookingInput extends InputProvider:

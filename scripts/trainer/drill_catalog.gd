@@ -13,13 +13,14 @@ static func all() -> Array[Drill]:
 
 ## The drill called `id`, set to a side and a level; the first one if there is
 ## none of that name.
-static func make(id: String, variant: int = 0, level: int = 0) -> Drill:
+static func make(id: String, variant: int = 0, level: int = 0, sizes: Array = []) -> Drill:
 	var list := all()
 	var d := list[0]
 	for x: Drill in list:
 		if x.id == id:
 			d = x
 	d.variant = clampi(variant, 0, d.variants.size() - 1)
+	d.set_sizes(sizes)
 	d.level = clampi(level, 0, Drill.LEVELS.size() - 1)
 	return d
 

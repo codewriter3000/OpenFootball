@@ -180,7 +180,7 @@ func _records() -> TrainerRecords:
 
 ## Puts one drill on the field. It is a match of its own kind (DrillMatch):
 ## none of what a game or a franchise keeps is touched.
-func start_drill(id: String, variant: int = 0, level: int = 0) -> void:
+func start_drill(id: String, variant: int = 0, level: int = 0, sizes: Array = []) -> void:
 	get_tree().paused = false
 	_clear_world()
 	if _menu_layer != null:
@@ -190,7 +190,7 @@ func start_drill(id: String, variant: int = 0, level: int = 0) -> void:
 	add_child(_world)
 	var g := DrillMatch.new()
 	g.name = "Match"
-	g.drill = DrillCatalog.make(id, variant, level)
+	g.drill = DrillCatalog.make(id, variant, level, sizes)
 	if _seed >= 0:
 		g.rng.seed = _seed
 	else:
@@ -237,7 +237,7 @@ func start_drill(id: String, variant: int = 0, level: int = 0) -> void:
 	drill_hud.level_requested.connect(func(to: int) -> void:
 		if trainer != null:
 			trainer.level = to
-		start_drill(id, variant, to), CONNECT_DEFERRED)
+		start_drill(id, variant, to, sizes), CONNECT_DEFERRED)
 	if _shots != "":
 		var st := ShotTaker.new()
 		st.game = g
