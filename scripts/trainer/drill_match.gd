@@ -14,7 +14,7 @@ extends FootballMatch
 signal rep_ended(rep: DrillRep)
 signal set_ended
 
-const SPOT := 50.0               # every drill is run from midfield
+const SPOT := 50.0               # a drill is run from midfield unless it says otherwise
 const RESULT_LEAST := 0.4        # seconds a result stays up before it can be skipped
 const COUNT_FROM := 0.8          # the computer's count: between these many seconds
 const COUNT_TO := 1.7
@@ -122,8 +122,13 @@ func _line_up() -> void:
 	eligible.clear()
 	for p: Player in _men.values():
 		p.visible = false
-	los_z = FieldGeo.z_from_yards(SPOT)
-	ball_x = 0.0
+	var at := drill.place_ball(self)
+	drive.ball_on = at.x
+	drive.ball_x = at.y
+	los_z = FieldGeo.z_from_yards(at.x)
+	ball_x = at.y
+	kicking = null
+	user_manual = false
 	run_aim_x = 0.0
 	play = PlayData.new()
 	play.name = drill.title
@@ -171,7 +176,7 @@ func _line_up() -> void:
 	_tally = null
 	ball.checked = {}
 	ball.visible = true
-	ball.place(Vector3(0.0, 0.13, los_z))
+	ball.place(Vector3(ball_x, 0.13, los_z))
 	_count = rng.randf_range(COUNT_FROM, COUNT_TO)
 	if drill.has_routes():
 		_count += ROUTES_COUNT
@@ -282,6 +287,7 @@ func step(dt: float) -> void:
 		def_input.tick(self, dt)
 	match state:
 		State.PRE_SNAP:
+			drill.set_up(self, dt)
 			if _wants_to_start():
 				_start_rep()
 		State.LIVE:

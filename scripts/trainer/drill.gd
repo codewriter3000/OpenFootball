@@ -61,6 +61,11 @@ func sheds() -> bool:
 	return false
 
 
+## True where the ball is kicked, and there is a meter to show.
+func kicks() -> bool:
+	return false
+
+
 ## False while the quarterback has to hold on to the ball.
 func may_throw(_g: DrillMatch) -> bool:
 	return true
@@ -96,6 +101,17 @@ func key() -> String:
 	if sizes.any(func(s: Dictionary) -> bool: return s["at"] != s["from"]):
 		k += "/" + "v".join(size_values().map(func(n: int) -> String: return str(n)))
 	return k
+
+
+## Where the next rep is run from: how far from his own goal line the ball is,
+## and how many yards to the right of the middle of the field.
+func place_ball(_g: DrillMatch) -> Vector2:
+	return Vector2(DrillMatch.SPOT, 0.0)
+
+
+## Every tick before the rep is started.
+func set_up(_g: DrillMatch, _dt: float) -> void:
+	pass
 
 
 ## Puts the men and the ball where the rep starts.

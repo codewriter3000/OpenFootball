@@ -13552,7 +13552,7 @@ func _drill_wins(id: String, variant: int, level: int, reps: int, react: float =
 
 
 func test_drills_are_won_and_lost() -> void:
-	_ok(DrillCatalog.all().size() == 6, "there are six drills")
+	_ok(DrillCatalog.all().size() == 8, "there are eight drills")
 	for d: Drill in DrillCatalog.all():
 		for v in d.variants.size():
 			var won := 0

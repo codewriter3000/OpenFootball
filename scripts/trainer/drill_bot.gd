@@ -51,6 +51,32 @@ func pocket_vector() -> Vector2:
 	return _pocket
 
 
+func kick_pressed(g: FootballMatch) -> bool:
+	return not idle and super(g)
+
+func kick_aim(g: FootballMatch) -> float:
+	return 0.0 if idle else super(g)
+
+
+## Lines up a kick in one of the kicking drills. How near the middle of the
+## bar it stops the marker goes by how quick its hands are.
+func _line_up_kick(m: DrillMatch) -> void:
+	var k := _kicks()
+	if k.planned(m):
+		return
+	k.plan(m)
+	k.err *= 0.45 + react
+	if m.drill.id != "coffin_corner":
+		return
+	# Out of bounds a few yards short of the goal line, on the nearer side.
+	var side := 1.0 if m.ball_x > 0.0 else -1.0
+	var from := m.kicking.spot()
+	var to := Vector3(side * FC.HALF_WIDTH, 0.0, -FC.GOAL_Z + 4.0) - from
+	var t: Dictionary = KickResolver.PUNTS["punt"]
+	k.aim = atan2(to.x, -to.z)
+	k.power = clampf((to.length() + 1.0 - float(t["far"][0])) / (float(t["far"][1]) - float(t["far"][0])) + rng.randfn(0.0, 0.03 + react * 0.05), 0.2, 1.0)
+
+
 func reset() -> void:
 	super()
 	_seen.clear()
@@ -73,6 +99,8 @@ func tick(g: FootballMatch, dt: float) -> void:
 	_flicked = Vector2.ZERO
 	_pocket = Vector2.ZERO
 	var m := g as DrillMatch
+	if m != null and m.kicking != null and not idle:
+		_line_up_kick(m)
 	if idle or m == null or m.state != FootballMatch.State.LIVE or m.me == null:
 		return
 	_tap_t -= dt

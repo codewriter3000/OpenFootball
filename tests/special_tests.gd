@@ -1036,3 +1036,54 @@ func test_kicks_belong_to_the_person() -> void:
 	g._take_sides(false)
 	_ok(g.input != me, "and nothing else on offense")
 	_done(g)
+
+
+func _drill(id: String, variant: int, level: int) -> DrillMatch:
+	var g := DrillMatch.new()
+	g.visual = false
+	g.manual_step = true
+	g.rng.seed = 5
+	g.teams = DrillMatch.squads()
+	g.drill = DrillCatalog.make(id, variant, level)
+	g.you = Hand.new()
+	root.add_child(g)
+	g.setup()
+	return g
+
+
+func test_coffin_corner_scoring() -> void:
+	for level in 3:
+		var need: int = [10, 7, 5][level]
+		var g := _drill("coffin_corner", 0, level)
+		var d := g.drill as CoffinCornerDrill
+		_ok(g.drive.ball_on >= 36.0 and g.drive.ball_on <= 56.0 and absf(g.ball_x) > 1.0, "it is punted from around midfield, on a hash (%.0f)" % g.drive.ball_on)
+		var at := func(line: float) -> Vector3: return Vector3(0.0, 0.0, FieldGeo.z_from_yards(100.0 - line))
+		var pinned := d._judge(g, "oob", at.call(need - 1.0))
+		_ok(pinned.points >= 60.0, "out of bounds inside the %d wins it" % need)
+		_ok(d._judge(g, "downed", at.call(1.0)).points > pinned.points, "and nearer is worth more")
+		var near := d._judge(g, "downed", at.call(need + 5.0))
+		_ok(near.points > 0.0 and near.points < pinned.points, "between that and the 20 is worth something")
+		_ok(d._judge(g, "downed", at.call(30.0)).points == 0.0, "the 30 nothing")
+		_ok(d._judge(g, "touchback", at.call(-2.0)).points == 0.0, "and nor is a touchback")
+		_done(g)
+
+
+func test_field_goal_drill_scoring() -> void:
+	for variant in 2:
+		var seen := {}
+		var g := _drill("field_goals", variant, 1)
+		var d := g.drill as FieldGoalDrill
+		for i in 20:
+			g._line_up()
+			seen[d.yards] = true
+			_near(KickResolver.kick_length(g.drive.ball_on), d.yards, "the kick is as long as it says")
+		_ok(seen.size() >= 5, "from all sorts of places (%d in 20)" % seen.size())
+		_ok(g.kicking.how == ["place", "drop"][variant] and g.kicking.at_goal(), "%s" % d.variants[variant]["name"])
+		g.kicking.crossed = Vector2(0.1, 6.0)
+		var middle := d._judge(g, "good", Vector3.ZERO).points
+		g.kicking.crossed = Vector2(2.8, 6.0)
+		var edge := d._judge(g, "good", Vector3.ZERO).points
+		_ok(middle > 95.0 and edge >= 60.0 and edge < 70.0, "down the middle is worth more than just inside (%.0f and %.0f)" % [middle, edge])
+		g.kicking.verdict = "wide"
+		_ok(d._judge(g, "no_good", Vector3.ZERO).points == 0.0, "and a miss nothing")
+		_done(g)

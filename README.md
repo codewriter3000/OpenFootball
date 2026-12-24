@@ -2,7 +2,7 @@
 
 An open source American football game for [Godot 4](https://godotengine.org), in the style of console football sims: call a play, read the defense, throw to a receiver with his button, and make people miss after the catch.
 
-You can play a full game against the computer, play a friend on the same screen, practise on offense one drive at a time, work on one skill at a time in the skills trainer, or run a franchise: make a league of your own teams, draft the players, and play season after season. It is still early: the football is complete enough to play a game from kickoff to final whistle, but there are no penalties, fumbles or sound yet.
+You can play a full game against the computer, play a friend on the same screen, practise on offense one drive at a time, work on one skill at a time in the skills trainer, or run a franchise: make a league of your own teams, draft the players, and play season after season. It is still early: the football is complete enough to play a game from kickoff to final whistle, but there are almost no penalties, no fumbles after a tackle, and no sound yet.
 
 Everything here is original. The teams, players and art are fictional, and nothing is taken from any commercial game.
 
@@ -10,9 +10,9 @@ Everything here is original. The teams, players and art are fictional, and nothi
 
 - 11-on-11 football in 3D with a behind-the-offense camera.
 - Five ways to play: **1 Player vs CPU**, **2 Players head to head** on one screen, a **Practice drive** (offense only, no clock), a **Franchise**, and a **Skills Trainer**.
-- A skills trainer with six short drills at three levels, scored rep by rep, with personal bests.
+- A skills trainer with eight short drills at three levels, scored rep by rep, with personal bests.
 - Franchise mode: a league of 4 to 32 teams that you name, place and colour; a fantasy draft of 53-man rosters; depth charts; seasons with a schedule, division alignment, playoff seeding and playoff bracket you set yourself; and a rookie draft every offseason.
-- Full games: four quarters with a running clock, score, changes of possession, halftime, and sudden-death overtime.
+- Full games: four quarters with a clock that runs between plays, timeouts, two-minute warnings, a no-huddle, a spike, halftime, and sudden-death overtime.
 - Offense and defense are both playable. On defense you call the play, pick a defender, and chase, dive, shed blocks and play the ball yourself.
 - Keyboard, Xbox controllers and PlayStation controllers, with the right button names on screen for each. In a two-player game each person has their own device. The controller vibrates when the player you are steering bumps into somebody, is blocked, or is in a tackle; the harder the hit, the stronger.
 - A play-call screen with play diagrams. Twenty-five offensive plays from two formations, and eight defensive calls from a 4-3 front (Cover 2, Tampa 2, Cover 3, Cover 1 Man, Man Blitz, Cover 4, Cover 2 Man, Goal Line).
@@ -30,10 +30,10 @@ Everything here is original. The teams, players and art are fictional, and nothi
 - Blocking, pass rush, man and zone coverage, pursuit and tackling, all driven by player ratings. Zone defenders with nobody to cover come up on a quarterback who leaves the pocket.
 - Computer defenses with an identity: each is built on Tampa 2, Cover 3, Cover 4 or man coverage and mixes in the rest.
 - Everybody's ratings on the field before the snap, at the press of a button.
-- Punts, field goals and extra points, decided by the kicker's ratings. Interceptions are run back live.
+- Special teams that are played: kickoffs, punts and field goals with a three-press meter, live returns, blocks, muffs, fair catches and fair catch kicks, onside and squib kicks, pooch and rugby punts, drop kicks, and fakes. Interceptions are run back live as well.
 - Players built and animated entirely in code. No art files.
 
-Not in yet: live kickoff and punt returns, blocked kicks, penalties, fumbles, timeouts, audibles, sound. In the franchise: injuries, trades, contracts and player statistics.
+Not in yet: penalties other than delay of game, fumbles on ordinary tackles, audibles, sound. In the franchise: injuries, trades, contracts and player statistics.
 
 ## Run it
 
@@ -57,7 +57,7 @@ The game opens on a menu. Options after `--` skip it or change how it runs:
 | `--seed=N` | Fixed random seed |
 | `--playbook=PATH` | Use a different file for your saved plays |
 | `--franchises=DIR` | Keep franchise saves in a different folder |
-| `--drill=ID`, `--side=ID`, `--level=1` to `3` | With `--mode=trainer`, go straight to a drill: `oklahoma` (`carrier`, `defender`), `pass_defense` (`man`, `zone`), `qb_passing`, `pocket`, `dog_fight` (`rusher`, `blocker`) or `db_break` |
+| `--drill=ID`, `--side=ID`, `--level=1` to `3` | With `--mode=trainer`, go straight to a drill: `oklahoma` (`carrier`, `defender`), `pass_defense` (`man`, `zone`), `qb_passing`, `pocket`, `dog_fight` (`rusher`, `blocker`), `db_break`, `field_goals` (`place`, `drop`) or `coffin_corner` |
 | `--trainer=PATH` | Keep the trainer's personal bests in a different file |
 
 ## Two players
@@ -110,6 +110,8 @@ Choose **Skills Trainer** on the menu, a drill, a side and a level (Rookie, Star
 | QB pocket awareness | The quarterback, with nobody blocking | Completing a pass once somebody comes open. The ball cannot be thrown for the first 3 seconds, and the receivers run a different passing concept each rep | Time in the pocket, rushers beaten |
 | Dog fight | The pass rusher or the pass blocker | Reaching the dummy before time runs out, or keeping him from it. A rusher who gets there takes it down in one of five ways, by how he arrives | Time |
 | DB break drill | A defensive back | Backpedaling to the marked spot, then being at the receiver before the ball and not letting him catch it. A catch is worth nothing, however good the break | Time from the look to your break, distance from the spot |
+| Field goals | The kicker, off the ground or with a drop kick | Putting it through, from a different distance and hash each time. The nearer the middle of the posts, the more it is worth. From Starter on somebody comes off the edge | Length of the ones you made, distance from the middle |
+| Coffin corner | The punter, from around midfield | Having it go out of bounds or be downed inside the 10 (Rookie), the 7 (Starter) or the 5 (All-Pro). Inside the 20 is half points. In the end zone is nothing | Where they start |
 
 In the break drill, the quarterback turns to a receiver the moment you reach the marked spot. You go back square to him without holding strafe. Watch his head **and** shoulders: on the harder levels he throws in look-offs (only his head turns) and pump fakes (his arm too) while you are on your way, but his shoulders turn once, to the man he is throwing to. Only Rookie marks that receiver on the ground. Breaking before the spot loses the rep.
 
@@ -291,14 +293,50 @@ Whichever coverage rating fits what the defender is doing also decides how well 
 
 **Running.** A juke only fools a tackler if you juke away from him just before contact. A dive gains an extra yard or two and ends the play.
 
+**Kicks**
+
+| Action | Keyboard | Xbox | PlayStation |
+|---|---|---|---|
+| Aim | A / D or arrows | Left stick | Left stick |
+| The meter: start, power, accuracy | Space or K | A | Cross |
+| At the line: turn it into a fake run / fake pass | Q / E | LB / RB | L1 / R1 |
+| Rugby punt or drop kick, with the ball: run | WASD | Left stick | Left stick |
+| Kick coming down: get under it / fair catch | WASD / I | Left stick / Y | Left stick / Triangle |
+| With the ball in your own end zone: take a knee | J | X | Square |
+| Rushing a kick: jump to block it | I | Y | Triangle |
+
+**Between plays**
+
+| Action | Keyboard | Xbox | PlayStation |
+|---|---|---|---|
+| No-huddle (hold after the whistle) | I | Y | Triangle |
+| Spike the ball (hold after the whistle) | L | B | Circle |
+| Timeout, on either side of the ball | Backspace | View | Create |
+
+**The kicking meter.** Three presses. On a place kick or a kickoff the snap is the first of them. The second stops the power bar: on a try at goal a white line shows how much is enough, and in the red at the top the accuracy band shrinks. The third stops the marker as it runs along the lower bar. In the green the ball goes exactly where you aimed; early pulls it left and late pushes it right. A longer kick has a narrower band and a quicker marker, and so does a less accurate kicker. Take too long and the rush gets there.
+
+**Fakes.** Call one from the menu, or line up for a punt or a field goal and turn it into a fake with LB or RB; the same button again turns it back. The line-up, the camera and the meter stay just as they were, and nothing on the screen gives it away to somebody next to you. A defense that called a block bites on it. One that stayed safe usually does not.
+
+**Rugby punt.** The punter takes the snap on the move. Run with him, kick at any time before the line, or keep it and go for the first down.
+
+**Returns.** Playing alone, the camera goes behind your returner and the stick turns round with it. With two players on one screen it stays where it is. After a fair catch the call screen offers a kick at the posts from that spot, placed or dropped, with the other team ten yards away.
+
 ## Game rules
 
-- Four quarters. The clock runs during a play and keeps running to the next snap (15 seconds come off, 7 in the last two minutes of a half). It stops for an incomplete pass, a runner going out of bounds, a score and a change of possession. A play that starts in time is finished.
-- Kickoffs are not played out: the receiving team starts at its own 25.
-- On fourth down the play-call screen adds **Punt** and **Field Goal**. Both are decided by the kicker: there is no rush and no return. A missed field goal gives the ball to the other team where it was kicked from, or at the 20 if that is closer to their goal line.
+- Four quarters. The clock runs during a play and between plays. An incomplete pass, a score and a change of possession always stop it. A runner going out of bounds stops it only after the two-minute warning of the second quarter, in the fourth quarter and in overtime. A play that starts in time is finished.
+- The two-minute warning comes in the second and fourth quarters. Quarters of two minutes have none, and the whole second quarter counts as after it.
+- You have 40 seconds to snap the ball, or 25 when the clock was stopped. Too late is a delay of game, five yards. A huddle uses at least 15 seconds.
+- Three timeouts a half, and two in overtime.
+- After the two-minute warning of the second quarter and all through the fourth you can go without a huddle: hold the button after a play, and choose from the plays of the formation you are in while both teams run to the line. The defense keeps its formation too.
+- A spike costs a down and stops the clock. It cannot be done on fourth down.
+- Kickoffs are from the 35, and from the 20 after a safety. A touchback comes out to the 25. One that goes out of bounds is the other team's 25 yards from where it was kicked. The kicking team may have the ball once it has gone ten yards or the other team has touched it.
+- On fourth down the play-call screen adds the kicks and their fakes, and the calls against them. In the last two minutes of a half, and in overtime, they are there on any down. A missed field goal gives the ball to the other team where it was kicked from, or at the 20 if that is closer to their goal line. A punt into the end zone comes out to the 20.
+- A blocked kick is live. Behind the line either team can pick it up and run; the kicking team still needs the first down.
+- A punt that is dropped belongs to whoever falls on it.
+- Nobody may touch a man who has signalled for a fair catch, and he may not run. His team may try a fair catch kick for three on the next down, even if time has run out in the half.
 - After a touchdown, choose **Extra Point** (a kick, one point) or run any play from the 2 for two points.
 - Failing on fourth down gives the ball to the other team at that spot. An interception is live until the returner is tackled, goes out of bounds or scores.
-- A safety is two points, and the scoring team gets the ball at its own 35.
+- A safety is two points, and the team that gave it up kicks off from its own 20.
 - Level after four quarters: one overtime period, first score wins. Still level at the end of it is a tie.
 
 ## Play designer
@@ -367,9 +405,9 @@ World units are yards. The offense always drives toward -Z. When the ball change
 |---|---|
 | [scripts/core](scripts/core) | Constants, field maths, player and team data, the uniform pattern, the two exhibition teams |
 | [scripts/plays](scripts/plays) | Formations, route shapes, who may run which route, every kind of block, runs and option plays, motion, the built-in and custom playbooks |
-| [scripts/game](scripts/game) | The match state machine, drive rules, the game clock and score, kicking, blocking and tackling rules, and [who blocks whom on a run](scripts/game/run_scheme.gd) |
+| [scripts/game](scripts/game) | The match state machine, drive rules, the game clock and score, [one kick from the snap to the whistle](scripts/game/kick_play.gd) and its [meter](scripts/game/kick_meter.gd), [who is on the field for it](scripts/game/special_teams.gd), blocking and tackling rules, and [who blocks whom on a run](scripts/game/run_scheme.gd) |
 | [scripts/players](scripts/players) | Player movement, the code-built figure and its joints ([figure_ik.gd](scripts/players/figure_ik.gd) aims arms and legs), and [catch_anim.gd](scripts/players/catch_anim.gd), which turns the catch being made into where the head, hands and ball go |
-| [scripts/ai](scripts/ai) | Route running, blocking, pass rush, coverage, pursuit, interception returns, moving before the snap, pitches, CPU play calling (a quarter of its runs are options, an eighth of its passes RPOs, and half of its calls are flipped) |
+| [scripts/ai](scripts/ai) | Route running, blocking, pass rush, coverage, pursuit, returns and kick coverage, moving before the snap, pitches, CPU play calling (a quarter of its runs are options, an eighth of its passes RPOs, and half of its calls are flipped) |
 | [scripts/ball](scripts/ball) | Ball flight, pass leading, catch odds ([catch_resolver.gd](scripts/ball/catch_resolver.gd)), and the catch as the rules see it: where and when each man will get his hands to the ball and what kind of catch that is ([catch_plan.gd](scripts/ball/catch_plan.gd), [catch_state.gd](scripts/ball/catch_state.gd)). None of it needs anything drawn |
 | [scripts/input](scripts/input) | Input bindings per player, button names per controller, the human input provider, and the bot |
 | [scripts/trainer](scripts/trainer) | The skills trainer: a match with a few men in it ([drill_match.gd](scripts/trainer/drill_match.gd)), the drills, their personal bests, and a bot that can do them |
@@ -395,8 +433,10 @@ Adding a play is a few lines in [offense_playbook.gd](scripts/plays/offense_play
 
 ```sh
 godot --headless -s tests/run_tests.gd      # unit tests for the rules and maths
+godot --headless -s tests/special_tests.gd  # the same for the clock and special teams
 godot --headless -s tests/sim_drives.gd     # the bot plays 300 drives; checks the stats look like football
 godot --headless -s tests/sim_games.gd      # two bots play 20 full games; checks they finish and the totals are sane
+godot --headless -s tests/sim_kicks.gd      # kicks and returns by the hundred; checks distances, blocks and returns
 godot --headless -s tests/input_smoke.gd    # plays a practice drive and makes plays in the designer through simulated keyboard and gamepad input
 godot --headless -s tests/game_smoke.gd     # menu, a two-player game on two devices, the defensive designer, one player vs CPU
 godot --headless -s tests/sim_franchise.gd  # leagues of 4, 7, 12 and 32 teams: draft, two seasons, playoffs, rookie draft, saving
@@ -404,11 +444,13 @@ godot --headless -s tests/franchise_smoke.gd  # the franchise screens from new l
 godot --headless -s tests/trainer_smoke.gd  # main menu, a drill, its summary, the next level and back, with the keyboard and then a controller
 ```
 
-The smoke tests run in real time (up to about a minute each) and ignore any real controller that is plugged in. They show the game responds to each device's events; they cannot show that a particular physical controller works.
+The smoke tests run in real time (up to about two minutes each; with `--fixed-fps 60` after `--headless` they take seconds) and ignore any real controller that is plugged in. They show the game responds to each device's events; they cannot show that a particular physical controller works.
 
 The franchise simulation takes `-- --seed=N --sizes=4,12`. Its points-per-team figure is the quick simulation's; compare it with the game simulation's when tuning [quick_sim.gd](scripts/franchise/quick_sim.gd).
 
-The game simulation prints points per team, punts, field goals, extra points, interceptions and returns. Pass `-- --games=N --seed=N --quarter=S --verbose` to vary it.
+The game simulation prints points per team, punts, field goals, extra points, interceptions and returns. Pass `-- --games=N --seed=N --quarter=S --verbose` to vary it. To share the games out between several processes give each `--part` and its own `--from=N`.
+
+The kick simulation takes `-- --kinds=punt,kickoff --n=200 --seed=N`, and `--from=77,67` for the yard lines tries at goal are made from.
 
 The drive simulation prints completion rate, yards per attempt, yards per carry, sack rate, interception rate and the share of drives that score, and fails if any of them leaves a sanity range. Use it when tuning: change a number, run it, see what moved. Pass `-- --drives=N --seed=N` to vary it.
 
@@ -430,7 +472,7 @@ It opens a small window (it has to draw), and prints for each case how far the h
 
 ## Roadmap
 
-Roughly in order: live kickoff and punt returns, penalties and fumbles, timeouts and clock management, changing the play at the line, line stunts, a bigger playbook, injuries, trades and player statistics in the franchise, real models and animation, sound.
+Roughly in order: penalties and fumbles, changing the play at the line, line stunts, a bigger playbook, injuries, trades and player statistics in the franchise, real models and animation, sound.
 
 ## Contributing
 

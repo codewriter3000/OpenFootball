@@ -13,7 +13,7 @@ extends SceneTree
 ##
 ## Takes about half a minute. Exits non-zero on failure.
 
-const TIMEOUT := 100.0
+const TIMEOUT := 160.0
 const PAD := 6
 
 var main: Node
@@ -26,6 +26,7 @@ var bests := ""
 var by_pad := false              # the second time round
 var each := 0                    # which drill, when they are all tried
 var _let_go: Array = []
+var _metered := false
 
 
 func _initialize() -> void:
@@ -233,16 +234,46 @@ func _process(dt: float) -> bool:
 				return false
 			if each >= all.size() * 3:
 				_next("every drill came up at every level")
-				return _finish()
+				each = 0
+				_start_kicks()
+				return false
 			main.call("start_drill", all[each / 3].id, all[each / 3].variants.size() - 1, each % 3)
 			_drill().begun = true
 			_drill()._start_rep()
 			each += 1
 			stage_t = 0.0
+		21:  # A kick in each of the kicking drills, on the keyboard and then on the controller.
+			var k := g.kicking
+			if g.reps.size() > 0:
+				_expect(_metered, "%s: the presses never finished the meter" % g.drill.title)
+				notes.append("%5.1fs  %s, %s: %s" % [t, g.drill.title, "controller" if by_pad else "keyboard", g.reps[0].title])
+				each += 1
+				if each >= 4:
+					return _finish()
+				_start_kicks()
+			elif stage_t > 20.0:
+				_expect(false, "%s: the kick never ended" % g.drill.title)
+				return _finish()
+			elif stage_t > 0.4 and k != null and up.is_empty():
+				_metered = _metered or k.meter.done()
+				var ready := k.stage == KickPlay.Stage.HELD and (k.placed() or g.ball.state == Ball.S.HELD)
+				var due: bool = {KickMeter.Stage.WAIT: ready, KickMeter.Stage.POWER: k.meter.at >= 0.8, KickMeter.Stage.ACCURACY: k.meter.at >= -0.06}.get(k.meter.stage, false)
+				if g.state == FootballMatch.State.PRE_SNAP and fmod(stage_t, 0.3) < 0.03:
+					_expect(KickView.showing(g) == g.begun, "%s: the meter is not showing" % g.drill.title)
+					_press("snap")
+				elif g.state == FootballMatch.State.LIVE and due:
+					_press("snap")
 	if t > TIMEOUT:
 		_expect(false, "timed out")
 		return _finish()
 	return false
+
+
+func _start_kicks() -> void:
+	by_pad = each >= 2
+	_metered = false
+	main.call("start_drill", ["field_goals", "coffin_corner"][each % 2], 0, 0)
+	stage_t = 0.0
 
 
 func _finish() -> bool:

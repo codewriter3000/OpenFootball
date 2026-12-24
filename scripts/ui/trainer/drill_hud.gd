@@ -53,6 +53,14 @@ func _ready() -> void:
 		plays.game = game
 		plays.camera = camera
 		_root.add_child(plays)
+	if game.drill.kicks():
+		var meter := KickView.new()
+		meter.game = game
+		meter.above = 60.0
+		_root.add_child(meter)
+		var aim := KickAim.new()
+		aim.game = game
+		game.get_parent().add_child.call_deferred(aim)
 	if game.drill.sheds():
 		var shed := ShedPrompt.new()
 		shed.game = game

@@ -7,6 +7,7 @@ static func all() -> Array[Drill]:
 	var out: Array[Drill] = [
 		OklahomaDrill.new(), PassDefenseDrill.new(), QbPassingDrill.new(),
 		PocketDrill.new(), DogFightDrill.new(), DbBreakDrill.new(),
+		FieldGoalDrill.new(), CoffinCornerDrill.new(),
 	]
 	return out
 
