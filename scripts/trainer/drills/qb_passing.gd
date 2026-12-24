@@ -8,7 +8,6 @@ const ROUTES := [["slant", "hitch", "out_5", "drag"], ["curl", "in_10", "out_10"
 const TIME := [4.6, 3.9, 3.4]        # seconds to get rid of it, and
 const DEEP_TIME := [0.4, 0.4, 0.4]   # this much longer for a deep one
 const COVER := [0, -12, 4]           # how good the man on him is
-const ON_THE_MONEY := 0.8            # yards from the receiver
 const CATCHABLE := CatchResolver.REACH
 
 var band := 0
@@ -32,6 +31,10 @@ func _init() -> void:
 
 
 func has_routes() -> bool:
+	return true
+
+
+func auto_catch() -> bool:
 	return true
 
 
@@ -154,8 +157,6 @@ func _graded(g: DrillMatch, how: String) -> DrillRep:
 	var touched: bool = st.size() > 0 and g.defense.any(func(d: Player) -> bool: return st.has(d) and d.grab.result == "deflect")
 	if touched:
 		return DrillRep.loss(10.0 * near, "BROKEN UP", because if verdict == PassRead.Verdict.WRONG else "Tight window: he got a hand to it", stats)
-	if _miss <= ON_THE_MONEY and g.defense.is_empty():
-		return DrillRep.win(30.0 + 30.0 * near + choice, "DROPPED", "A good ball: that one is on the receiver", stats)
 	if _miss <= CATCHABLE:
 		return DrillRep.loss(15.0 * near + choice * 0.5, "INCOMPLETE", "%.1f yards off him, with a man on him" % _miss if not g.defense.is_empty() else "%.1f yards off him" % _miss, stats)
 	return DrillRep.loss(0, "OFF TARGET", "%.1f yards from him: let him make his break, and set your feet" % _miss, stats)

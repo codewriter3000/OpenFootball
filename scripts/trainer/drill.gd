@@ -41,6 +41,12 @@ func has_routes() -> bool:
 	return false
 
 
+## True where the throw is what is being practised: the receivers see to the
+## catch by themselves, and there is nothing to press for it.
+func auto_catch() -> bool:
+	return false
+
+
 ## Who runs the offense when the person does not. Null = nobody.
 func cpu_offense() -> InputProvider:
 	return null

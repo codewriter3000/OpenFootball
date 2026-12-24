@@ -41,6 +41,10 @@ func has_routes() -> bool:
 	return true
 
 
+func auto_catch() -> bool:
+	return true
+
+
 func line_up(g: DrillMatch) -> void:
 	dodged = 0
 	_near = {}

@@ -23,6 +23,7 @@ const GRADE_COLORS := [Color(1, 1, 1), Color(1.0, 0.55, 0.3), Color(1.0, 0.92, 0
 
 var game: FootballMatch
 var camera: Camera3D
+var catching := true         # false where the catch is not the person's to make: nothing is shown for it
 
 
 func _ready() -> void:
@@ -65,7 +66,8 @@ func _draw() -> void:
 	if human != null:
 		style = human.style()
 	if _in_the_air():
-		_draw_catch(style)
+		if catching:
+			_draw_catch(style)
 		return
 	_draw_option(human)
 	if not _showing():

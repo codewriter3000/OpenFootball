@@ -44,6 +44,7 @@ func _ready() -> void:
 		var icons := ReceiverIcons.new()
 		icons.game = game
 		icons.camera = camera
+		icons.catching = not game.drill.auto_catch()
 		_root.add_child(icons)
 	_build_top()
 	_build_banner()

@@ -335,6 +335,24 @@ func _watch_rush() -> void:
 	super()
 
 
+## In a throwing drill a button pressed with the ball in the air is not a catch.
+func _call_catch(style: int) -> void:
+	if not drill.auto_catch():
+		super(style)
+
+
+## And a ball that gets to a receiver with nobody on him is caught: what
+## becomes of it there is not the passer's doing.
+func _resolve_arrival(spot: Vector3, recv_first: bool) -> void:
+	var recv := ball.target
+	if drill.auto_catch() and recv != null and recv.act == Player.Act.FREE \
+			and FieldGeo.hdist(recv.position, spot) <= CatchResolver.REACH and CatchResolver.pressure(spot, defense) <= 0.0:
+		_note("ball arrives: caught, with nobody on him")
+		_complete_catch(recv)
+		return
+	super(spot, recv_first)
+
+
 func _read(q: Player) -> void:
 	if not own_eyes:
 		super(q)
