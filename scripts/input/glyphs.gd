@@ -30,6 +30,7 @@ const NAMES := {
 	"move": ["WASD / arrows", "Left stick", "Left stick"],
 	"juke": ["Q / E", "Right stick", "Right stick"],
 	"pocket": ["Q / E", "Right stick", "Right stick"],
+	"pocket_step": ["WASD / arrows (no sprint)", "Right stick", "Right stick"],
 	"flick": ["Q / E", "Flick right stick", "Flick right stick"],
 	"strafe": ["Space", "LT", "L2"],
 	"hitstick": ["J", "X / flick right stick", "Square / flick right stick"],

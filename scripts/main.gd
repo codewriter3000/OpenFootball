@@ -47,6 +47,7 @@ var _seed := -1
 var _overhead := false
 var _drill := ""
 var _bests: TrainerRecords
+var _pad := -1                   # the controller in use, or -1 for the keyboard
 var _side := ""
 var _level := 0
 
@@ -95,6 +96,15 @@ func _ready() -> void:
 		start({"mode": start_mode, "devices": devices, "team": human_team, "quarter": quarter_len})
 	else:
 		show_menu()
+
+
+## Remembers what the person used last in the menus, so that a drill's
+## explanation names the buttons of that device from the start.
+func _input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton and InputSetup.hears(e):
+		_pad = e.device
+	elif e is InputEventKey:
+		_pad = -1
 
 
 func _build_menus() -> void:
@@ -190,6 +200,11 @@ func start_drill(id: String, variant: int = 0, level: int = 0) -> void:
 		var bot := DrillBot.new()
 		bot.rng.seed = g.rng.randi()
 		g.you = bot
+	else:
+		var person := HumanInput.new()
+		person.using_gamepad = _pad >= 0
+		person.last_pad = maxi(_pad, 0)
+		g.you = person
 	game = g
 	field = Field.new()
 	field.name = "Field"

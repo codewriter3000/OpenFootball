@@ -34,7 +34,7 @@ func _init() -> void:
 	about = "Rushers come at you from every side, one after another, and nobody blocks them. Every receiver is covered until one of them comes open, and it is not the same one twice. Watch the rush and the field together."
 	variants = [{"id": "passer", "name": "Quarterback", "defense": false,
 		"goal": "Stay on your feet until somebody comes open, then hit him. Small steps to move off the spot, and a sidestep away from the man who is about to get you.",
-		"controls": [["Snap", "snap"], ["Step in the pocket", "pocket"], ["Sidestep", "flick"], ["Escape", "move"], ["Throw", "throw"], ["Throw it away", "away"]]}]
+		"controls": [["Snap", "snap"], ["Step in the pocket", "pocket_step"], ["Sidestep", "flick"], ["Escape", "move"], ["Throw", "throw"], ["Throw it away", "away"]]}]
 
 
 func line_up(g: DrillMatch) -> void:

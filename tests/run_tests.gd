@@ -21,6 +21,9 @@ func _initialize() -> void:
 	var picking := not only.is_empty()
 	var ran := 0
 	for t: String in [
+		"test_drills_are_won_and_lost", "test_drill_levels_matter", "test_drill_sets", "test_drill_leaves_ratings_alone",
+		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names",
+		"test_trainer_records",
 		"test_field_geometry", "test_drive_first_down", "test_drive_turnover_on_downs",
 		"test_drive_touchdown_and_goal_to_go", "test_drive_safety_and_interception",
 		"test_drive_incomplete_and_hash", "test_playbooks_are_legal", "test_defense_alignment",
@@ -13486,3 +13489,216 @@ func test_run_bands_hold() -> void:
 	var front := int(tk.get("LB", 0)) + int(tk.get("DL", 0))
 	_ok(all > 0 and front >= all * RUN_FRONT, "the linebackers and the line make at least %.0f in a hundred of the tackles (%d of %d)" % [RUN_FRONT * 100.0, front, all])
 	_ok(all > 0 and int(tk.get("S", 0)) <= all * RUN_DEEP, "and the safeties no more than %.0f (%d of %d)" % [RUN_DEEP * 100.0, int(tk.get("S", 0)), all])
+
+
+# ------------------------------------------------------- the skills trainer
+
+## A drill with a bot at the controls, lined up for its first rep.
+func _drill(id: String, variant: int, level: int, reps: int, react: float = 0.25, idle: bool = false, fooled: float = 0.0) -> DrillMatch:
+	var g := DrillMatch.new()
+	g.visual = false
+	g.manual_step = true
+	g.rng.seed = 77
+	g.drill = DrillCatalog.make(id, variant, level)
+	g.drill.reps = reps
+	var bot := DrillBot.new(react, idle)
+	bot.fooled = fooled
+	bot.rng.seed = 5
+	g.you = bot
+	root.add_child(g)
+	g.setup()
+	g.post_time = 0.0
+	return g
+
+
+func _play_set(g: DrillMatch) -> void:
+	for i in g.drill.reps * 1500:
+		g.step(1.0 / 60.0)
+		if g.state == FootballMatch.State.GAME_OVER:
+			return
+
+
+## Reps won out of `reps`.
+func _drill_wins(id: String, variant: int, level: int, reps: int, react: float = 0.25, idle: bool = false) -> int:
+	var g := _drill(id, variant, level, reps, react, idle)
+	_play_set(g)
+	_ok(g.reps.size() == reps and g.state == FootballMatch.State.GAME_OVER, "%s: every rep of the set came to an end (%d of %d)" % [g.drill.key(), g.reps.size(), reps])
+	_ok(g.reps.all(func(r: DrillRep) -> bool: return r.title != "" and r.points >= 0 and r.points <= 100), "%s: every rep says how it came out, for 0 to 100 points" % g.drill.key())
+	var n := g.wins()
+	g.free()
+	return n
+
+
+func test_drills_are_won_and_lost() -> void:
+	_ok(DrillCatalog.all().size() == 6, "there are six drills")
+	for d: Drill in DrillCatalog.all():
+		for v in d.variants.size():
+			var won := 0
+			for level in 3:
+				won += _drill_wins(d.id, v, level, 12, 0.4)
+			_ok(won > 0, "%s as the %s can be won (%d of 36)" % [d.title, d.variants[v]["name"], won])
+			_ok(won < 36, "and lost")
+			var nothing := _drill_wins(d.id, v, 1, 12, 0.4, true)
+			_ok(nothing <= 6, "%s as the %s is not won by doing nothing (%d of 12)" % [d.title, d.variants[v]["name"], nothing])
+
+
+## The same hands do worse at the hardest level than at the easiest.
+func test_drill_levels_matter() -> void:
+	for d: Drill in DrillCatalog.all():
+		for v in d.variants.size():
+			var easy := _drill_wins(d.id, v, 0, 30, 0.5)
+			var hard := _drill_wins(d.id, v, 2, 30, 0.5)
+			_ok(hard <= easy - 4, "%s as the %s: Rookie is won more often than All-Pro (%d and %d of 30)" % [d.title, d.variants[v]["name"], easy, hard])
+
+
+func test_drill_sets() -> void:
+	var g := _drill("oklahoma", 1, 0, 3)
+	var bot := g.you
+	g.you = InputProvider.new()
+	g.def_input = g.you
+	for i in 300:
+		g.step(1.0 / 60.0)
+	_ok(g.state == FootballMatch.State.PRE_SNAP and not g.begun, "the first rep waits until somebody starts it")
+	g.you = bot
+	g.def_input = bot
+	for i in 600:
+		g.step(1.0 / 60.0)
+		if g.reps.size() == 1 and g.state == FootballMatch.State.LIVE:
+			break
+	_ok(g.reps.size() == 1 and g.state == FootballMatch.State.LIVE, "the second rep starts by itself on the computer's count")
+	g.restart()
+	_ok(g.reps.is_empty() and g.score() == 0 and g.state == FootballMatch.State.PRE_SNAP and not g.begun, "starting again in the middle of a rep goes back to the first at once")
+	_play_set(g)
+	_ok(g.reps.size() == 3 and g.state == FootballMatch.State.GAME_OVER, "and the set can then be played out")
+	var sum := 0
+	for r: DrillRep in g.reps:
+		sum += r.points
+	_ok(g.score() == sum, "its score is the points of its reps")
+	_ok(is_nan(g.average("nothing")) and not is_nan(g.average("yards")), "averages are only given for what was measured")
+	g.free()
+	var a := DrillMatch.squads()
+	var b := DrillMatch.squads()
+	_ok(a[1].roster["CB1"].to_dict() == b[1].roster["CB1"].to_dict(), "it is always the same men, so that bests can be compared")
+
+
+func test_drill_leaves_ratings_alone() -> void:
+	for id: String in ["oklahoma", "pocket", "pass_defense"]:
+		var g := _drill(id, 0, 0, 2)
+		var was: Array = []
+		for t: TeamData in g.teams:
+			for role: String in t.roster:
+				was.append(t.roster[role].to_dict())
+		_play_set(g)
+		var now: Array = []
+		for t: TeamData in g.teams:
+			for role: String in t.roster:
+				now.append(t.roster[role].to_dict())
+		_ok(was == now, "%s: the level changes how good a man is for the drill, not his ratings" % id)
+		g.free()
+
+
+## His head can lie; his shoulders only ever turn to the man he will throw to.
+func test_break_drill_looks() -> void:
+	for level in 3:
+		var g := _drill("db_break", 0, level, 12, 0.2)
+		var d: DbBreakDrill = g.drill
+		var fakes := 0
+		var pumps := 0
+		var square := true
+		var turned := true
+		var ringed := false
+		var last_look := Vector2(-1.0, 0.0)
+		var right_man := true
+		for i in 12 * 1500:
+			g.step(1.0 / 60.0)
+			if g.state == FootballMatch.State.GAME_OVER:
+				break
+			if g.state != FootballMatch.State.LIVE:
+				continue
+			ringed = ringed or not d.props(g).is_empty()
+			if g.phase == FootballMatch.Phase.QB:
+				var kind: int = d.looking(g)[1]
+				if kind == DbBreakDrill.Look.REAL:
+					if g.time < d.look_at + 0.03:
+						continue         # he turns on the next tick
+					var side := signf((g.receivers[d.target] as Player).position.x)
+					turned = turned and absf(g.qb.look_yaw) >= 0.7 and absf(g.qb.look_body) >= 0.6 and signf(g.qb.look_body) == signf(g.qb.look_yaw) and signf(g.qb.look_yaw) == -side
+				else:
+					square = square and g.qb.look_body == 0.0
+					if kind != DbBreakDrill.Look.AHEAD and last_look.x != float(d.looks.find(d.looking(g))):
+						last_look.x = float(d.looks.find(d.looking(g)))
+						fakes += 1
+						pumps += 1 if kind == DbBreakDrill.Look.PUMP else 0
+			elif g.ball.state == Ball.S.PASS and g.ball.target != null:
+				right_man = right_man and g.ball.target == g.receivers[d.target]
+		_ok(turned, "level %d: on the real look his head and shoulders both turn to that side" % level)
+		_ok(square, "level %d: his shoulders stay square until then" % level)
+		_ok(right_man, "level %d: and that is who he throws to" % level)
+		_ok((fakes > 0) == (level > 0), "level %d: %d fakes" % [level, fakes])
+		_ok(level == 2 or pumps == 0, "pump fakes are kept for All-Pro")
+		_ok(ringed == (level == 0), "level %d: the ground %s who it is" % [level, "shows" if level == 0 else "does not show"])
+		g.free()
+
+
+func test_break_drill_going_early() -> void:
+	var idle := _drill("db_break", 0, 0, 4, 0.2, true)
+	_play_set(idle)
+	_ok(idle.reps.all(func(r: DrillRep) -> bool: return r.early and not r.won and r.points == 0), "a man who never gets into his backpedal has given it up: it does not count")
+	idle.free()
+	var keen := _drill("db_break", 0, 0, 6, -0.3)
+	_play_set(keen)
+	_ok(keen.reps.all(func(r: DrillRep) -> bool: return r.early and not r.won), "breaking before the look does not count")
+	keen.free()
+	var biting := _drill("db_break", 0, 2, 8, 0.2, false, 1.0)
+	_play_set(biting)
+	_ok(biting.reps.all(func(r: DrillRep) -> bool: return r.early and r.why.contains("shoulders")), "nor does going for a fake, and he is told what gave it away")
+	biting.free()
+	var fair := _drill("db_break", 0, 2, 8, 0.2)
+	_play_set(fair)
+	_ok(fair.reps.all(func(r: DrillRep) -> bool: return absf(float(r.stats.get("reaction", -1.0)) - 0.2) < 0.1), "the time from the look to the break is measured")
+	fair.free()
+
+
+func test_drill_pass_choice() -> void:
+	var g := _drill("qb_passing", 0, 1, 12, 0.1)
+	_play_set(g)
+	_ok(g.average("choice") > 80.0, "taking the pass that fits is marked as right (%.0f)" % g.average("choice"))
+	g.free()
+	var margins: Array[float] = [0.35, 0.1, -0.5]
+	var values: Array[float] = [0.4, 0.3, -0.3]
+	var r := {"margins": margins, "values": values, "best": 0, "dist": 15.0}
+	_ok(PassRead.judge(r, FC.LOB) == PassRead.Verdict.RIGHT and PassRead.judge(r, FC.TOUCH) == PassRead.Verdict.FINE and PassRead.judge(r, FC.BULLET) == PassRead.Verdict.WRONG, "the best pass is right, one nearly as good is fine, the rest are wrong")
+	_ok(PassRead.because(r, FC.BULLET).contains("lob goes over him"), "a pass that does not fit comes with the reason")
+
+
+func test_drill_controls_have_names() -> void:
+	for d: Drill in DrillCatalog.all():
+		_ok(d.about != "" and d.reps > 0, "%s says what it is" % d.title)
+		for v: Dictionary in d.variants:
+			_ok(v["goal"] != "", "%s: the %s is told how to win" % [d.title, v["name"]])
+			for row: Array in v["controls"]:
+				_ok(Glyphs.NAMES.has(row[1]), "%s: '%s' has a button name on every device" % [d.title, row[0]])
+
+
+func test_trainer_records() -> void:
+	var path := OS.get_cache_dir().path_join("open_football_trainer_%d.json" % OS.get_process_id())
+	var r := TrainerRecords.new(path)
+	r.load_file()
+	_ok(r.best("a/b/0").is_empty() and r.problem == "", "no file is no bests")
+	_ok(not r.hand_in("a/b/0", 0, 0, 8), "a set with nothing in it is not a best")
+	_ok(r.hand_in("a/b/0", 400, 5, 8), "the first set with points is")
+	_ok(not r.hand_in("a/b/0", 400, 6, 8) and not r.hand_in("a/b/0", 300, 8, 8), "the same or fewer points is not")
+	_ok(r.hand_in("a/b/1", 100, 1, 8), "every level has its own")
+	var again := TrainerRecords.new(path)
+	again.load_file()
+	_ok(again.best("a/b/0") == {"points": 400, "wins": 5, "reps": 8} and int(again.best("a/b/1")["points"]) == 100, "they are there the next time")
+	for bad: String in ["{ not json", "[1, 2]", "{\"best\": 3}"]:
+		var f := FileAccess.open(path, FileAccess.WRITE)
+		f.store_string(bad)
+		f.close()
+		var x := TrainerRecords.new(path)
+		x.load_file()
+		_ok(x.best("a/b/0").is_empty() and x.problem != "" and FileAccess.get_file_as_string(path + ".damaged") == bad, "a damaged file is put aside, not written over")
+	for p: String in [path, path + ".damaged", path + ".new"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)

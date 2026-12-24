@@ -305,7 +305,7 @@ func _wants_to_start() -> bool:
 	var pressed := you.snap_pressed() or you.confirm_pressed()
 	if drill.on_count() and begun:
 		return state_t >= _count
-	return pressed and state_t > 0.3
+	return pressed and state_t > 0.12
 
 
 ## Told apart from the match's own, which would look for a man to give the
