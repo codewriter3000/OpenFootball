@@ -52,9 +52,10 @@ const TITLES := {
 const REST := "_rest"            # where an entry keeps the parts of itself that were not understood
 const KEPT := " It stays in the file as it is."
 
-## The run fits that can be picked for a man by hand, and how he takes on a block there.
-const FIT_KINDS := ["gap", "two_gap", "force", "fold", "cutback", "bcr", "alley", "deep", "man_first"]
-const FIT_TAKES := ["spill", "box", "dent"]
+## The run fits that can be picked for a man by hand, and how he takes on a
+## block there: RunFits says which there are, since it is what plays them.
+const FIT_KINDS := RunFits.KIND_NAMES
+const FIT_TAKES := RunFits.TAKE_NAMES
 
 var path := DEFAULT_PATH
 var formations: Array[Dictionary] = []    # {name, positions}

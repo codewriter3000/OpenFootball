@@ -23,7 +23,6 @@ const PLACE_MAN := "man"        # he lines up across from the man he covers
 const OVER_MIN_DEPTH := 1.8     # a man lined up over his man is never nearer the line than this,
 const OVER_MAX_DEPTH := 9.0     # or further off it than this,
 const OVER_SHADE := 0.5         # and stands this far inside him
-const STRENGTH_MIN_X := 2.8     # a receiver counts toward a side only outside the tackles
 
 var id := ""          # what the call is known by, whatever it is called: the same from one game to the next
 var name := ""
@@ -129,12 +128,9 @@ static func mirror_tech(t: String) -> String:
 
 
 ## A run fit on the other side of the ball: the same job in the gap across
-## from it.
+## from it (see RunFits, which owns what a fit is).
 static func mirror_fit(f: Dictionary) -> Dictionary:
-	var out := f.duplicate(true)
-	if out.has("gap"):
-		out["gap"] = -int(out["gap"])
-	return out
+	return RunFits.mirror_fit(f)
 
 
 ## How a man lines up across from the receiver he covers: the entry `align`
@@ -226,19 +222,10 @@ func _seat_techniques(spots: Dictionary, off: PlayData, notes: Array[String]) ->
 
 ## The offense's strong side: 1 for its right, -1 for its left, 0 when neither
 ## is. It is the side with a tight end on the line; with one on both sides or
-## on neither, the side with more receivers outside the tackles.
+## on neither, the side with more receivers outside the tackles. The run fits
+## go by the same side (see RunFits.strength).
 static func strength(off_positions: Dictionary) -> int:
-	var left := RushFront.has_tight_end(-1.0, off_positions)
-	var right := RushFront.has_tight_end(1.0, off_positions)
-	if left != right:
-		return 1 if right else -1
-	var lean := 0
-	for role: String in Formations.ELIGIBLE:
-		if off_positions.has(role):
-			var x: float = (off_positions[role] as Vector2).x
-			if absf(x) > STRENGTH_MIN_X:
-				lean += 1 if x > 0.0 else -1
-	return signi(lean)
+	return RunFits.strength(off_positions)
 
 
 ## Whether the call is set to the other side against this play. One whose

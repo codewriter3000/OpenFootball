@@ -121,6 +121,7 @@ func _add_panel(root: Control, who: InputProvider, where: int) -> void:
 	pcs.game = game
 	pcs.who = who
 	pcs.where = where
+	pcs.book = book
 	root.add_child(pcs)
 	pcs.build()
 	pcs.designer_requested.connect(func(defense: bool) -> void: _designer.open(defense))

@@ -68,6 +68,7 @@ func _initialize() -> void:
 		"test_play_telemetry", "test_contact_and_the_box", "test_sim_report",
 		"test_copy_carries_every_field", "test_def_double_mirror", "test_place_and_rebox",
 		"test_stunt_package_rules", "test_overlay_seam", "test_play_groups",
+		"test_signature_sees_formation", "test_call_screen_levels",
 		"test_weights_sum_to_one", "test_new_ratings_follow_the_old", "test_seeded_teams_unchanged",
 		"test_shift_response_held", "test_newer_save_is_not_opened", "test_v3_franchise_overalls",
 		"test_home_and_away_are_even", "test_deleting_a_league_takes_its_copies",
@@ -84,6 +85,9 @@ func _initialize() -> void:
 		"test_blocks_find_a_man_against_the_new_fronts",
 		"test_reseated_presets_stay_close", "test_every_preset_has_technique_and_gap",
 		"test_strength_at_the_line",
+		"test_keys_are_observable", "test_hats", "test_pull_and_flow", "test_block_on", "test_keys_remember",
+		"test_fit_tables", "test_fits_cover_every_gap", "test_fit_override_warns", "test_blitz_fits",
+		"test_fits_follow_motion", "test_fits_are_pure",
 	]:
 		if picking and t not in only:
 			continue
@@ -8805,6 +8809,358 @@ func test_play_groups() -> void:
 	var st := PlayGroups.build([kicks], [], Formations.built_in())
 	_ok(st.size() == 1 and String(st[0]["key"]).begins_with("b:") and st[0]["positions"] == kicks.positions, "a built-in play from a formation that is not on the list still has a built-in group")
 
+	# Calls of one name are each with their own front, so asking for the front
+	# first tells them apart.
+	var fronts := PlayGroups.build(DefensePlaybook.for_people(), [], DefFormations.built_in())
+	var homes := {}
+	var held := 0
+	var at_home := true
+	for grp: Dictionary in fronts:
+		var names := {}
+		for d: DefPlayData in grp["plays"]:
+			held += 1
+			at_home = at_home and grp["key"] == "b:" + d.formation.to_lower() and grp["label"] == d.formation
+			names[d.name] = true
+			if d.name not in homes:
+				homes[d.name] = []
+			(homes[d.name] as Array).append(grp["key"])
+		_ok(names.size() == (grp["plays"] as Array).size(), "%s has no two calls of one name" % grp["label"])
+	_ok(fronts.size() == DefFormations.built_in().size() and held == DefensePlaybook.for_people().size() and at_home, "every built-in call is under the front it lines up in (%d calls, %d fronts)" % [held, fronts.size()])
+	_ok((homes["Cover 3"] as Array).size() >= 3 and (homes["Cover 1 Man"] as Array).size() >= 3, "the calls that share a name are in as many fronts %s" % [homes["Cover 3"]])
+
+	# A front of the player's own says it is theirs only when the game has one
+	# of that name.
+	var theirs: Array = []
+	for row: Array in [["Stack", "Under Front"], ["Stack", "4-3 Under"]]:
+		var d := DefPlayData.new()
+		d.name = row[0]
+		d.formation = row[1]
+		d.src = "own"
+		d.own = true
+		d.positions = DefFormations.base()
+		theirs.append(d)
+	var both := PlayGroups.build(DefensePlaybook.for_people() + theirs, [DefFormations.make("Under Front", DefFormations.base()), DefFormations.make("4-3 Under", DefFormations.base())], DefFormations.built_in())
+	var labels := {}
+	for grp: Dictionary in both:
+		labels[grp["key"]] = grp["label"]
+	_ok(labels.get("own:under front") == "Under Front (yours)" and labels.get("own:4-3 under") == "4-3 Under" and labels.get("b:under front") == "Under Front", "a front is marked as theirs only where the name is the game's too %s" % [labels])
+	_ok(both[both.size() - 2]["plays"] == [theirs[0]] and both[both.size() - 1]["plays"] == [theirs[1]], "and two calls of one name in two of their fronts are two groups")
+
+
+## A play-call panel for `who` in `g`, offering what is in `book`.
+func _call_panel(g: FootballMatch, who: InputProvider, book: CustomPlaybook, where: int) -> PlayCallScreen:
+	var scr := PlayCallScreen.new()
+	scr.game = g
+	scr.who = who
+	scr.where = where
+	scr.book = book
+	root.add_child(scr)
+	scr.build()
+	return scr
+
+
+## What a panel's cards are called, in order.
+func _card_names(scr: PlayCallScreen) -> Array:
+	return scr._items.map(func(it: Variant) -> String: return String(it["label"]) if it is Dictionary else String(it.name))
+
+
+## One press on a panel, once its cards have settled.
+func _tap_panel(scr: PlayCallScreen, action: String) -> void:
+	scr._cool = 0.0
+	scr.press(action)
+
+
+## Puts a panel's cursor on the card of that name.
+func _put_on(scr: PlayCallScreen, card: String) -> void:
+	var at := _card_names(scr).find(card)
+	_ok(at >= 0, "there is a card for %s among %s" % [card, _card_names(scr)])
+	scr._select(maxi(at, 0))
+
+
+## The cards are made again whenever what they show would be different: the
+## side of the ball, formations or plays, the kicks on offer, and which play is
+## in which formation. Names alone do not say that.
+func test_signature_sees_formation() -> void:
+	var made: Array[PlayData] = []
+	for row: Array in [["x.slants", "Slants"], ["x.dive", "Dive"]]:
+		var p := PlayData.new()
+		p.id = row[0]
+		p.name = row[1]
+		p.formation = "Shotgun"
+		made.append(p)
+	var gun := [{"key": "b:shotgun", "label": "Shotgun", "positions": {}, "plays": [made[0], made[1]]}]
+	var split := [
+		{"key": "b:shotgun", "label": "Shotgun", "positions": {}, "plays": [made[0]]},
+		{"key": "own:trips", "label": "Trips", "positions": {}, "plays": [made[1]]},
+	]
+	var turned := [{"key": "b:shotgun", "label": "Shotgun", "positions": {}, "plays": [made[1], made[0]]}]
+	var plays_level: int = PlayCallScreen.Level.PLAYS
+	var base := PlayCallScreen.sign_of(false, plays_level, "", gun)
+	_ok(base == PlayCallScreen.sign_of(false, plays_level, "", gun.duplicate(true)), "the same cards sign the same")
+	_ok(PlayCallScreen.sign_of(false, plays_level, "", split) != base, "a play that moves to another formation is seen, though no name or id has changed")
+	_ok(PlayCallScreen.sign_of(false, plays_level, "", turned) != base, "and so is one that changes places")
+	_ok(PlayCallScreen.sign_of(true, plays_level, "", gun) != base, "the other side of the ball is other cards")
+	_ok(PlayCallScreen.sign_of(false, PlayCallScreen.Level.FORMATIONS, "", gun) != base, "so are the formations and the plays of one")
+	_ok(PlayCallScreen.sign_of(false, plays_level, "special.punt,special.field_goal", gun) != base and PlayCallScreen.sign_of(false, plays_level, "try", gun) != base, "and a down with kicks on offer, or a try")
+
+	# On a panel in a game.
+	InputSetup.ensure()
+	var a := HumanInput.new()
+	var b := HumanInput.new()
+	var g := _game(5, a, b)
+	g.state_t = 1.0
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var scr := _call_panel(g, a, book, PlayCallScreen.Where.CENTRE)
+	var was := scr._signature
+	_ok(scr._sign() == was and was.begins_with("O|%d|" % PlayCallScreen.Level.FORMATIONS), "a panel that has just been laid out is up to date (%s)" % was.left(40))
+	_ok(book.save_formation("Trips", _trips()) == "" and book.save_play("Slants", "Trips", _trips(), _routes()) == "", "a second Slants, in a formation of their own")
+	g.plays = OffensePlaybook.with_saved(book.play_data())
+	_ok(scr._sign() != was, "a play of an old name in a new formation changes the cards")
+	scr.rebuild()
+	var with_trips := scr._signature
+	_ok(scr._sign() == with_trips and "own:trips=own:own\ntrips\nslants" in with_trips and "shotgun.slants" in with_trips, "each formation is there with the ids of its plays")
+	_ok(book.save_formation("Bunch", _bunch()) == "" and book.save_play("Slants", "Bunch", _bunch(), _routes(), CustomPlaybook.key("own", "Trips", "Slants")) == "", "the play is moved to another formation")
+	g.plays = OffensePlaybook.with_saved(book.play_data())
+	_ok(scr._sign() != with_trips and _named_in(g.plays, "Slants").size() == 2, "the cards change again, with the names as they were")
+	scr.rebuild()
+	var settled := scr._signature
+	_spot(g, 60.0, 4)
+	_ok(scr._sign() != settled, "fourth down, with a punt and a field goal on offer, changes them")
+	_spot(g, 60.0, 1)
+	_ok(scr._sign() == settled, "and first down changes them back")
+	scr.press("move_right")
+	_ok(scr._sign() == settled, "moving the cursor changes nothing")
+	_tap_panel(scr, "confirm")
+	_ok(scr.level() == PlayCallScreen.Level.PLAYS and scr._signature != settled and scr._sign() == scr._signature, "opening a formation does, and the panel knows it has")
+	g.input = b
+	g.def_input = a
+	_ok(scr._sign() != scr._signature and scr._sign().begins_with("D|"), "and so does going over to defense")
+	scr.free()
+	g.queue_free()
+	_remove_playbook(path)
+
+
+## The panel asks for the formation, then the play: what each press does at
+## each of the two, for both sides of the ball.
+func test_call_screen_levels() -> void:
+	InputSetup.ensure()
+	var forms: int = PlayCallScreen.Level.FORMATIONS
+	var plays_level: int = PlayCallScreen.Level.PLAYS
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var nickel := _moved(DefFormations.base(), {"FS": Vector2(0.0, 18.0), "SS": Vector2(6.0, 5.0)})
+	_ok(book.save_formation("Trips", _trips()) == "" and book.save_play("Mesh", "Trips", _trips(), _routes()) == "" and book.save_play("Mesh", "Shotgun", Formations.shotgun(), _routes({"X": "curl"})) == "", "two plays called Mesh, in two formations")
+	_ok(book.save_def_formation("Big Nickel", nickel) == "" and book.save_def_play("Cover 3", "Big Nickel", nickel, _jobs()) == "", "and a Cover 3 in a front of their own")
+	var a := HumanInput.new()
+	var b := HumanInput.new()
+	var g := _game(9, a, b)
+	g.plays = OffensePlaybook.with_saved(book.play_data())
+	g.user_def_plays = DefensePlaybook.with_saved(book.def_play_data())
+	var off := _call_panel(g, a, book, PlayCallScreen.Where.LEFT)
+	var def := _call_panel(g, b, book, PlayCallScreen.Where.RIGHT)
+	_ok(not off.on_defense() and def.on_defense(), "one panel is the offense's and one the defense's")
+
+	# Formations first.
+	_ok(off.level() == forms and _card_names(off) == ["Singleback", "Shotgun", "Trips"] and off.selected == 0, "the offense is offered its formations: the game's, then theirs %s" % [_card_names(off)])
+	_ok(off.cards.size() == off._items.size() and off.arts.size() == off.cards.size(), "one card each, with a picture")
+	_ok(off.arts[1].play != null and off.arts[1].play.positions == Formations.shotgun() and off.arts[1].play.assign.is_empty(), "a formation's picture is where it lines up, with no play drawn on it")
+	var gun_plays := _named_in(g.plays, "Mesh").size() + OffensePlaybook.for_people().filter(func(p: PlayData) -> bool: return p.formation == "Shotgun").size() - 1
+	_ok(off._tag(off._items[1]) == "%d plays" % gun_plays and off._tag(off._items[2]) == "1 play", "and each says how many plays it holds (%s, %s)" % [off._tag(off._items[1]), off._tag(off._items[2])])
+	_ok(def.level() == forms and _card_names(def) == DefFormations.built_in().keys() + ["Big Nickel"], "the defense is offered its fronts the same way %s" % [_card_names(def)])
+	_ok(def.arts[0].def_play != null and def.arts[0].shown_positions() == DefFormations.base(), "drawn as they stand")
+	_ok("Inside Zone" in off.blurb.text and "Enter" in off.blurb.text, "under the cards: the plays in the formation the cursor is on, and the buttons (%s)" % off.blurb.text)
+
+	# Nothing can be picked in the first moments, while the last play's presses die away.
+	g.state_t = 0.1
+	_tap_panel(off, "confirm")
+	_tap_panel(off, "designer_next")
+	_ok(off.level() == forms and off.selected == 0, "a press as the panel comes up picks nothing and steps nowhere")
+	g.state_t = 1.0
+
+	# Stepping, opening, and the press that opens not calling as well.
+	off.press("move_right")
+	_ok(off.selected == 1 and def.selected == 0, "moving one panel's cursor leaves the other's alone")
+	_tap_panel(off, "designer_next")
+	_ok(off.selected == 2 and off.level() == forms, "the next-formation button steps the cursor among the formations")
+	_tap_panel(off, "designer_next")
+	_tap_panel(off, "designer_prev")
+	_ok(off.selected == 2, "round the end and back")
+	_tap_panel(off, "designer_prev")
+	_tap_panel(off, "btn_east")
+	_ok(off.selected == 1 and off.level() == forms and not off.back(), "back does nothing where there is nowhere to go back to")
+	_tap_panel(off, "confirm")
+	_ok(off.level() == plays_level and off.open_group() == "b:shotgun" and g.pending_play == null, "confirm on a formation opens it and calls nothing")
+	_ok(_card_names(off).size() == gun_plays and off._items.all(func(p: Variant) -> bool: return p is PlayData and p.formation == "Shotgun"), "its plays are the cards now")
+	_ok(off.selected == 0 and off._cool > 0.0 and not off._crumb.disabled and off._crumb.text == PlayCallScreen.BACK and off._trail.text.begins_with("Shotgun"), "the way back is offered, and it says where they are (%s)" % off._trail.text)
+	_ok(off._tag(off._items[0]) == PlayCallScreen.kind_label(off._items[0]), "a play's card does not say its formation again (%s)" % off._tag(off._items[0]))
+	off.press("confirm")
+	_ok(g.pending_play == null and off.level() == plays_level, "the press that opened it cannot call a play as well")
+	off.press("btn_east")
+	_ok(off.level() == plays_level, "nor go straight back")
+	g.state_t = 0.1
+	_tap_panel(off, "btn_east")
+	_tap_panel(off, "designer_next")
+	off._on_crumb()
+	_ok(off.level() == plays_level and off.open_group() == "b:shotgun", "and a button still down from the last play does not leave the formation")
+	g.state_t = 1.0
+	off.press("move_right")
+	_ok(off.selected == 1, "though the cursor moves at once")
+
+	# Back, and from formation to formation.
+	_tap_panel(off, "btn_east")
+	_ok(off.level() == forms and off.selected == 1 and off._crumb.disabled, "back shows the formations again, with the cursor on the one that was open")
+	_tap_panel(off, "confirm")
+	_ok(off.level() == plays_level and off.selected == 1, "opened again, the cursor is where it was left")
+	_put_on(off, "Mesh")
+	var gun_mesh := off.selected
+	_tap_panel(off, "designer_next")
+	_ok(off.open_group() == "own:trips" and _card_names(off) == ["Mesh"] and off._trail.text.begins_with("Trips"), "the next-formation button turns to the next formation's plays %s" % [_card_names(off)])
+	_tap_panel(off, "designer_next")
+	_ok(off.open_group() == "b:singleback", "round the end to the first")
+	_tap_panel(off, "designer_prev")
+	_tap_panel(off, "designer_prev")
+	_ok(off.open_group() == "b:shotgun" and off.selected == gun_mesh, "and back, to the play the cursor was on there")
+	off._cool = 0.0
+	off._on_crumb()
+	_ok(off.level() == forms, "the button over the cards goes back for whoever has the mouse")
+	var mouse := InputEventMouseMotion.new()
+	off._on_card_input(mouse, 2)
+	_ok(off.selected == 1, "a card that turns up under a mouse lying still does not take the cursor")
+	mouse.relative = Vector2(2.0, 1.0)
+	off._on_card_input(mouse, 2)
+	_ok(off.selected == 2 and off.level() == forms, "the mouse moving over a card puts the cursor on it")
+	off._select(1)
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	off._cool = 0.0
+	off._on_card_input(click, 2)
+	_ok(off.open_group() == "own:trips" and g.pending_play == null, "a click on a formation opens it")
+	off._on_card_input(click, 0)
+	_ok(g.pending_play == null, "and a second click straight after does not call a play")
+
+	# Two plays of one name: each card calls its own.
+	var trips_mesh: PlayData = PlayPick.pick(g.plays, "Trips/Mesh")["play"]
+	var gun_mesh_play: PlayData = PlayPick.pick(g.plays, "Shotgun/Mesh")["play"]
+	_tap_panel(off, "confirm")
+	_ok(g.pending_play == trips_mesh and off._locked(), "Mesh called from Trips is the Trips play")
+	off.press("move_right")
+	_tap_panel(off, "btn_east")
+	_ok(off.level() == plays_level, "once the call is in, the panel takes no more presses")
+	g.pending_play = null
+	_tap_panel(off, "designer_prev")
+	_ok(off.open_group() == "b:shotgun" and off._items[off.selected] == gun_mesh_play, "the other Mesh is a card in the other formation")
+	_tap_panel(off, "confirm")
+	_ok(g.pending_play == gun_mesh_play and g.pending_play.id != trips_mesh.id, "and that card calls that play")
+	g.pending_play = null
+
+	# The same on defense, where the game itself has several calls of one name.
+	var called := {}
+	for grp: Dictionary in def._groups.duplicate():
+		var want: Array = (grp["plays"] as Array).filter(func(d: DefPlayData) -> bool: return d.name == "Cover 3")
+		if want.is_empty():
+			continue
+		_ok(def.go_to(grp["key"]) and def.level() == plays_level and def.open_group() == grp["key"], "%s can be opened" % grp["label"])
+		_put_on(def, "Cover 3")
+		_tap_panel(def, "confirm")
+		_ok(g.pending_def == want[0] and g.pending_def.formation == (want[0] as DefPlayData).formation, "Cover 3 called from %s is that front's" % grp["label"])
+		called[g.pending_def.id] = true
+		g.pending_def = null
+	_ok(called.size() >= 4 and called.has("own:own\nbig nickel\ncover 3") and called.has("4_3_base.cover_3"), "every Cover 3 there is was called by its own card %s" % [called.keys()])
+	_ok(def._flip_button != null and not def.flipped, "the defense has nothing to flip")
+	def.flip()
+	_ok(not def.flipped, "and its flip button does nothing")
+
+	# Each side of the ball keeps its own place.
+	_ok(off.level() == plays_level and off.open_group() == "b:shotgun" and def.open_group() == "own:big nickel", "the two panels are each where they were put")
+	g.input = b
+	g.def_input = a
+	_ok(off._sign() != off._signature, "the ball changes hands: the cards are out of date")
+	off.rebuild()
+	def.rebuild()
+	_ok(off.on_defense() and off.level() == forms and _card_names(off) == DefFormations.built_in().keys() + ["Big Nickel"], "a panel that goes over to defense starts on the fronts")
+	_ok(not def.on_defense() and def.level() == forms and _card_names(def) == ["Singleback", "Shotgun", "Trips"], "and the other on the offense's formations")
+	_ok(off.go_to("b:nickel 4-2-5") and off.open_group() == "b:nickel 4-2-5", "it opens a front")
+	off.press("move_down")
+	var nickel_card := off.selected
+	g.input = a
+	g.def_input = b
+	off.rebuild()
+	def.rebuild()
+	_ok(off.level() == plays_level and off.open_group() == "b:shotgun" and off._items[off.selected] == gun_mesh_play, "back on offense, the panel opens on the formation and the play it last called")
+	_ok(def.open_group() == "own:big nickel" and def._items[def.selected].name == "Cover 3", "and the defense's on its own")
+	g.input = b
+	g.def_input = a
+	off.rebuild()
+	_ok(off.open_group() == "b:nickel 4-2-5" and off.selected == nickel_card and nickel_card > 0, "and on defense again, where it was on defense")
+	g.input = a
+	g.def_input = b
+	off.rebuild()
+	def.rebuild()
+
+	# The kicks are called straight from the formations.
+	_spot(g, 60.0, 4)
+	_ok(off._sign() != off._signature and def._sign() == def._signature, "fourth down changes what the offense is offered, not the defense")
+	off.rebuild()
+	_ok(off.level() == forms and _card_names(off) == ["Punt", "Field Goal", "Singleback", "Shotgun", "Trips"] and off.selected == 0, "fourth down goes back to the formations, with the kicks in front of them %s" % [_card_names(off)])
+	_ok(off._items[0] is PlayData and off._tag(off._items[0]) == "Special teams" and off._tag(off._items[1]).ends_with("yards"), "as cards that say what they are")
+	_tap_panel(off, "designer_next")
+	_tap_panel(off, "confirm")
+	_ok(g.pending_play != null and g.pending_play.kind == "field_goal" and off.level() == forms, "a kick is called with one press")
+	g.pending_play = null
+	_ok(off.go_to("special.punt") and off.selected == 0 and off.level() == forms, "and can be gone to by what it is known by")
+	_spot(g, 60.0, 1)
+	off.rebuild()
+	_ok(off.level() == forms and _card_names(off)[off.selected] == "Shotgun" and off._items.size() == 3, "when the kicks go, the cursor is on the formation last used")
+	_tap_panel(off, "confirm")
+	_ok(off.open_group() == "b:shotgun" and off._items[off.selected] == gun_mesh_play, "and one press is back at the play")
+	g.drive.is_try = true
+	off.rebuild()
+	def.rebuild()
+	_ok(off.level() == forms and off._items[0] is PlayData and off._items[0].kind == "pat" and off.selected == 0 and off._tag(off._items[0]) == "1 point", "a try opens on the extra point")
+	_ok(def.level() == forms and _card_names(def)[def.selected] == "Big Nickel", "and takes the defense back to its fronts")
+	_ok(off.go_to(trips_mesh) and off._tag(off._items[off.selected]) == "2 points", "any other play is for two")
+	g.drive.is_try = false
+	off.rebuild()
+
+	# Opening on a play that has just been saved, or asked for.
+	_ok(off.level() == forms, "the try over, the formations again")
+	off.rebuild(trips_mesh.id)
+	_ok(off.open_group() == "own:trips" and off._items[off.selected] == trips_mesh, "the panel opens on a play it is told to, in that play's formation")
+	_ok(off.go_to(gun_mesh_play.id) and off._items[off.selected] == gun_mesh_play and off.go_to(trips_mesh) and off._items[off.selected] == trips_mesh, "by its id or the play itself")
+	_ok(not off.go_to("4_3_base.cover_3") and not off.go_to("no such play") and off._items[off.selected] == trips_mesh, "one the other side calls, or nobody does, moves nothing")
+	off.rebuild("no such play")
+	_ok(off._items[off.selected] == trips_mesh, "nor does making the cards again for it")
+
+	# A formation that goes takes the panel back to the ones there are.
+	g.plays = OffensePlaybook.for_people()
+	_ok(off._sign() != off._signature, "the playbook changes")
+	off.rebuild()
+	_ok(off.level() == forms and _card_names(off) == ["Singleback", "Shotgun"] and off.selected == 0, "the formation that was open is gone, so the formations are shown %s" % [_card_names(off)])
+
+	# Flipping turns the formations round as well as the plays.
+	g.plays = OffensePlaybook.with_saved(book.play_data())
+	off.rebuild()
+	_tap_panel(off, "flip")
+	_ok(off.flipped and is_equal_approx((off.arts[2].play.positions["Z"] as Vector2).x, -(_trips()["Z"] as Vector2).x), "flipped, a formation's picture is the other way round")
+	_ok(off.go_to(trips_mesh), "the play is found")
+	_tap_panel(off, "confirm")
+	_ok(g.pending_play != null and g.pending_play.flipped and g.pending_play.id == trips_mesh.id, "and the play called is the flipped one")
+
+	# The buttons, in the names of whatever is in their hands.
+	for style: int in [Glyphs.Style.KEYBOARD, Glyphs.Style.XBOX, Glyphs.Style.PLAYSTATION]:
+		var first := PlayCallScreen.hints(forms, style)
+		var second := PlayCallScreen.hints(plays_level, style)
+		var names: Array = [Glyphs.label("confirm", style), Glyphs.label("east", style), Glyphs.label("bumpers", style)]
+		_ok(names[0] in first and names[2] in first and Glyphs.label("move", style) in first, "%s: the formations say how to move, pick and step (%s)" % [Glyphs.style_name(style), first])
+		_ok(names[0] in second and names[1] in second and names[2] in second, "%s: the plays say how to call, go back and change formation (%s)" % [Glyphs.style_name(style), second])
+	_ok("Cross" in PlayCallScreen.hints(plays_level, Glyphs.Style.PLAYSTATION) and "Circle" in PlayCallScreen.hints(plays_level, Glyphs.Style.PLAYSTATION) and "B" in PlayCallScreen.hints(plays_level, Glyphs.Style.XBOX).split(" "), "a pad's buttons by their own names")
+	off.free()
+	def.free()
+	g.queue_free()
+	_remove_playbook(path)
+
 
 # ------------------------------------------------------------------ a play is known by its formation and its name
 
@@ -10697,3 +11053,1086 @@ func test_blocks_find_a_man_against_the_new_fronts() -> void:
 	_ok(fakers > 0, "some plays against them go on long enough for a man faking a run to block somebody (%d)" % fakers)
 	_ok(g.stuck_plays == 0, "and no play gets stuck")
 	g.queue_free()
+
+
+# ---- Reading the play from what shows ----
+
+## A run by its scheme name out of Singleback, to the offense's right (1) or
+## its left (-1).
+func _keys_run(id: String, side: int) -> PlayData:
+	var row: Array = RunPlays.SCHEMES[id]
+	var f := Formations.singleback()
+	var spec := RunPlays.empty_spec()
+	spec["run"] = {"type": row[1], "carrier": "RB", "track": row[2], "gap": absi(row[3]) * side}
+	spec["blocks"] = RunPlays.scheme(id, spec, f)
+	return RunPlays.build(id, "Singleback", f, spec)
+
+
+## Lines `p` up against `d`, snaps it and follows it for `seconds` with a
+## RunKeys of its own, started at the snap and shown every tick. `each` is
+## called with the keys after each one.
+func _keys_watch(g: FootballMatch, seed_value: int, p: PlayData, d: DefPlayData, seconds: float, each: Callable = Callable()) -> RunKeys:
+	g.rng.seed = seed_value
+	_call(g, p, d)
+	_run(g, 8.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+	var keys := RunKeys.new()
+	if g.state != FootballMatch.State.LIVE:
+		_ok(false, "%s is snapped" % p.name)
+		return keys
+	keys.start(g)
+	while g.time < seconds:
+		g.step(1.0 / 60.0)
+		if g.state != FootballMatch.State.LIVE:
+			break
+		keys.sample(g, 1.0 / 60.0)
+		if each.is_valid():
+			each.call(keys)
+	return keys
+
+
+## What one play showed and when it first showed it; -1 is never. "blocks"
+## has, for each defender and each way he was blocked ("DT2 3" is DT2 and
+## Block.DOWN), when that was first seen, which way it was working, whether
+## the blocker had come round, and who he was; "kicks" has the same for the
+## first time each defender had a man on him who had come round.
+func _keys_trace(g: FootballMatch, seed_value: int, p: PlayData, d: DefPlayData, seconds: float = 1.2) -> Dictionary:
+	var seen := {
+		"low": -1.0, "high": -1.0, "run": -1.0, "pass": -1.0, "pull": -1.0, "pull_side": 0, "pull_n": 0,
+		"first_side": 0, "fast": -1.0, "fast_side": 0, "split": -1.0, "mesh": -1.0, "give": -1.0,
+		"most_low": 0, "most_high": 0, "set_early": 0, "fired_late": 0, "let_go": 0, "shown": true, "unhid": -1.0,
+		"was_high": {}, "turned": {}, "blocks": {}, "kicks": {},
+	}
+	var keys := _keys_watch(g, seed_value, p, d, seconds, func(k: RunKeys) -> void:
+		var s := k.now()
+		if seen["low"] < 0.0 and s.hats_low >= 3:
+			seen["low"] = s.t
+		if seen["high"] < 0.0 and s.hats_high >= 3:
+			seen["high"] = s.t
+		if seen["pull"] < 0.0 and s.pull_n > 0:
+			seen["pull"] = s.t
+		if seen["fast"] < 0.0 and s.flow_shape == RunKeys.Flow.FAST:
+			seen["fast"] = s.t
+			seen["fast_side"] = s.flow_side
+		if seen["split"] < 0.0 and s.flow == RunKeys.Flow.SPLIT:
+			seen["split"] = s.t
+		if seen["mesh"] < 0.0 and s.mesh:
+			seen["mesh"] = s.t
+		if s.mesh and not s.ball_hidden:
+			seen["shown"] = false
+		if seen["unhid"] < 0.0 and s.mesh_end_t >= 0.0 and not s.ball_hidden:
+			seen["unhid"] = s.t
+		seen["most_low"] = maxi(seen["most_low"], s.hats_low)
+		seen["most_high"] = maxi(seen["most_high"], s.hats_high)
+		if s.t < 0.6:
+			seen["set_early"] = maxi(seen["set_early"], s.hats_high)
+		if s.t > 0.9:
+			seen["fired_late"] = maxi(seen["fired_late"], s.hats_low)
+		seen["let_go"] = maxi(seen["let_go"], s.releases)
+		for i in s.hat.size():
+			if s.hat[i] == RunKeys.Hat.HIGH:
+				seen["was_high"][i] = true
+			elif s.hat[i] == RunKeys.Hat.LOW and seen["was_high"].has(i):
+				seen["turned"][i] = true
+		for j in g.defense.size():
+			if s.block[j] == RunKeys.Block.NONE:
+				continue
+			var what := "%s %d" % [g.defense[j].role, s.block[j]]
+			var by := k.man(s.block_by[j])
+			if not seen["blocks"].has(what):
+				seen["blocks"][what] = [s.t, s.block_side[j], s.kick[j], by.role if by != null else ""]
+			if s.kick[j] == 1 and not seen["kicks"].has(g.defense[j].role):
+				seen["kicks"][g.defense[j].role] = [s.t, s.block_side[j], s.block[j], by.role if by != null else "", k.line_index(by) >= 0 and s.pull[k.line_index(by)] != 0]
+	)
+	var last := keys.now()
+	seen["run"] = last.run_t
+	seen["pass"] = last.pass_t
+	seen["pull_side"] = last.pull_side
+	seen["pull_n"] = last.pull_n
+	seen["first_side"] = last.first_side
+	seen["give"] = last.give_t
+	seen["mesh_end"] = last.mesh_end_t
+	seen["ball_with"] = last.ball_with
+	return seen
+
+
+## When this defender was first blocked this way on a traced play, or -1.
+func _keys_block_t(seen: Dictionary, role: String, block: int) -> float:
+	var what := "%s %d" % [role, block]
+	return seen["blocks"][what][0] if seen["blocks"].has(what) else -1.0
+
+
+func test_keys_are_observable() -> void:
+	# By reading it: the file never names anything a defender could not see.
+	var src := FileAccess.get_file_as_string("res://scripts/ai/run_keys.gd")
+	_ok(src.length() > 1000, "the keys' source can be read")
+	for banned: String in [
+		".job", ".path", ".toward", ".mode", ".play", "PlayData", "run_aim_x", "aim_x", "play_action", "guided",
+		"option", ".kind", "reads_run", "brain", "rng", "randf", "randi", ".plan", ".assignment", "block_target",
+		".get(", ".call(", ".phase", "carrier", "Blocker", "Defender", "RunScheme", "RunFits",
+	]:
+		_ok(not src.contains(banned), "the keys never mention %s" % banned)
+	var re := RegEx.new()
+	re.compile("\\bg\\.(\\w+)")
+	var asked := {}
+	for m: RegExMatch in re.search_all(src):
+		asked[m.get_string(1)] = true
+	for what: String in asked:
+		_ok(what in ["offense", "defense", "qb", "ball", "time", "los_z", "ball_x"], "all the keys ask the match for is who is on the field, the ball and the clock (%s)" % what)
+	_ok(asked.has("offense") and asked.has("ball"), "and they do ask it for those")
+	re.compile("\\.ball\\.(\\w+)")
+	for m: RegExMatch in re.search_all(src):
+		_ok(m.get_string(1) == "holder", "and all they ask of the ball is who has it (%s)" % m.get_string(1))
+
+	# A picture's `values` leaves nothing out, so two pictures with the same
+	# values are the same picture.
+	var fields := 0
+	for prop: Dictionary in RunKeys.Sample.new().get_property_list():
+		if int(prop["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			fields += 1
+	_ok(fields > 30 and RunKeys.Sample.new().values().size() == fields, "a picture's values are every one of its %d fields (%d)" % [fields, RunKeys.Sample.new().values().size()])
+
+	# By what it does: a run is played and every man's movement written down,
+	# then a play-action pass is lined up against another defense and its men
+	# are walked through the run's movements by hand. The two matches differ
+	# in everything but what can be seen, and the keys cannot tell them apart.
+	var g1 := _match(41)
+	var film: Array = []
+	var shot := func(g: FootballMatch) -> Dictionary:
+		var f := {"t": g.time, "op": [], "ov": [], "oe": [], "dp": [], "dv": [], "de": [], "dh": [], "has": g.offense.find(g.ball.holder)}
+		for o: Player in g.offense:
+			f["op"].append(o.position)
+			f["ov"].append(o.vel)
+			f["oe"].append(g.defense.find(o.engaged_with))
+		for d: Player in g.defense:
+			f["dp"].append(d.position)
+			f["dv"].append(d.vel)
+			f["de"].append(g.offense.find(d.engaged_with))
+			f["dh"].append(g.offense.find(d.helper))
+		return f
+	g1.rng.seed = 41
+	_call(g1, _keys_run("inside_zone", 1), DefensePlaybook.cover_3())
+	_run(g1, 8.0, func() -> bool: return g1.state == FootballMatch.State.LIVE)
+	var keys1 := RunKeys.new()
+	keys1.start(g1)
+	var first: Dictionary = shot.call(g1)
+	first["see"] = var_to_bytes(keys1.now().values())
+	film.append(first)
+	while g1.time < 1.0 and g1.state == FootballMatch.State.LIVE:
+		g1.step(1.0 / 60.0)
+		keys1.sample(g1, 1.0 / 60.0)
+		var f: Dictionary = shot.call(g1)
+		f["see"] = var_to_bytes(keys1.now().values())
+		film.append(f)
+	_ok(film.size() > 50, "the run goes on long enough to film (%d ticks)" % film.size())
+	_ok(keys1.now().hats_low >= 3 and keys1.now().mesh_end_t > 0.0, "and it shows something worth telling apart: low hats and an exchange")
+
+	var g2 := _match(97)
+	g2.rng.seed = 97
+	_call(g2, _play_by_id("singleback.pa_post"), _call_by_id("4_3_pressure.man_blitz"))
+	_run(g2, 8.0, func() -> bool: return g2.state == FootballMatch.State.LIVE)
+	_ok(g2.state == FootballMatch.State.LIVE and g2.play.play_action and g2.play.kind == "pass" and g1.play.kind == "run" and g1.play.guided and not g2.play.guided,
+		"the second match has called a play-action pass where the first called a run")
+	_ok(g2.offense.size() == g1.offense.size() and g2.defense.size() == g1.defense.size() and g2.offense.find(g2.qb) == g1.offense.find(g1.qb)
+		and is_equal_approx(g2.los_z, g1.los_z) and is_equal_approx(g2.ball_x, g1.ball_x), "with as many men, the same quarterback and the ball on the same spot")
+	var blockers_differ := false
+	for i in g2.offense.size():
+		var b1 := g1.offense[i].brain as Blocker
+		var b2 := g2.offense[i].brain as Blocker
+		if (b1 == null) != (b2 == null) or (b1 != null and b1.mode != b2.mode):
+			blockers_differ = true
+	_ok(blockers_differ, "and its blockers have been told something else")
+	var keys2 := RunKeys.new()
+	var differ := 0
+	var differ_at := -1.0
+	for n in film.size():
+		var f: Dictionary = film[n]
+		g2.time = f["t"]
+		for i in g2.offense.size():
+			var o := g2.offense[i]
+			o.position = f["op"][i]
+			o.vel = f["ov"][i]
+			o.engaged_with = g2.defense[f["oe"][i]] if f["oe"][i] >= 0 else null
+		for j in g2.defense.size():
+			var d := g2.defense[j]
+			d.position = f["dp"][j]
+			d.vel = f["dv"][j]
+			d.engaged_with = g2.offense[f["de"][j]] if f["de"][j] >= 0 else null
+			d.helper = g2.offense[f["dh"][j]] if f["dh"][j] >= 0 else null
+		g2.ball.holder = g2.offense[f["has"]] if f["has"] >= 0 else null
+		if n == 0:
+			keys2.start(g2)
+		else:
+			keys2.sample(g2, 1.0 / 60.0)
+		if var_to_bytes(keys2.now().values()) != f["see"]:
+			differ += 1
+			if differ_at < 0.0:
+				differ_at = f["t"]
+	_ok(differ == 0, "two plays that move the same way are seen the same way, tick for tick (%d of %d differ, first at %.2f)" % [differ, film.size(), differ_at])
+	_ok(keys2.now().hats_low >= 3 and keys2.now().run_t >= 0.0 and keys2.now().run_t <= 0.4, "so a pass whose line fired out like a run would be read as one (%.2f)" % keys2.now().run_t)
+	g1.queue_free()
+	g2.queue_free()
+
+
+func test_hats() -> void:
+	var g := _match(31)
+	var fronts: Array = [DefensePlaybook.cover_3(), _call_by_id("4_3_base.cover_2"), _call_by_id("4_3_base.cover_1_man")]
+	# A run blocked straight ahead: the line fires out.
+	for d: DefPlayData in fronts:
+		for side: int in [1, -1]:
+			var seen := _keys_trace(g, 3, _keys_run("inside_zone", side), d)
+			_ok(seen["low"] >= 0.0 and seen["low"] <= 0.35, "inside zone to %d against %s shows three low hats within a third of a second (%.2f)" % [side, d.id, seen["low"]])
+			_ok(seen["run"] >= 0.0 and seen["run"] <= 0.35, "so the line shows run by then (%.2f)" % seen["run"])
+			_ok(seen["most_high"] < 3 and seen["pass"] < 0.0, "and never shows pass (%d high at most)" % seen["most_high"])
+	# A drop-back pass: the line sets.
+	for id: String in ["shotgun.slants", "singleback.curl_flat", "shotgun.four_verticals"]:
+		for d: DefPlayData in fronts:
+			var seen := _keys_trace(g, 3, _play_by_id(id), d)
+			_ok(seen["high"] >= 0.0 and seen["high"] <= 0.5, "%s against %s shows three high hats within half a second (%.2f)" % [id, d.id, seen["high"]])
+			_ok(seen["pass"] >= 0.0 and seen["pass"] <= 0.5, "so the line shows pass by then (%.2f)" % seen["pass"])
+			_ok(seen["most_low"] < 3 and seen["run"] < 0.0, "and never shows run (%d low at most)" % seen["most_low"])
+	# A draw: men who set to pass block fire out late, and the line as a whole
+	# shows run only then, long after a run blocked from the snap has.
+	for d: DefPlayData in fronts:
+		for side: int in [1, -1]:
+			var seen := _keys_trace(g, 3, _keys_run("draw", side), d, 1.6)
+			_ok(seen["set_early"] >= 1, "a draw to %d against %s shows high hats first (%d)" % [side, d.id, seen["set_early"]])
+			_ok(seen["turned"].size() >= 1 and seen["let_go"] >= 1, "then men who had set come off low (%d of them, %d upfield with nobody on them)" % [seen["turned"].size(), seen["let_go"]])
+			_ok(seen["low"] > 0.8 and seen["run"] > 0.8, "and only then does the line show run (three low at %.2f, run at %.2f)" % [seen["low"], seen["run"]])
+			_ok(seen["mesh"] > 0.8, "about when the ball is handed over (%.2f)" % seen["mesh"])
+	# Play action shows whatever its line does: nothing is asked of that
+	# here. What is asked is that the exchange hides the ball, and that the
+	# ball is never seen with the back, who never had it. (By the time it can
+	# be seen again a quick throw may already be in the air.)
+	for id: String in ["singleback.pa_post", "singleback.pa_naked", "singleback.pa_boot"]:
+		var seen := _keys_trace(g, 3, _play_by_id(id), fronts[0], 1.25)
+		_ok(seen["mesh"] > 0.0 and seen["mesh"] < 0.8 and seen["shown"], "%s shows an exchange, and the ball is hidden all through it (from %.2f)" % [id, seen["mesh"]])
+		_ok(seen["mesh_end"] > seen["mesh"] and seen["unhid"] >= seen["mesh_end"] + RunKeys.MESH_HIDE - 0.02, "and for a moment after it breaks up (broke at %.2f, seen again at %.2f)" % [seen["mesh_end"], seen["unhid"]])
+		_ok(seen["give"] < 0.0 and seen["ball_with"] != RunKeys.Held.BACK, "and at no time is it seen with the back")
+	# A real hand-off is hidden the same way, then seen with the back.
+	var given := _keys_trace(g, 3, _keys_run("inside_zone", 1), fronts[0], 1.4)
+	_ok(given["mesh"] > 0.0 and given["shown"] and given["give"] >= given["mesh_end"] + RunKeys.MESH_HIDE - 0.02 and given["ball_with"] == RunKeys.Held.BACK,
+		"a hand-off is hidden through the exchange and then seen with the back (exchange %.2f to %.2f, seen %.2f)" % [given["mesh"], given["mesh_end"], given["give"]])
+	g.queue_free()
+
+
+func test_pull_and_flow() -> void:
+	var g := _match(32)
+	var fronts: Array = [DefensePlaybook.cover_3(), _call_by_id("4_3_base.cover_2"), _call_by_id("4_3_base.cover_1_man")]
+	for d: DefPlayData in fronts:
+		for side: int in [1, -1]:
+			var where := "to %d against %s" % [side, d.id]
+			for id: String in ["power", "trap", "sweep"]:
+				var seen := _keys_trace(g, 3, _keys_run(id, side), d)
+				_ok(seen["pull"] >= 0.0 and seen["pull"] <= 0.45, "%s %s shows a puller within half a second (%.2f)" % [id, where, seen["pull"]])
+				_ok(seen["pull_side"] == side, "and he is going the way the play is (%d)" % seen["pull_side"])
+				_ok(seen["run"] >= 0.0 and seen["run"] <= 0.45, "and the line shows run (%.2f)" % seen["run"])
+			var counter := _keys_trace(g, 3, _keys_run("counter", side), d)
+			_ok(counter["pull"] >= 0.0 and counter["pull"] <= 0.45 and counter["pull_n"] >= 2, "counter %s shows two pullers (%d, the first at %.2f)" % [where, counter["pull_n"], counter["pull"]])
+			_ok(counter["pull_side"] == side, "going the way the play is (%d)" % counter["pull_side"])
+			_ok(counter["first_side"] == -side, "while the back's first step is the other way (%d)" % counter["first_side"])
+			_ok(counter["split"] >= 0.0 and counter["split"] <= 0.5, "which shows as split flow (%.2f)" % counter["split"])
+			var toss := _keys_trace(g, 3, _keys_run("toss", side), d)
+			_ok(toss["fast"] >= 0.0 and toss["fast"] <= 0.3 and toss["fast_side"] == side, "toss %s shows fast flow that way at once (%.2f, %d)" % [where, toss["fast"], toss["fast_side"]])
+			_ok(toss["first_side"] == side and toss["pull_side"] == side, "with the back's first step and the puller both going with it")
+			# Nothing pulls and nothing splits on a plain zone run.
+			var zone := _keys_trace(g, 3, _keys_run("inside_zone", side), d, 0.6)
+			_ok(zone["pull"] < 0.0 and zone["split"] < 0.0 and zone["fast"] < 0.0, "inside zone %s shows no puller, no split flow and no fast flow" % where)
+			_ok(zone["first_side"] == side, "and the back's first step is the way the play is (%d)" % zone["first_side"])
+		# From this formation the tight end is on the right, so split zone
+		# brings him back against the flow only when the play goes right.
+		var split := _keys_trace(g, 3, _keys_run("split_zone", 1), d)
+		_ok(split["pull_side"] == -1 and split["first_side"] == 1, "split zone to the right against %s shows a man coming back against the back's step" % d.id)
+		_ok(split["split"] >= 0.0 and split["split"] <= 0.6, "which shows as split flow (%.2f)" % split["split"])
+	g.queue_free()
+
+
+func test_block_on() -> void:
+	var g := _match(33)
+	var cover_3 := DefensePlaybook.cover_3()
+	var b := RunKeys.Block
+	# Reached: the end on the side an outside run is going to.
+	for side: int in [1, -1]:
+		var end_man := "DE2" if side > 0 else "DE1"
+		var seen := _keys_trace(g, 3, _keys_run("outside_zone", side), cover_3, 0.9)
+		var t := _keys_block_t(seen, end_man, b.REACH)
+		_ok(t >= 0.0 and t <= 0.6, "outside zone to %d: the end on that side is told he is being reached (%.2f)" % [side, t])
+		_ok(t >= 0.0 and seen["blocks"]["%s %d" % [end_man, b.REACH]][1] == side, "to his outside")
+	# Sealed off: the tackle on the other side of it, with the back going away.
+	var away := _keys_trace(g, 3, _keys_run("outside_zone", 1), cover_3, 0.9)
+	var cut := _keys_block_t(away, "DT1", b.CUTOFF)
+	_ok(cut >= 0.0 and cut <= 0.6 and away["blocks"]["DT1 %d" % b.CUTOFF][1] == 1, "and the tackle on the other side is told he is being cut off from it (%.2f)" % cut)
+	# Down-blocked, and pulled away from: counter.
+	for side: int in [1, -1]:
+		var tackle := "DT2" if side > 0 else "DT1"
+		var seen := _keys_trace(g, 3, _keys_run("counter", side), cover_3, 0.9)
+		var t := _keys_block_t(seen, tackle, b.DOWN)
+		_ok(t >= 0.0 and t <= 0.6, "counter to %d: the tackle on that side is told a man has come down on him (%.2f)" % [side, t])
+		_ok(t >= 0.0 and seen["blocks"]["%s %d" % [tackle, b.DOWN]][1] == side and seen["blocks"]["%s %d" % [tackle, b.DOWN]][3] in ["RT", "LT"], "from outside, by the tackle next door")
+	var counter := _keys_trace(g, 3, _keys_run("counter", 1), cover_3, 0.9)
+	var left := _keys_block_t(counter, "DE1", b.PULL)
+	_ok(left >= 0.0 and left <= 0.45 and counter["blocks"]["DE1 %d" % b.PULL][1] == 1, "and the end on the other side is told the man over him has pulled, and which way (%.2f)" % left)
+	# Doubled: duo.
+	for side: int in [1, -1]:
+		var tackle := "DT2" if side > 0 else "DT1"
+		var seen := _keys_trace(g, 3, _keys_run("duo", side), cover_3, 0.9)
+		var t := _keys_block_t(seen, tackle, b.DOUBLE)
+		_ok(t >= 0.0 and t <= 0.6, "duo to %d: the tackle on that side is told two men are on him (%.2f)" % [side, t])
+	# Left alone for a trap: the man who comes for him has come round from
+	# along the line, and is there to turn him out.
+	var trap := _keys_trace(g, 3, _keys_run("trap", 1), cover_3, 0.9)
+	_ok(trap["kicks"].has("DT2") and trap["kicks"]["DT2"][0] <= 0.5, "trap to the right: the tackle left alone is told a man has come round for him (%.2f)" % (trap["kicks"]["DT2"][0] if trap["kicks"].has("DT2") else -1.0))
+	if trap["kicks"].has("DT2"):
+		var kick: Array = trap["kicks"]["DT2"]
+		_ok(kick[4] and kick[3] == "LG", "the guard who pulled from the other side (%s)" % kick[3])
+		_ok(kick[2] == b.BASE and kick[1] == -1, "and that the ball is meant to go inside him")
+	_ok(trap["kicks"].size() == 1, "and nobody else is told so (%s)" % str(trap["kicks"].keys()))
+	# The man over him gone and nobody in his place: the linebacker behind a
+	# tight end who has fired out at the end.
+	var zone := _keys_trace(g, 3, _keys_run("inside_zone", 1), cover_3, 0.9)
+	var gone := _keys_block_t(zone, "SLB", b.VACATE)
+	_ok(gone >= 0.0 and gone <= 0.4, "inside zone: the linebacker over the tight end is told his man has gone (%.2f)" % gone)
+	var falsely := 0
+	for role: String in ["DE1", "DT1", "DT2", "DE2"]:
+		if _keys_block_t(zone, role, b.PASS_SET) >= 0.0 or zone["kicks"].has(role):
+			falsely += 1
+	_ok(falsely == 0, "and nobody up front is told he is being pass blocked or kicked out (%d)" % falsely)
+	# Pass-set against: a drop-back pass.
+	var pass_play := _keys_trace(g, 3, _play_by_id("shotgun.four_verticals"), cover_3, 0.9)
+	for role: String in ["DE1", "DT1", "DT2"]:
+		var t := _keys_block_t(pass_play, role, b.PASS_SET)
+		_ok(t >= 0.0 and t <= 0.4, "four verticals: %s is told the man on him has set to pass block (%.2f)" % [role, t])
+	for role: String in ["DE1", "DT1", "DT2", "DE2"]:
+		_ok(_keys_block_t(pass_play, role, b.DOWN) < 0.0 and _keys_block_t(pass_play, role, b.PULL) < 0.0 and not pass_play["kicks"].has(role), "and %s sees no down block, puller or kick-out" % role)
+	# The reading is the same asked of a picture or of the keys themselves.
+	var keys := _keys_watch(g, 3, _keys_run("duo", 1), cover_3, 0.6)
+	var same := true
+	for d: Player in g.defense:
+		var j := keys.def_index(d)
+		if keys.block_on(d) != keys.now().block[j] or keys.block_side(d) != keys.now().block_side[j] or keys.kicked(d) != (keys.now().kick[j] == 1):
+			same = false
+		if keys.block_on(d, keys.at(0.2)) != keys.at(0.2).block[j]:
+			same = false
+	_ok(same and keys.block_on(null) == b.NONE and not keys.kicked(null), "a defender's block can be asked for by the man, now or in an older picture, and nobody's is none")
+	g.queue_free()
+
+
+func test_keys_remember() -> void:
+	var g := _match(34)
+	var film := {}                 # tick time -> that tick's picture, kept as bytes
+	var times: Array[float] = []
+	var early := {}
+	var keys := _keys_watch(g, 3, _play_by_id("shotgun.four_verticals"), DefensePlaybook.cover_3(), 1.6, func(k: RunKeys) -> void:
+		var s := k.now()
+		film[s.t] = var_to_bytes(s.values())
+		times.append(s.t)
+		if not early.has("snap") and s.t >= 0.5:
+			# Half a second in: the play as it was at the snap is still there.
+			early["snap"] = k.at(-1.0).t
+			early["snap_high"] = k.at(0.0).hats_high
+			early["now_high"] = s.hats_high
+			early["before"] = k.at(s.t - 0.4).t
+			early["at"] = s.t
+	)
+	var last := keys.now()
+	_ok(times.size() > 85 and last.t >= 1.5, "the play is watched for a second and a half (%d ticks, to %.2f)" % [times.size(), last.t])
+	_ok(early.has("snap") and early["snap"] == 0.0 and early["snap_high"] == 0 and early["now_high"] >= 3,
+		"half a second in the line has set to pass block, and the picture from the snap still shows it standing")
+	_ok(early.has("before") and early["before"] <= early["at"] - 0.4 and early["before"] > early["at"] - 0.4 - 0.02, "and a picture 0.4 s old is that old, to the tick")
+	# Every delay a defender could have: the picture given is the newest one no newer than asked for.
+	var wrong := 0
+	var stale := 0
+	for lag: float in [0.0, 0.04, 0.11, 0.21, 0.34, 0.52, 0.79, 1.01, 1.19]:
+		var want := last.t - lag
+		var got := keys.at(want)
+		var best := -1.0
+		for t: float in times:
+			if t <= want and t > best:
+				best = t
+		if got.t != best:
+			wrong += 1
+		elif var_to_bytes(got.values()) != film[best]:
+			stale += 1
+	_ok(wrong == 0, "asked for the play as it was a moment ago, the keys give the newest picture no newer than that (%d wrong)" % wrong)
+	_ok(stale == 0, "and it is the picture as it was taken then, untouched since (%d changed)" % stale)
+	_ok(keys.at(last.t + 1.0) == last and keys.at(last.t) == last, "asked for now or later they give the newest")
+	# Older than is kept: the oldest there is.
+	var oldest := keys.at(last.t - 5.0)
+	_ok(oldest.t <= last.t - RunKeys.BUFFER_T + 0.0001 and oldest.t > last.t - RunKeys.BUFFER_T - 0.02, "asked for further back than is kept they give the oldest, %.1f s back (%.3f)" % [RunKeys.BUFFER_T, last.t - oldest.t])
+	_ok(keys.at(-1.0) == oldest and keys.at(0.0) == oldest, "even when asked for the snap")
+	_ok(var_to_bytes(oldest.values()) == film[oldest.t], "and that one too is as it was taken")
+	# A new play starts again from nothing.
+	keys.start(g)
+	_ok(keys.at(-1.0) == keys.now() and keys.at(5.0) == keys.now() and keys.now().t == g.time, "started again, the only picture is the one from the start")
+	g.queue_free()
+
+
+# ---------------------------------------------------------------- run fits
+
+const FIT_FRONT_MEN := ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB"]
+
+## What the seven men up front have against a run, front by front, when the
+## offense lines up with a tight end on its right (see _fit_words): + is the
+## offense's right, the strong side.
+const FRONT_FITS := {
+	"4_3_base.cover_4": ["gap -3 box ~bcr", "gap -2", "gap +1", "gap +4 box ~bcr", "gap -1", "gap +2", "gap +3"],
+	"4_3_over.cover_3": ["gap -3 box ~bcr", "gap -1", "gap +2", "gap +4 spill ~bcr", "gap -2", "gap +1 spill", "gap +3 spill"],
+	"under_front.cover_3": ["gap -3 box ~bcr", "gap -2", "gap +1", "gap +3", "gap -1", "gap +2 spill", "gap +4 spill ~bcr"],
+	"3_4_okie.cover_3": ["two_gap -2 and -3", "two_gap +1 and -1", "two_gap +2 and +3", "gap +4 spill ~bcr", "gap -3 box ~bcr", "gap -1", "gap +2 spill"],
+	"nickel_4_2_5.cover_3": ["gap -3 spill ~bcr", "gap -2", "gap +1", "gap +3 spill ~bcr", "gap -1 spill", "gap +2 spill", "force L box ~fold"],
+	"dime_4_1_6.cover_4": ["gap -3 spill ~bcr", "gap -2", "gap +2", "gap +4 spill ~bcr", "force L box ~fold", "two_gap +1 and -1 spill", "force R and +3 box ~fold"],
+	"bear_46.cover_1_man": ["gap -3 box ~bcr", "gap -2", "two_gap +1 and -1", "gap +2", "gap +4 box ~bcr", "gap -1", "gap +3"],
+}
+
+## What each coverage gives the run, against the same line-up: the kind of
+## coverage RunFits takes it for with how many play deep, cover a man and
+## rush, then the men who make it what it is. Who turns the run back in on
+## each side, who fills the alley, who has the cutback.
+const SHELL_FITS := {
+	"4_3_base.cover_2": ["cover_2", 2, 0, 4, {
+		"CB1": "force L box", "CB2": "force R box", "FS": "alley L", "SS": "alley R",
+		"DE1": "gap -3 spill ~bcr", "DE2": "gap +4 spill ~bcr"}],
+	"4_3_base.tampa_2": ["cover_2", 2, 0, 4, {
+		"CB1": "force L box", "CB2": "force R box", "FS": "alley L", "SS": "alley R",
+		"DE1": "gap -3 spill ~bcr", "DE2": "gap +4 spill ~bcr"}],
+	"4_3_base.cover_3": ["cover_3", 3, 0, 4, {
+		"WLB": "force L and -1 box ~fold", "SS": "force R box ~fold", "FS": "alley M", "CB1": "deep L", "CB2": "deep R",
+		"DE1": "gap -3 spill ~bcr", "DE2": "gap +4 spill ~bcr"}],
+	"4_3_over.cover_3": ["cover_3", 3, 0, 4, {
+		"SS": "force R box ~fold", "FS": "alley M", "CB1": "deep L", "CB2": "deep R",
+		"DE1": "gap -3 box ~bcr", "DE2": "gap +4 spill ~bcr"}],
+	"4_3_base.cover_4": ["cover_4", 4, 0, 4, {
+		"FS": "alley L >force ~cutback", "SS": "alley R >force ~cutback", "CB1": "man_first L >deep", "CB2": "man_first R >deep",
+		"DE1": "gap -3 box ~bcr", "DE2": "gap +4 box ~bcr"}],
+	"4_3_base.cover_1_man": ["cover_1", 1, 5, 4, {
+		"CB1": "man_first L >force", "CB2": "man_first R >force", "FS": "alley M", "SS": "gap +2",
+		"WLB": "man_first L >alley", "MLB": "gap -1", "DE1": "gap -3 box ~bcr", "DE2": "gap +4 box ~bcr"}],
+	"4_3_base.cover_2_man": ["cover_2_man", 2, 5, 4, {
+		"CB1": "man_first L >force", "CB2": "man_first R >force", "FS": "alley L", "SS": "alley R",
+		"WLB": "man_first L >alley", "MLB": "two_gap +2 and -1", "DE1": "gap -3 box ~bcr", "DE2": "gap +4 box ~bcr"}],
+	"4_3_pressure.man_blitz": ["cover_0", 0, 5, 6, {
+		"CB1": "man_first L >force", "CB2": "man_first R >force", "FS": "gap +2", "SS": "cutback R",
+		"WLB": "man_first L >alley", "MLB": "gap -1", "SLB": "gap +3", "DE1": "gap -3 box ~bcr", "DE2": "gap +4 box ~bcr"}],
+}
+
+## Every warning a built-in call is known to give against a built-in look, as
+## "type gap" with the gap counted toward the strong side (+) or away from it
+## (-). Each is the nature of the call, not something forgotten:
+##   Cover 3 from the base front walks its Will out to be the force, and he is
+##   the only one who falls back into the weak A gap.
+##   In Cover 2 Man the Will is out on the slot, so the Mike, who has the
+##   back, has the weak A gap as his second.
+##   A fire zone drops a tackle off the line: the gap he leaves is his only
+##   when he falls back into it.
+##   The Under front's twist with a man on everybody leaves the weak A gap to
+##   the man with the back, when there is no tight end to hold the Sam.
+##   A nickel in man coverage has two men behind four: one of them has a gap
+##   and the next one over.
+##   The dime has one, for both A gaps, and its men over the slots fall back
+##   into the C gap; when he blitzes, or three rush, there is less still.
+## A man with two gaps has the one to the strong side first. When a receiver
+## goes across and takes the strength with him, it is his other gap that is
+## short: those are the second entries below.
+const FIT_WARNINGS := {
+	"4_3_base.cover_3": ["soft -1"],
+	"4_3_base.cover_2_man": ["soft -1", "soft +2"],
+	"4_3_over.sam_fire_zone": ["soft +1"],
+	"under_front.tex_cover_1": ["soft -1", "soft +2"],
+	"3_4_okie.okie_fire_zone": ["soft +1"],
+	"nickel_4_2_5.cover_2_man": ["soft +2", "soft -2"],
+	"nickel_4_2_5.nickel_fire": ["soft +2", "soft -2"],
+	"dime_4_1_6.cover_4": ["soft -1", "soft +3", "soft +1"],
+	"dime_4_1_6.dime_sim": ["open -1", "soft +2", "soft +3", "soft -1"],
+	"prevent.prevent_quarters": ["soft -1", "soft +2", "soft +3", "soft +1"],
+}
+
+
+## A man's run fit in a few words, for a table: what he is, the side he works
+## when his job has no gap (L, R, or M for the middle), his gap and a second
+## one, how he takes on a block, what he becomes once his first job is done
+## (>) and what he is when the run goes away from him (~). Gaps are as the
+## offense sees them: + to its right.
+func _fit_words(f: Dictionary) -> String:
+	var kind: int = f["kind"]
+	var out := RunFits.kind_name(kind)
+	if kind != RunFits.Kind.GAP and kind != RunFits.Kind.TWO_GAP:
+		out += " M" if f["side"] == 0 else (" L" if f["side"] < 0 else " R")
+	if f["gap"] != 0:
+		out += " %+d" % [f["gap"]]
+	if f["gap2"] != 0:
+		out += " and %+d" % [f["gap2"]]
+	if f["take"] != RunFits.Take.DENT:
+		out += " " + RunFits.take_name(f["take"])
+	if f["then"] != RunFits.Kind.NONE:
+		out += " >" + RunFits.kind_name(f["then"])
+	if f["away"] != RunFits.Kind.NONE:
+		out += " ~" + RunFits.kind_name(f["away"])
+	return out
+
+
+## A call against a play as the eleven stand at the snap: the call is laid for
+## the play as it is drawn and not again for a man in motion, and everybody
+## goes to his place against the line-up as it is once the motion is over.
+## Gives the spots, the jobs, the offense's line-up, the strong side, the fits
+## and what `check` says about them. `overrides` are fits chosen by hand, on
+## top of any the call carries.
+func _fitted(d: DefPlayData, off: PlayData, overrides: Dictionary = {}) -> Dictionary:
+	var lined := off.copy()
+	lined.positions = off.at_snap()
+	lined.motion = {}
+	var laid := d.set_for(off)
+	var spots := laid.resolve(lined)
+	var chosen := laid.fits.duplicate(true)
+	chosen.merge(overrides, true)
+	var fits := RunFits.assign(spots, laid.assign, lined.positions, chosen)
+	var drawn := off.copy()
+	drawn.motion = {}
+	return {
+		"spots": spots, "jobs": laid.assign, "off": lined.positions, "fits": fits,
+		"strong": RunFits.strong_side(spots, lined.positions),
+		"laid": RunFits.strong_side(laid.resolve(drawn), off.positions),
+		"warnings": RunFits.check(fits, RunFits.gaps(lined.positions)),
+	}
+
+
+## What `check` said, as "type gap" with the gap counted toward the strong
+## side (+) or away from it (-): the side that was strong when the call was
+## laid, before anybody went in motion.
+func _warned(got: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for w: Dictionary in got["warnings"]:
+		out.append("%s %+d" % [w["type"], int(w["gap"]) * int(got["laid"])])
+	return out
+
+
+## The warning of this type (about this gap, or on this side for one about a
+## whole side), or {} when `check` gave none.
+func _warning(got: Dictionary, type: String, gap: int = 0, side: int = 0) -> Dictionary:
+	for w: Dictionary in got["warnings"]:
+		if w["type"] == type and (gap == 0 or w["gap"] == gap) and (side == 0 or w["side"] == side):
+			return w
+	return {}
+
+
+## The gaps the offense presents that nobody owns outright and `check` does
+## not name either: there should never be one.
+func _gaps_forgotten(got: Dictionary) -> Array[int]:
+	var real := RunFits.gaps(got["off"])
+	var state := RunFits.gap_state(got["fits"], real)
+	var out: Array[int] = []
+	for gap: int in real:
+		var firm: Array = state[gap]["firm"]
+		if firm.is_empty() and _warning(got, "open", gap).is_empty() and _warning(got, "soft", gap).is_empty():
+			out.append(gap)
+	return out
+
+
+## How many men on one side are the force from the snap, and how many become
+## it once their first job is done: [now, later].
+func _forces(fits: Dictionary, side: int) -> Array[int]:
+	var out: Array[int] = [0, 0]
+	for role: String in fits:
+		var f: Dictionary = fits[role]
+		if f["side"] != side:
+			continue
+		if f["kind"] == RunFits.Kind.FORCE:
+			out[0] += 1
+		if f["then"] == RunFits.Kind.FORCE:
+			out[1] += 1
+	return out
+
+
+## A pass from a built-in formation with one receiver in motion across it to
+## `to_x`.
+func _across(formation: String, role: String, to_x: float) -> PlayData:
+	var routes := {"X": "go", "Z": "go", "H": "slant", "Y": "slant", "RB": "flat_right"}
+	var p := OffensePlaybook.custom_pass("Across", formation, Formations.built_in()[formation], routes, {"role": role, "kind": "across", "x": to_x})
+	_ok(p.validate().is_empty() and not p.motion.is_empty(), "%s can send %s across %s" % [formation, role, p.validate()])
+	_ok(absf((p.at_snap()[role] as Vector2).x - to_x) < 0.01 and (p.positions[role] as Vector2).x * to_x < 0.0, "and he ends up on the other side of the ball")
+	return p
+
+
+## A look by name, for a message: "Shotgun (Mesh) with H in motion".
+func _look_name(p: PlayData) -> String:
+	return "%s (%s)%s" % [p.formation, p.name, "" if p.motion.is_empty() else " with %s in motion, %s" % [p.motion["role"], p.motion["kind"]]]
+
+
+## The looks a call is tried against: one play from every formation in the
+## playbooks, one for every way a man goes in motion in them, and three with
+## a receiver all the way across the formation.
+func _fit_looks() -> Array[PlayData]:
+	var seen := {}
+	var out: Array[PlayData] = []
+	for p: PlayData in OffensePlaybook.for_people() + RunPlays.options():
+		var key := "%s %s" % [p.formation, p.motion]
+		if not seen.has(key):
+			seen[key] = true
+			out.append(p)
+	out.append(_across("Shotgun", "Y", -13.0))
+	out.append(_across("Singleback", "Z", -13.0))
+	out.append(_across("Singleback", "H", 11.0))
+	return out
+
+
+## The fits of the seven fronts and of the seven coverages against a line-up
+## with a tight end on the right, the names fits are saved under, the gaps a
+## line-up has, and how a fit reads in a menu.
+func test_fit_tables() -> void:
+	# The names a file carries, and the loader's lists are these.
+	_ok(RunFits.KIND_NAMES == ["gap", "two_gap", "force", "fold", "cutback", "bcr", "alley", "deep", "man_first"], "the kinds are saved under these names %s" % [RunFits.KIND_NAMES])
+	_ok(RunFits.TAKE_NAMES == ["spill", "box", "dent"], "and the ways to take on a block under these %s" % [RunFits.TAKE_NAMES])
+	_ok(str(RunFits.Kind.keys()) == str(["NONE", "GAP", "TWO_GAP", "FORCE", "FOLD", "CUTBACK", "BCR", "ALLEY", "DEEP", "MAN_FIRST"]) and str(RunFits.Take.keys()) == str(["DENT", "SPILL", "BOX"]), "the kinds and takes are the ones there are, in order %s %s" % [RunFits.Kind.keys(), RunFits.Take.keys()])
+	for name: String in RunFits.KIND_NAMES:
+		_ok(RunFits.kind_from(name) != RunFits.Kind.NONE and RunFits.kind_name(RunFits.kind_from(name)) == name, "%s is a kind and comes back as itself" % name)
+	for name: String in RunFits.TAKE_NAMES:
+		_ok(RunFits.take_from(name) >= 0 and RunFits.take_name(RunFits.take_from(name)) == name, "%s is a take and comes back as itself" % name)
+	_ok(RunFits.kind_from("gap") == RunFits.Kind.GAP and RunFits.kind_from("man_first") == RunFits.Kind.MAN_FIRST and RunFits.take_from("dent") == RunFits.Take.DENT and RunFits.take_from("box") == RunFits.Take.BOX, "each name means its own kind")
+	_ok(RunFits.kind_from("robber") == RunFits.Kind.NONE and RunFits.kind_from(3) == RunFits.Kind.NONE and RunFits.kind_name(RunFits.Kind.NONE) == "" and RunFits.take_from("crash") == -1, "a name nobody knows is no kind and no take")
+	_ok(CustomPlaybook.FIT_KINDS == RunFits.KIND_NAMES and CustomPlaybook.FIT_TAKES == RunFits.TAKE_NAMES, "a playbook file is held to the same names")
+	_ok(DefPlayData.mirror_fit({"kind": "gap", "gap": 2, "take": "spill"}) == {"kind": "gap", "gap": -2, "take": "spill"} and RunFits.mirror_fit({"kind": "force", "gap": -1, "take": "box"}) == {"kind": "force", "gap": 1, "take": "box"}, "a saved fit mirrors to the gap across from it and gains nothing")
+	# The gaps a line-up has, and where they are.
+	var single := Formations.singleback()
+	var gun := Formations.shotgun()
+	var two_ends := single.duplicate()
+	two_ends["H"] = Vector2(-4.3, Formations.LINE_Y)
+	_ok(str(RunFits.gaps(single)) == "[-3, -2, -1, 1, 2, 3, 4]", "a tight end on the right gives that side a D gap %s" % [RunFits.gaps(single)])
+	_ok(str(RunFits.gaps(_other_way(single))) == "[-4, -3, -2, -1, 1, 2, 3]", "one on the left gives it to the left %s" % [RunFits.gaps(_other_way(single))])
+	_ok(str(RunFits.gaps(gun)) == "[-3, -2, -1, 1, 2, 3]", "with none there are six gaps %s" % [RunFits.gaps(gun)])
+	_ok(str(RunFits.gaps(two_ends)) == "[-4, -3, -2, -1, 1, 2, 3, 4]", "and a second tight end makes eight %s" % [RunFits.gaps(two_ends)])
+	_ok(RunFits.strength(single) == 1 and RunFits.strength(_other_way(single)) == -1 and RunFits.strength(gun) == 0 and RunFits.strength(two_ends) == 0, "the strong side is the tight end's; two by two, or an end on each side with as many out wide, has none")
+	_near(RunFits.gap_x(RushFront.WIDE_GAP), 8.0, "the gap outside everybody is eight yards out")
+	_near(RunFits.gap_x(-RushFront.WIDE_GAP), -8.0, "on either side")
+	_near(RunFits.gap_x(-2), RushFront.gap_x(-2), "the B gap is where the front says it is")
+	_near(RunFits.gap_x(4, single), 4.3 + RunFits.D_GAP_OUT, "and the D gap is just outside the tight end, wherever he is")
+	_ok(RunFits.gap_x(1) > 0.0 and RunFits.gap_x(1) < RunFits.gap_x(2) and RunFits.gap_x(2) < RunFits.gap_x(3) and RunFits.gap_x(3) < RunFits.gap_x(4, single), "the gaps run outward in order")
+
+	var zone := _play_by_id("singleback.inside_zone")
+	if zone == null:
+		return
+	_ok(zone.positions == single and zone.motion.is_empty(), "the tables are against the Singleback as it is drawn, tight end right")
+	# The fronts.
+	for id: String in FRONT_FITS:
+		var d := _call_by_id(id)
+		if d == null:
+			continue
+		var got := _fitted(d, zone)
+		var fits: Dictionary = got["fits"]
+		_ok(got["strong"] == 1, "%s: the strong side is the right" % id)
+		for i in FIT_FRONT_MEN.size():
+			var role: String = FIT_FRONT_MEN[i]
+			_ok(_fit_words(fits[role]) == FRONT_FITS[id][i], "%s: %s is %s (%s)" % [id, role, FRONT_FITS[id][i], _fit_words(fits[role])])
+			_ok(fits[role]["src"] == "auto", "%s: %s got it from where he stands" % [id, role])
+		# A fit saved and read back is the fit, for the man standing where he is.
+		for role: String in fits:
+			var f: Dictionary = fits[role]
+			var back := RunFits.from_saved(RunFits.saved(f), got["spots"][role], got["off"])
+			var kept: bool = back.get("kind", -1) == f["kind"] and back.get("take", -1) == f["take"] and back.get("side", 9) == f["side"]
+			if f["kind"] == RunFits.Kind.GAP or f["kind"] == RunFits.Kind.TWO_GAP:
+				kept = kept and back.get("gap", 0) == f["gap"]
+			if f["kind"] == RunFits.Kind.TWO_GAP and f["cls"] == RunFits.Cls.LINE:
+				kept = kept and back.get("gap2", 0) == f["gap2"]
+			_ok(kept, "%s: %s's fit is the same saved and read back (%s, %s -> %s)" % [id, role, _fit_words(f), RunFits.saved(f), back])
+	# A stand-up man on the line is fitted as a lineman and a walked-out
+	# backer as an edge man: by where he stands, never by what he is called.
+	var under := _fitted(_call_by_id("under_front.cover_3"), zone)
+	var nickel := _fitted(_call_by_id("nickel_4_2_5.cover_3"), zone)
+	var bear := _fitted(_call_by_id("bear_46.cover_1_man"), zone)
+	_ok(under["fits"]["SLB"]["cls"] == RunFits.Cls.LINE and bear["fits"]["WLB"]["cls"] == RunFits.Cls.LINE and bear["fits"]["SLB"]["cls"] == RunFits.Cls.LINE, "the Under's Sam and the Bear's two backers on the line are linemen to the run")
+	_ok(nickel["fits"]["SLB"]["cls"] == RunFits.Cls.OVERHANG and nickel["fits"]["SS"]["cls"] == RunFits.Cls.OVERHANG, "the nickel over the slot and the safety down over the tight end are edge men")
+	_ok(_fit_words(nickel["fits"]["SS"]) == "force R +4 box ~fold", "that safety closes the D gap himself, with nobody on the line outside the tight end (%s)" % _fit_words(nickel["fits"]["SS"]))
+	var man_blitz := _fitted(_call_by_id("4_3_pressure.man_blitz"), zone)
+	_ok(man_blitz["fits"]["SS"]["cls"] == RunFits.Cls.BOX and bear["fits"]["MLB"]["key"] == "RB", "a safety walked up over the tight end is a box man, and the man with the back reads the back")
+
+	# The coverages.
+	for id: String in SHELL_FITS:
+		var d := _call_by_id(id)
+		if d == null:
+			continue
+		var row: Array = SHELL_FITS[id]
+		var got := _fitted(d, zone)
+		var fits: Dictionary = got["fits"]
+		var shell := RunFits.shell(got["spots"], got["jobs"])
+		_ok(shell["family"] == row[0] and shell["deep"] == row[1] and shell["man"] == row[2] and shell["rush"] == row[3], "%s is played as %s: %d deep, %d on a man, %d rushing (%s)" % [id, row[0], row[1], row[2], row[3], shell])
+		for role: String in row[4]:
+			_ok(_fit_words(fits[role]) == row[4][role], "%s: %s is %s (%s)" % [id, role, row[4][role], _fit_words(fits[role])])
+		for side: int in [-1, 1]:
+			var forces := _forces(fits, side)
+			var boxing := false
+			for role: String in fits:
+				var f: Dictionary = fits[role]
+				boxing = boxing or (f["cls"] == RunFits.Cls.LINE and f["take"] == RunFits.Take.BOX and f["gap"] * side >= 3)
+			_ok(forces[0] <= 1 and forces[1] <= 1, "%s: one man at most is the force on a side %s" % [id, forces])
+			_ok(forces[0] + forces[1] > 0 or boxing, "%s: somebody turns the run back in on each side" % id)
+			_ok(forces[0] == 0 or not boxing, "%s: no end boxes with a force man outside him" % id)
+		for role: String in fits:
+			_ok(fits[role]["kind"] != RunFits.Kind.NONE, "%s: %s has something to do against a run" % [id, role])
+	# Who each of them reads.
+	var cover_2 := _fitted(_call_by_id("4_3_base.cover_2"), zone)
+	var cover_4 := _fitted(_call_by_id("4_3_base.cover_4"), zone)
+	var cover_1 := _fitted(_call_by_id("4_3_base.cover_1_man"), zone)
+	_ok(cover_2["fits"]["FS"]["key"] == "X" and cover_2["fits"]["SS"]["key"] == "Z", "a safety over a corner who is the force comes up when the widest receiver blocks")
+	_ok(cover_4["fits"]["FS"]["key"] == "H" and cover_4["fits"]["SS"]["key"] == "Y" and cover_4["fits"]["CB1"]["key"] == "X" and cover_4["fits"]["CB2"]["key"] == "Z", "in quarters the safety reads the second receiver in and the corner the widest")
+	_ok(cover_1["fits"]["CB1"]["key"] == "X" and cover_1["fits"]["WLB"]["key"] == "H" and cover_1["fits"]["MLB"]["key"] == "RB", "a man in man coverage reads his own man")
+	# The kind of coverage comes from who plays deep and who has a man: the
+	# same eleven under another name are the same coverage.
+	var renamed := _call_by_id("4_3_base.cover_3").copy()
+	renamed.id = "mine.cover_2"
+	renamed.name = "Cover 2"
+	var again := _fitted(renamed, zone)
+	_ok(RunFits.shell(again["spots"], again["jobs"])["family"] == "cover_3" and _same_job(again["fits"], _fitted(_call_by_id("4_3_base.cover_3"), zone)["fits"]), "a call's name says nothing about how it fits the run")
+
+	# A fit in a few words.
+	var okie := _fitted(_call_by_id("3_4_okie.cover_3"), zone)
+	var over := _fitted(_call_by_id("4_3_over.cover_3"), zone)
+	var fire := _fitted(_call_by_id("4_3_over.sam_fire_zone"), zone)
+	var said := {
+		"B gap left": cover_4["fits"]["DT1"], "C gap left, box": cover_4["fits"]["DE1"], "D gap right, spill": over["fits"]["DE2"],
+		"Force right, box": over["fits"]["SS"], "Alley": over["fits"]["FS"], "Deep": over["fits"]["CB1"],
+		"Cutback": man_blitz["fits"]["SS"], "Both A gaps": okie["fits"]["DT1"], "B and C gaps left": okie["fits"]["DE1"],
+		"Alley, then force": cover_4["fits"]["SS"], "Man first, then deep": cover_4["fits"]["CB1"], "Man first, then force": cover_1["fits"]["CB2"],
+		"Fold, A gap right": fire["fits"]["DT1"],
+	}
+	for words: String in said:
+		_ok(RunFits.describe(said[words]) == words, "a fit reads \"%s\" (%s)" % [words, RunFits.describe(said[words])])
+	_ok(RunFits.describe({"kind": "force", "gap": 1, "take": "box"}) == "Force right, box" and RunFits.describe({"kind": "gap", "gap": -2, "take": "dent"}) == "B gap left" and RunFits.describe({"kind": "cutback", "gap": 0, "take": "dent"}) == "Cutback", "and reads the same as it is saved with a call")
+	_ok(RunFits.describe({}) == "" and RunFits.describe({"kind": "robber", "gap": 2}) == "", "a fit of no kind reads as nothing")
+
+
+## Every built-in call against every built-in look, each way round: every gap
+## the offense presents has an owner or `check` names it, somebody turns the
+## run back in on both sides, and a call gives no warning but the ones that
+## are in its nature.
+func test_fits_cover_every_gap() -> void:
+	var looks := _fit_looks()
+	var formations := {}
+	for p: PlayData in looks:
+		formations[p.formation] = true
+	for name: String in Formations.built_in():
+		_ok(formations.has(name), "the calls are tried against the %s" % name)
+	var calls := DefensePlaybook.for_people()
+	_ok(calls.size() == FIRST_CALL_IDS.size() + FRONT_CALL_IDS.size() + PEOPLE_CALL_IDS.size() and calls.size() == 24, "every built-in call is tried (%d)" % calls.size())
+	_ok(looks.size() >= 8, "against every look there is (%d)" % looks.size())
+	var met := {}
+	var kinds := ["open", "double", "no_force", "no_edge", "soft"]
+	for d: DefPlayData in calls:
+		var known: Array = FIT_WARNINGS.get(d.id, [])
+		for drawn: PlayData in looks:
+			for off: PlayData in [drawn, drawn.mirrored()]:
+				var what := "%s against %s%s" % [d.id, _look_name(drawn), "" if off == drawn else ", the other way round"]
+				var got := _fitted(d, off)
+				var fits: Dictionary = got["fits"]
+				var real := RunFits.gaps(got["off"])
+				var state := RunFits.gap_state(fits, real)
+				var everybody := fits.size() == FC.DEF_ROLES.size()
+				for role: String in FC.DEF_ROLES:
+					everybody = everybody and fits.has(role) and fits[role]["kind"] != RunFits.Kind.NONE
+				_ok(everybody, "%s: all eleven have something to do against a run" % what)
+				_ok(_gaps_forgotten(got).is_empty(), "%s: every gap has an owner or is named %s" % [what, _gaps_forgotten(got)])
+				for gap: int in real:
+					_ok((state[gap]["state"] == "open") == (not _warning(got, "open", gap).is_empty()), "%s: gap %d is called open when it is, and only then (%s)" % [what, gap, state[gap]])
+				for w: Dictionary in got["warnings"]:
+					_ok(w["type"] in kinds and String(w["text"]).length() > 10 and String(w["text"]).ends_with("."), "%s: a warning says what is wrong in a sentence (%s)" % [what, w])
+				_ok(_warning(got, "no_force").is_empty() and _warning(got, "no_edge").is_empty(), "%s: somebody turns the run back in on both sides %s" % [what, _warned(got)])
+				for t: String in _warned(got):
+					_ok(t in known, "%s: \"%s\" is no part of this call's nature (it is known for %s)" % [what, t, known])
+					met["%s %s" % [d.id, t]] = true
+	# The list of what each call gives says no more than happens.
+	for id: String in FIT_WARNINGS:
+		for t: String in FIT_WARNINGS[id]:
+			_ok(met.has("%s %s" % [id, t]), "%s does give \"%s\" against some look" % [id, t])
+	var opens := 0
+	for key: String in met:
+		if " open " in key:
+			opens += 1
+			_ok(key == "dime_4_1_6.dime_sim open -1", "the one gap a built-in call leaves open is the weak A gap when the dime sends its only backer (%s)" % key)
+	_ok(opens == 1, "and it does leave it")
+
+
+## A fit chosen by hand is played as chosen, whatever it does to the rest:
+## two men in one gap leave another short, and `check` says which.
+func test_fit_override_warns() -> void:
+	var zone := _play_by_id("singleback.inside_zone")
+	var c4 := _call_by_id("4_3_base.cover_4")
+	var c2 := _call_by_id("4_3_base.cover_2")
+	if zone == null or c4 == null or c2 == null:
+		return
+	var plain := _fitted(c4, zone)
+	_ok(plain["warnings"].is_empty() and _fit_words(plain["fits"]["MLB"]) == "gap +2" and _fit_words(plain["fits"]["DT2"]) == "gap +1", "left alone, Cover 4 has every gap: the Mike the strong B, a tackle the strong A")
+	# The Mike is told to take the A gap the tackle already has.
+	var got := _fitted(c4, zone, {"MLB": {"kind": "gap", "gap": 1, "take": "dent"}})
+	var fits: Dictionary = got["fits"]
+	_ok(_fit_words(fits["MLB"]) == "gap +1" and fits["MLB"]["src"] == "user", "the Mike plays the gap he was given (%s)" % _fit_words(fits["MLB"]))
+	_ok(_fit_words(fits["DT2"]) == "gap +1" and fits["DT2"]["src"] == "auto", "and the tackle still has it")
+	_ok(_fit_words(fits["SLB"]) == "two_gap +3 and +2", "the Sam is left with his own gap and the Mike's (%s)" % _fit_words(fits["SLB"]))
+	for role: String in fits:
+		if role != "MLB" and role != "SLB":
+			_ok(_same_job(fits[role], plain["fits"][role]), "%s does what he did before" % role)
+	var double := _warning(got, "double")
+	var soft := _warning(got, "soft")
+	_ok(got["warnings"].size() == 2 and not double.is_empty() and not soft.is_empty(), "two things are wrong with it %s" % [_warned(got)])
+	_ok(double.get("gap") == 1 and double.get("side") == 1 and double.get("roles") == ["DT2", "MLB"], "two men are in the strong A gap %s" % [double])
+	_ok(double.get("text") == "Two men have the A gap on the right while the B gap on the right is left to a man who has another job first.", "and it says so: %s" % [double.get("text")])
+	_ok(soft.get("gap") == 2 and soft.get("roles") == ["SLB"] and soft.get("text") == "The B gap on the right is covered only by a man who has another job first.", "the B gap is the one that is short: %s" % [soft])
+	# The call carries the same choice itself.
+	var mine := c4.copy()
+	mine.fits = {"MLB": {"kind": "gap", "gap": 1, "take": "dent"}}
+	_ok(_same_job(_fitted(mine, zone)["fits"], fits) and c4.fits.is_empty(), "a fit saved with the call is played the same way")
+	# Two backers sent to it: now gaps are open.
+	got = _fitted(c4, zone, {"MLB": {"kind": "gap", "gap": 1, "take": "dent"}, "SLB": {"kind": "gap", "gap": 1, "take": "dent"}})
+	fits = got["fits"]
+	_ok(_fit_words(fits["MLB"]) == "gap +1" and _fit_words(fits["SLB"]) == "gap +1" and fits["SLB"]["src"] == "user", "both play it all the same")
+	_ok(_warned(got) == ["open +2", "open +3", "double +1"], "three men in one gap leave two open %s" % [_warned(got)])
+	_ok(_warning(got, "open", 2).get("text") == "Nobody has the B gap on the right." and _warning(got, "open", 3).get("text") == "Nobody has the C gap on the right.", "each is named: %s" % [_warning(got, "open", 2).get("text")])
+	double = _warning(got, "double")
+	_ok(double.get("roles") == ["DT2", "MLB", "SLB"] and double.get("text") == "Three men have the A gap on the right while the B gap on the right is open.", "and so is the crowd: %s" % [double.get("text")])
+	_ok((_warning(got, "open", 2).get("roles") as Array).is_empty(), "nobody is named for an open gap")
+	# On the other side of the ball.
+	got = _fitted(c4, zone, {"WLB": {"kind": "gap", "gap": -2}})
+	_ok(_fit_words(got["fits"]["WLB"]) == "gap -2" and _warned(got) == ["open -1", "double -2"], "the Will sent to the tackle's gap leaves his own open %s" % [_warned(got)])
+	_ok(_warning(got, "open").get("text") == "Nobody has the A gap on the left." and _warning(got, "double").get("text") == "Two men have the B gap on the left while the A gap on the left is open.", "in as many words: %s" % [_warning(got, "double").get("text")])
+	# A lineman moved: the men behind him move to suit, and nothing is wrong.
+	got = _fitted(c4, zone, {"DE2": {"kind": "gap", "gap": 3}})
+	_ok(_fit_words(got["fits"]["DE2"]) == "gap +3" and _fit_words(got["fits"]["SLB"]) == "gap +4 box" and got["warnings"].is_empty(), "an end told to play inside is covered for: the Sam takes the outside and boxes (%s)" % _fit_words(got["fits"]["SLB"]))
+	got = _fitted(c4, zone, {"DT1": {"kind": "two_gap", "gap": -1}})
+	_ok(_fit_words(got["fits"]["DT1"]) == "two_gap -1 and -2" and got["fits"]["DT1"]["src"] == "user" and _fit_words(got["fits"]["WLB"]) == "fold L" and got["warnings"].is_empty(), "a tackle told to play two gaps has the next one out too, and the Will behind him is free (%s, %s)" % [_fit_words(got["fits"]["DT1"]), _fit_words(got["fits"]["WLB"])])
+	# The force taken away.
+	plain = _fitted(c2, zone)
+	_ok(_fit_words(plain["fits"]["CB2"]) == "force R box" and _fit_words(plain["fits"]["DE2"]) == "gap +4 spill ~bcr", "in Cover 2 the corner is the force and the end spills to him")
+	got = _fitted(c2, zone, {"CB2": {"kind": "deep", "gap": 1}})
+	_ok(_fit_words(got["fits"]["CB2"]) == "deep R" and got["fits"]["CB2"]["src"] == "user" and _fit_words(got["fits"]["DE2"]) == "gap +4 box ~bcr" and got["warnings"].is_empty(), "with the corner told to stay deep the end boxes instead (%s)" % _fit_words(got["fits"]["DE2"]))
+	got = _fitted(c2, zone, {"CB2": {"kind": "deep", "gap": 1}, "DE2": {"kind": "gap", "gap": 4, "take": "spill"}})
+	_ok(_fit_words(got["fits"]["DE2"]) == "gap +4 spill" and got["fits"]["DE2"]["src"] == "user", "an end told to spill with nobody outside him spills")
+	_ok(_warned(got) == ["no_force +4"] and _warning(got, "no_force").get("side") == 1 and _warning(got, "no_force").get("text") == "Nobody turns the run back in on the right.", "and the call is told nobody turns the run back in: %s" % [got["warnings"]])
+	_ok(_forces(got["fits"], -1) == [1, 0] and _warning(got, "no_force", 0, -1).is_empty(), "the other side still has its corner")
+	# A fit this version does not know is passed over, not played as a guess.
+	got = _fitted(c4, zone, {"SS": {"kind": "robber", "gap": 2}, "FS": 7, "MLB": {"kind": "gap"}})
+	plain = _fitted(c4, zone)
+	_ok(_same_job(got["fits"], plain["fits"]) and got["fits"]["SS"]["src"] == "auto", "a kind nobody knows, or a gap fit with no gap, leaves the man what he had")
+	# A gap that is not there this play is still played.
+	got = _fitted(c4, zone, {"WLB": {"kind": "gap", "gap": -4, "take": "box"}})
+	_ok(_fit_words(got["fits"]["WLB"]) == "gap -4 box" and not _warning(got, "open", -1).is_empty() and _gaps_forgotten(got).is_empty(), "a man sent outside a tackle with no tight end goes there, and the gap he left is named %s" % [_warned(got)])
+
+
+## A blitz or a twist changes who has which gap, and the gaps stay accounted
+## for: a blitzer owns the gap he comes through, two men who twist trade
+## gaps, a lineman who drops leaves his to somebody or it is reported, and a
+## corner who comes leaves nobody to turn the run back in.
+func test_blitz_fits() -> void:
+	var zone := _play_by_id("singleback.inside_zone")
+	var c3 := _call_by_id("4_3_base.cover_3")
+	var c4 := _call_by_id("4_3_base.cover_4")
+	var c2 := _call_by_id("4_3_base.cover_2")
+	var c1 := _call_by_id("4_3_base.cover_1_man")
+	if zone == null or c3 == null or c4 == null or c2 == null or c1 == null:
+		return
+	var plain := _fitted(c3, zone)
+	_ok(_fit_words(plain["fits"]["MLB"]) == "gap +2 spill" and _fit_words(plain["fits"]["DE1"]) == "gap -3 spill ~bcr" and _fit_words(plain["fits"]["DT1"]) == "gap -2" and _fit_words(plain["fits"]["DT2"]) == "gap +1", "Cover 3 as it is: the Mike has the strong B gap, the line its own")
+	# A blitzer.
+	var got := _fitted(StuntPackage.apply(c3, StuntPackage.package("mike_a")), zone)
+	var fits: Dictionary = got["fits"]
+	_ok(_fit_words(fits["MLB"]) == "gap -1" and fits["MLB"]["src"] == "stunt", "the Mike sent through the weak A gap owns it (%s)" % _fit_words(fits["MLB"]))
+	_ok(_fit_words(fits["SLB"]) == "two_gap +3 and +2 spill" and _warned(got) == ["soft +2"] and _warning(got, "soft").get("roles") == ["SLB"], "the gap he left goes to the Sam next to it, as a second gap, and is reported %s" % [_warned(got)])
+	_ok(fits["WLB"]["gap2"] == 0 and plain["fits"]["WLB"]["gap2"] == -1, "and the Will no longer has to fall back into the one the Mike now fills")
+	_ok(_gaps_forgotten(got).is_empty(), "no gap is forgotten")
+	# A man who comes only if his back stays in owns the gap he would come through.
+	got = _fitted(StuntPackage.apply(c1, StuntPackage.package("green_dog")), zone)
+	_ok(_fit_words(got["fits"]["MLB"]) == "gap -1" and got["fits"]["MLB"]["src"] == "stunt" and got["fits"]["MLB"]["key"] == "RB" and got["warnings"].is_empty(), "the back's man who comes when the back blocks has a gap of his own (%s)" % _fit_words(got["fits"]["MLB"]))
+	# Twists: the two trade gaps.
+	got = _fitted(StuntPackage.apply(c3, StuntPackage.package("tex")), zone)
+	fits = got["fits"]
+	_ok(_fit_words(fits["DT1"]) == "gap -3 spill ~bcr" and _fit_words(fits["DE1"]) == "gap -2", "tackle out, end round behind him: the tackle has the end's gap and the end the tackle's (%s, %s)" % [_fit_words(fits["DT1"]), _fit_words(fits["DE1"])])
+	_ok(fits["DT1"]["src"] == "stunt" and fits["DE1"]["src"] == "stunt" and _warned(got) == _warned(plain), "nothing is left short that was not before %s" % [_warned(got)])
+	got = _fitted(StuntPackage.apply(c3, StuntPackage.package("tt")), zone)
+	fits = got["fits"]
+	_ok(_fit_words(fits["DT1"]) == "gap +1" and _fit_words(fits["DT2"]) == "gap -2" and fits["DT2"]["src"] == "stunt", "two tackles who cross trade gaps (%s, %s)" % [_fit_words(fits["DT1"]), _fit_words(fits["DT2"])])
+	_ok(_warned(got) == _warned(plain) and _gaps_forgotten(got).is_empty(), "and nothing else changes %s" % [_warned(got)])
+	# Everybody pinches: the backers behind them have the outside.
+	got = _fitted(StuntPackage.apply(c4, StuntPackage.package("pinch")), zone)
+	fits = got["fits"]
+	var inside: Array[String] = []
+	for role: String in ["DE1", "DT1", "DT2", "DE2"]:
+		inside.append(_fit_words(fits[role]))
+	_ok(inside == ["gap -2", "gap -1", "gap +1", "gap +2"], "a line that pinches has the four inside gaps %s" % [inside])
+	_ok(_fit_words(fits["WLB"]) == "gap -3 box ~bcr" and _fit_words(fits["MLB"]) == "gap +3" and _fit_words(fits["SLB"]) == "gap +4 box ~bcr", "and the backers the three outside them, the outside two boxing (%s, %s, %s)" % [_fit_words(fits["WLB"]), _fit_words(fits["MLB"]), _fit_words(fits["SLB"])])
+	_ok(got["warnings"].is_empty(), "so nothing is open and the edge is not lost %s" % [_warned(got)])
+	# A lineman who drops.
+	for id: String in ["4_3_over.sam_fire_zone", "3_4_okie.okie_fire_zone"]:
+		got = _fitted(_call_by_id(id), zone)
+		fits = got["fits"]
+		_ok(_fit_words(fits["DT1"]) == "fold R +1" and fits["DT1"]["src"] == "stunt" and fits["DT1"]["cls"] == RunFits.Cls.LINE, "%s: the tackle who drops off falls back into the gap he leaves (%s)" % [id, _fit_words(fits["DT1"])])
+		_ok(_warned(got) == ["soft +1"] and _warning(got, "soft").get("roles") == ["DT1"] and _warning(got, "soft").get("text") == "The A gap on the right is covered only by a man who has another job first.", "%s: and it is reported as his alone %s" % [id, got["warnings"]])
+		_ok(fits["MLB"]["src"] == "stunt" and fits["MLB"]["kind"] == RunFits.Kind.GAP and fits["SLB"]["src"] == "stunt" and fits["SLB"]["kind"] == RunFits.Kind.GAP and fits["MLB"]["gap"] != fits["SLB"]["gap"], "%s: the two who come each own a gap of their own" % id)
+		_ok(_gaps_forgotten(got).is_empty(), "%s: no gap is forgotten" % id)
+	got = _fitted(_call_by_id("dime_4_1_6.dime_sim"), zone)
+	_ok(_fit_words(got["fits"]["MLB"]) == "gap +1" and _fit_words(got["fits"]["DT2"]) == "fold R +2" and _warning(got, "open").get("text") == "Nobody has the A gap on the left.", "the dime's only backer sent through one A gap leaves the other open, and it says so %s" % [_warned(got)])
+	# A corner who comes.
+	plain = _fitted(c2, zone)
+	_ok(_forces(plain["fits"], -1) == [1, 0] and _forces(plain["fits"], 1) == [1, 0] and plain["warnings"].is_empty(), "Cover 2 has a corner for the force on each side")
+	got = _fitted(StuntPackage.apply(c2, {"name": "Corner Fire", "toward": 0, "men": {"CB1": {"job": "blitz", "gap": -RushFront.WIDE_GAP}}}), zone)
+	fits = got["fits"]
+	_ok(_fit_words(fits["CB1"]) == "gap -5 box" and fits["CB1"]["src"] == "stunt", "a corner sent from out wide owns the outside he comes through (%s)" % _fit_words(fits["CB1"]))
+	_ok(_forces(fits, -1) == [0, 0] and _forces(fits, 1) == [1, 0], "that side has no force any more, the other still has")
+	_ok(_warned(got) == ["no_force -3"] and _warning(got, "no_force").get("side") == -1 and _warning(got, "no_force").get("text") == "Nobody turns the run back in on the left.", "and the call is told: %s" % [got["warnings"]])
+	_ok(_fit_words(fits["DE1"]) == "gap -3 ~bcr" and _fit_words(fits["DE2"]) == "gap +4 spill ~bcr", "the end inside him neither boxes nor spills: there is nobody up there to spill to yet (%s)" % _fit_words(fits["DE1"]))
+	_ok(_gaps_forgotten(got).is_empty(), "every gap is still somebody's")
+	# In Cover 3 the other corner does not come up to fill for him.
+	got = _fitted(StuntPackage.apply(c3, {"name": "Corner Fire", "toward": 0, "men": {"CB2": {"job": "blitz", "gap": RushFront.WIDE_GAP}}}), zone)
+	_ok(_fit_words(got["fits"]["CB2"]) == "gap +5 spill" and _fit_words(got["fits"]["CB1"]) == "deep L" and _fit_words(got["fits"]["SS"]) == "force R box ~fold" and _warning(got, "no_force").is_empty(), "a corner who comes from under a safety who is the force spills to him, and the far corner stays deep (%s, %s)" % [_fit_words(got["fits"]["CB2"]), _fit_words(got["fits"]["CB1"])])
+
+
+## The same call against the line-up a man in motion leaves behind: the strong
+## side goes with him, the spare man's job goes with it, a man in man coverage
+## goes across with his receiver and takes his run job to the other side, and
+## a front that goes to strength turns when the offense lines up that way.
+func test_fits_follow_motion() -> void:
+	var trips := _across("Shotgun", "Y", -13.0)
+	var still := trips.copy()
+	still.motion = {}
+	var lined := trips.copy()
+	lined.positions = trips.at_snap()
+	lined.motion = {}
+	_ok(RunFits.strength(still.positions) == 0 and RunFits.strength(trips.at_snap()) == -1, "two receivers a side has no strong side; the slot going across makes the left strong")
+	var c4 := _call_by_id("4_3_base.cover_4")
+	var before := _fitted(c4, still)
+	var after := _fitted(c4, trips)
+	_ok(before["strong"] == 1 and after["strong"] == -1, "the fits take the back's side for strong until then, and the left after (%d, %d)" % [before["strong"], after["strong"]])
+	_ok(_same_job(before["spots"], after["spots"]), "nobody in a zone moves for it")
+	_ok(_fit_words(before["fits"]["WLB"]) == "fold L" and _fit_words(after["fits"]["WLB"]) == "cutback L", "the spare backer on the left folds while it is the weak side and has the cutback once it is the strong side (%s, %s)" % [_fit_words(before["fits"]["WLB"]), _fit_words(after["fits"]["WLB"])])
+	_ok(before["fits"]["FS"]["key"] == "H" and before["fits"]["SS"]["key"] == "Y" and after["fits"]["FS"]["key"] == "Y" and after["fits"]["SS"]["key"] == "", "the safety he came to reads him now, and the one he left has no second receiver to read (%s, %s)" % [after["fits"]["FS"]["key"], after["fits"]["SS"]["key"]])
+	_ok(after["warnings"].is_empty() and _gaps_forgotten(after).is_empty(), "and no gap is lost %s" % [_warned(after)])
+	# One backer for two A gaps: his first is the one to the strong side.
+	var dime := _call_by_id("dime_4_1_6.cover_4")
+	before = _fitted(dime, still)
+	after = _fitted(dime, trips)
+	_ok(_fit_words(before["fits"]["MLB"]) == "two_gap +1 and -1 spill" and _fit_words(after["fits"]["MLB"]) == "two_gap -1 and +1 spill", "the dime's backer has the strong A gap first: it changes sides with the strength (%s, %s)" % [_fit_words(before["fits"]["MLB"]), _fit_words(after["fits"]["MLB"])])
+	_ok(_warning(before, "soft").get("gap") == -1 and _warning(after, "soft").get("gap") == 1 and before["warnings"].size() == 1 and after["warnings"].size() == 1, "and the gap that is short is always the weak one %s %s" % [before["warnings"], after["warnings"]])
+	# A call that is not laid again for motion keeps its force where it is.
+	var over := _call_by_id("4_3_over.cover_3")
+	before = _fitted(over, still)
+	after = _fitted(over, trips)
+	_ok(_fit_words(before["fits"]["SS"]) == "force R box ~fold" and _fit_words(after["fits"]["SS"]) == "force R box ~fold", "the safety who came down is still the force on his side")
+	_ok(_fit_words(before["fits"]["SLB"]) == "cutback R" and _fit_words(after["fits"]["SLB"]) == "fold R", "the spare backer behind him had the cutback on the strong side and folds now it is the weak one (%s, %s)" % [_fit_words(before["fits"]["SLB"]), _fit_words(after["fits"]["SLB"])])
+	# Lined up that way from the start, the front goes to the strength: the
+	# force and the end who boxes change sides with it.
+	var turned := _fitted(over, lined)
+	_ok(turned["strong"] == -1 and _fit_words(turned["fits"]["SS"]) == "force L box ~fold", "against three receivers to the left from the start the safety comes down on the left (%s)" % _fit_words(turned["fits"]["SS"]))
+	_ok(_fit_words(before["fits"]["DE1"]) == "gap -3 box ~bcr" and _fit_words(before["fits"]["DE2"]) == "gap +3 spill ~bcr" and _fit_words(turned["fits"]["DE1"]) == "gap -3 spill ~bcr" and _fit_words(turned["fits"]["DE2"]) == "gap +3 box ~bcr", "the end under him spills and the far end boxes, each way round (%s, %s)" % [_fit_words(turned["fits"]["DE1"]), _fit_words(turned["fits"]["DE2"])])
+	_ok(_forces(before["fits"], 1) == [1, 0] and _forces(before["fits"], -1) == [0, 0] and _forces(turned["fits"], -1) == [1, 0] and _forces(turned["fits"], 1) == [0, 0], "the force has changed sides")
+	_ok(turned["warnings"].is_empty() and before["warnings"].is_empty() and after["warnings"].is_empty(), "and nothing is left short either way")
+	# A man in man coverage goes with his receiver.
+	var c1 := _call_by_id("4_3_base.cover_1_man")
+	before = _fitted(c1, still)
+	after = _fitted(c1, trips)
+	_ok(_fit_words(before["fits"]["SS"]) == "man_first R >alley" and _fit_words(after["fits"]["SS"]) == "man_first L >alley" and after["fits"]["SS"]["key"] == "Y", "the safety on the slot goes across with him and fills the alley on that side (%s)" % _fit_words(after["fits"]["SS"]))
+	_ok((before["spots"]["SS"] as Vector2).x > 0.0 and (after["spots"]["SS"] as Vector2).x < 0.0, "because that is where he stands now")
+	# The widest receiver leaves a side: the corner on him is no longer its force.
+	var z_over := _across("Singleback", "Z", -13.0)
+	var z_still := z_over.copy()
+	z_still.motion = {}
+	_ok(RunFits.strength(z_still.positions) == 1 and RunFits.strength(z_over.at_snap()) == 1, "a tight end keeps the strong side whoever goes in motion")
+	before = _fitted(c1, z_still)
+	after = _fitted(c1, z_over)
+	_ok(_fit_words(before["fits"]["CB2"]) == "man_first R >force" and _fit_words(after["fits"]["CB2"]) == "man_first L >alley", "the corner who was the late force on the right goes with his man and fills inside the other corner (%s)" % _fit_words(after["fits"]["CB2"]))
+	_ok(_forces(before["fits"], 1) == [0, 1] and _forces(after["fits"], 1) == [0, 0] and _forces(after["fits"], -1) == [0, 1] and _fit_words(after["fits"]["CB1"]) == "man_first L >force", "the left still has one late force, the right has none")
+	_ok(_fit_words(after["fits"]["DE2"]) == "gap +4 box ~bcr" and after["warnings"].is_empty(), "so the end who boxes is the edge there, and nothing is reported")
+	var c2 := _call_by_id("4_3_base.cover_2")
+	before = _fitted(c2, z_still)
+	after = _fitted(c2, z_over)
+	_ok(_fit_words(before["fits"]["CB2"]) == "force R box" and _fit_words(after["fits"]["CB2"]) == "force R box ~fold" and after["fits"]["CB2"]["cls"] == RunFits.Cls.OVERHANG, "a corner in a zone stays on his side, closes down with nobody out wide, and is still the force (%s)" % _fit_words(after["fits"]["CB2"]))
+	_ok(before["fits"]["SS"]["key"] == "Z" and after["fits"]["SS"]["key"] == "Y" and _forces(after["fits"], 1) == [1, 0] and _forces(after["fits"], -1) == [1, 0], "and the safety behind him reads the tight end, the widest man left")
+	_ok(after["warnings"].is_empty() and _gaps_forgotten(after).is_empty(), "with every gap still somebody's")
+
+
+## RunFits works from what it is handed and nothing else: the same line-up
+## gives the same fits every time, in whatever order it is handed over,
+## nothing handed over is altered, and the fits of a line-up turned round are
+## the fits turned round.
+func test_fits_are_pure() -> void:
+	var src := FileAccess.get_file_as_string("res://scripts/plays/run_fits.gd")
+	_ok(src.length() > 1000, "the rules can be read")
+	for word: String in ["rng", "randf", "randi", "randomize", "FootballMatch", "get_tree", "get_node", "Engine.", "Time.", "OS.", "extends Node"]:
+		_ok(not src.contains(word), "the rules never mention %s" % word)
+	var looks := _fit_looks()
+	var calls := DefensePlaybook.for_people()
+	var tried := 0
+	for d: DefPlayData in calls:
+		for off: PlayData in looks:
+			var what := "%s against %s" % [d.id, _look_name(off)]
+			var lined := off.copy()
+			lined.positions = off.at_snap()
+			lined.motion = {}
+			var laid := d.set_for(off)
+			var spots := laid.resolve(lined)
+			var jobs: Dictionary = laid.assign
+			var at: Dictionary = lined.positions
+			var kept := [spots.duplicate(true), jobs.duplicate(true), at.duplicate(true)]
+			var fits := RunFits.assign(spots, jobs, at)
+			var real := RunFits.gaps(at)
+			var warnings := RunFits.check(fits, real)
+			var state := RunFits.gap_state(fits, real)
+			_ok(_same_job(spots, kept[0]) and _same_job(jobs, kept[1]) and _same_job(at, kept[2]), "%s: nothing handed over is altered" % what)
+			var held := fits.duplicate(true)
+			_ok(_same_job(RunFits.assign(spots, jobs, at), fits) and _same_job(RunFits.assign(spots, jobs, at, {}), fits), "%s: the same line-up gives the same fits" % what)
+			_ok(_same_job(RunFits.check(fits, real), warnings) and _same_job(RunFits.gap_state(fits, real), state) and _same_job(fits, held), "%s: and the same warnings, and looking at the fits does not alter them" % what)
+			# Handed over back to front.
+			var back := [{}, {}, {}]
+			var given := [spots, jobs, at]
+			for i in 3:
+				var keys: Array = (given[i] as Dictionary).keys()
+				keys.reverse()
+				for k: String in keys:
+					back[i][k] = given[i][k]
+			_ok(_same_job(RunFits.assign(back[0], back[1], back[2]), fits), "%s: the order the men are handed over in makes no difference" % what)
+			# Turned round: the linemen trade names, as they do when a call is mirrored.
+			var m_spots := {}
+			var m_jobs := {}
+			for role: String in spots:
+				var to: String = DefPlayData.SWAP.get(role, role)
+				m_spots[to] = Vector2(-(spots[role] as Vector2).x, (spots[role] as Vector2).y)
+				m_jobs[to] = DefPlayData.mirror_job(jobs[role])
+			var m_at := _other_way(at)
+			var m_fits := RunFits.assign(m_spots, m_jobs, m_at)
+			var same := m_fits.size() == fits.size()
+			var odd := ""
+			for role: String in fits:
+				var to: String = DefPlayData.SWAP.get(role, role)
+				if not _same_job(RunFits.mirror_fit(fits[role]), m_fits.get(to, {})):
+					same = false
+					odd = "%s: %s, turned round %s" % [role, _fit_words(fits[role]), _fit_words(m_fits[to]) if m_fits.has(to) else "nothing"]
+			_ok(same, "%s: turned round, every man has the same job on the other side (%s)" % [what, odd])
+			_ok(RunFits.strength(m_at) == -RunFits.strength(at) and RunFits.strong_side(m_spots, m_at) == -RunFits.strong_side(spots, at), "%s: and the strong side is the other one" % what)
+			var m_real := RunFits.gaps(m_at)
+			var turned: Array[int] = []
+			for gap: int in real:
+				turned.append(-gap)
+			turned.sort()
+			var m_warned: Array[String] = []
+			for w: Dictionary in RunFits.check(m_fits, m_real):
+				m_warned.append("%s %d" % [w["type"], -int(w["gap"])])
+			var warned: Array[String] = []
+			for w: Dictionary in warnings:
+				warned.append("%s %d" % [w["type"], int(w["gap"])])
+			m_warned.sort()
+			warned.sort()
+			_ok(m_real == turned and m_warned == warned, "%s: the same gaps are short on the other side %s %s" % [what, warned, m_warned])
+			tried += 1
+	_ok(tried == calls.size() * looks.size() and tried >= 24 * 8, "every call was turned round against every look (%d)" % tried)
+	# A fit turned round twice is itself, and is not the one handed over.
+	var zone := _play_by_id("singleback.inside_zone")
+	var okie := _call_by_id("3_4_okie.cover_3")
+	if zone == null or okie == null:
+		return
+	var got := _fitted(okie, zone)
+	for role: String in got["fits"]:
+		var f: Dictionary = got["fits"][role]
+		var held := f.duplicate(true)
+		var m := RunFits.mirror_fit(f)
+		_ok(_same_job(RunFits.mirror_fit(m), f) and _same_job(f, held), "%s turned round twice is what he was" % role)
+		_ok(m["gap"] == -int(f["gap"]) and m["gap2"] == -int(f["gap2"]) and m["side"] == -int(f["side"]) and m["kind"] == f["kind"] and m["take"] == f["take"] and m["then"] == f["then"] and m["away"] == f["away"], "%s turned round has the same job in the gap across the ball" % role)
+		_ok(_same_job(DefPlayData.mirror_fit(f), m), "a call mirrors a fit the same way")
+	# Overrides are read, never kept or changed.
+	var chosen := {"MLB": {"kind": "gap", "gap": 1, "take": "dent"}}
+	var chosen_held := chosen.duplicate(true)
+	var with := RunFits.assign(got["spots"], got["jobs"], got["off"], chosen)
+	_ok(_same_job(chosen, chosen_held) and with["MLB"]["src"] == "user" and _same_job(RunFits.assign(got["spots"], got["jobs"], got["off"], chosen), with), "a fit chosen by hand is read and left as it was")
+	with["MLB"]["gap"] = 3
+	_ok(chosen["MLB"]["gap"] == 1 and RunFits.TEMPLATE["gap"] == 0, "and what comes back can be altered without touching it")
