@@ -17,6 +17,9 @@ const BEATEN_COST := 2.2     # this many times as fast
 const WORK := 1.75           # how much quicker a rusher's feet are along the block than through it
 
 var spot := Vector3.ZERO
+var tackle: DummyTackle              # how the rusher is taking the dummy down, once he has got there
+var _last := ""                      # and how he did it last time
+var _dice := RandomNumberGenerator.new()    # of its own: how he does it must not change the next rep
 
 
 func _init() -> void:
@@ -51,6 +54,7 @@ func line_up(g: DrillMatch) -> void:
 	spot = FieldGeo.play_to_world(Vector2(g.rng.randf_range(-1.2, 1.2), DEEP), g.ball_x, g.los_z)
 	g.qb = g.ghost(spot)
 	g.ball.visible = false
+	tackle = null
 	var by: int = by_level(TOUGHER)
 	if on_defense():
 		DrillMatch.rate(blocker, ["pass_block", "strength", "footwork", "agility", "speed"], by)
@@ -115,6 +119,7 @@ func after(g: DrillMatch, _dt: float) -> void:
 	var left := limit() - g.time
 	if away <= REACH:
 		var stats := {"time": g.time}
+		_take_down(g, rusher)
 		if on_defense():
 			g.finish(DrillRep.win(65.0 + 35.0 * clampf(left / 1.5, 0.0, 1.0), "SACK", "You got there in %.1f seconds" % g.time, stats))
 		else:
@@ -128,6 +133,30 @@ func after(g: DrillMatch, _dt: float) -> void:
 			g.finish(DrillRep.win(65.0 + 35.0 * clampf((away - REACH) / 4.0, 0.0, 1.0), "HELD HIM OFF", "He was still %.1f yards away" % away, stats))
 
 
+## Home: he takes the dummy down, whoever he was playing for.
+func _take_down(g: DrillMatch, rusher: Player) -> void:
+	_dice.seed = hash([g.rng.seed, g.reps.size(), snappedf(g.time, 0.01)])
+	tackle = DummyTackle.new()
+	tackle.start(rusher, spot, _dice, _last)
+	_last = tackle.kind
+
+
+func busy(_g: DrillMatch) -> bool:
+	return tackle != null and not tackle.over()
+
+
+## The tackle first, and the dancing when he is back on his feet.
+func rest(g: DrillMatch, dt: float) -> void:
+	if tackle == null:
+		return
+	var rusher: Player = g.def_by_role["DE1"]
+	if tackle.over():
+		rusher.celebrate = true
+		return
+	rusher.celebrate = false
+	tackle.step(rusher, dt)
+
+
 func averages() -> Array:
 	return [["Time to the dummy" if on_defense() else "Time held", "time", "%.1f s"]]
 
@@ -137,7 +166,10 @@ func call_out(g: DrillMatch) -> String:
 
 
 func props(_g: DrillMatch) -> Array[Dictionary]:
-	return [{"kind": "dummy", "at": spot}]
+	if tackle == null:
+		return [{"kind": "dummy", "at": spot}]
+	var now := tackle.dummy()
+	return [{"kind": "dummy", "at": now.origin, "turn": now.basis}]
 
 
 func view(g: DrillMatch) -> Dictionary:

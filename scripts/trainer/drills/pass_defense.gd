@@ -6,6 +6,7 @@ const MAN_ROUTES := [["hitch", "curl", "out_5", "go"], ["slant", "in_10", "out_1
 const ZONE_ROUTES := [["curl", "in_10", "drag"], ["curl", "in_10", "crosser", "in_5"], ["in_10", "crosser", "skinny_post", "drag", "curl"]]
 const TOUGHER := [-26, -12, 2]            # the receiver and the quarterback, in rating points
 const LATE := [0.85, 0.45, 0.1]        # how long after the break the ball comes out
+const DANCE := 1.4                       # seconds of celebrating that a press does not cut short
 const TOO_LONG := 14.0                   # seconds: nobody is getting anywhere
 
 var route := ""
@@ -21,10 +22,10 @@ func _init() -> void:
 	about = "A receiver runs a route and the quarterback throws to him. Stay close enough to have a play on the ball, then choose one: intercept it, knock it down, or hit him as he catches it."
 	variants = [
 		{"id": "man", "name": "Cornerback, man to man", "defense": true,
-			"goal": "Stay with your man through his break. If he catches it, bring him down for half the points: miss him and he is gone. When the ball is in the air, hold the button for what you want to do about it.",
+			"goal": "Stay with your man through his break. If he catches it, bring him down for half the points: miss him and he is gone. When the ball is in the air, press one of the buttons over your head as the ring turns green, and hold it.",
 			"controls": [["Before the snap: see his route (hold)", "routes"], ["Start", "snap"], ["Move", "move"], ["Sprint", "sprint"], ["Strafe (hold)", "strafe"], ["Ball in the air: intercept (hold)", "north"], ["  swat it down (hold)", "west"], ["  hit the receiver (hold)", "south"], ["Tackle", "hitstick"]]},
 		{"id": "zone", "name": "Linebacker, in a zone", "defense": true,
-			"goal": "You have the ground inside the ring. Let the receiver come to you, get under him, and break when the ball is thrown.",
+			"goal": "You have the ground inside the ring. Let the receiver come to you, get under him, and break when the ball is thrown. Press a button over your head as the ring turns green. A tackle after the catch is half the points: miss him and he is gone.",
 			"controls": [["Before the snap: see his route (hold)", "routes"], ["Start", "snap"], ["Move", "move"], ["Sprint", "sprint"], ["Strafe (hold)", "strafe"], ["Ball in the air: intercept (hold)", "north"], ["  swat it down (hold)", "west"], ["  hit the receiver (hold)", "south"], ["Tackle", "hitstick"]]},
 	]
 
@@ -145,6 +146,11 @@ func whistle(g: DrillMatch, how: String, spot: Vector3) -> DrillRep:
 	if how == "tackle" and g._tally != null and g._tally.tackler != "":
 		return DrillRep.split("TACKLED AFTER THE CATCH", "He caught it and made %.0f more yard%s before you had him down" % [after, "" if roundf(after) == 1.0 else "s"] if after >= 0.5 else "He caught it, and you had him down on the spot", stats)
 	return DrillRep.loss(0, "COMPLETE", "%s when he caught it, and never touched him" % _apart(), stats)
+
+
+## He gets his celebration, whatever is being pressed to catch up with him.
+func busy(g: DrillMatch) -> bool:
+	return g.rep != null and _recv(g).celebrate and g.state == FootballMatch.State.POST_PLAY and g.state_t < DANCE
 
 
 func averages() -> Array:

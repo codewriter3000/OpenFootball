@@ -139,7 +139,19 @@ func call_out(_g: DrillMatch) -> String:
 	return ""
 
 
-## Things standing on the field: [{"kind": "bag" | "dummy" | "line" | "cue", "at": Vector3}].
+## True while something is still going on that a press must not skip: he may
+## be tapping that button for something else.
+func busy(_g: DrillMatch) -> bool:
+	return false
+
+
+## Every step while the result is up.
+func rest(_g: DrillMatch, _dt: float) -> void:
+	pass
+
+
+## Things standing on the field: [{"kind": "bag" | "dummy" | "line" | "cue", "at": Vector3}],
+## with "turn": Basis for one that is not standing straight.
 func props(_g: DrillMatch) -> Array[Dictionary]:
 	return []
 

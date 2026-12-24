@@ -22,7 +22,7 @@ func _initialize() -> void:
 	var ran := 0
 	for t: String in [
 		"test_drills_are_won_and_lost", "test_drill_levels_matter", "test_drill_sets", "test_drill_leaves_ratings_alone",
-		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names", "test_drill_routes_before_the_snap", "test_defender_timing", "test_drill_after_the_catch", "test_drill_break_no_catch", "test_oklahoma_sizes", "test_pocket_holds_the_ball", "test_drill_catches_are_automatic",
+		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names", "test_drill_routes_before_the_snap", "test_defender_timing", "test_drill_after_the_catch", "test_drill_dummy_tackles", "test_drill_break_no_catch", "test_oklahoma_sizes", "test_pocket_holds_the_ball", "test_drill_catches_are_automatic",
 		"test_trainer_records",
 		"test_field_geometry", "test_drive_first_down", "test_drive_turnover_on_downs",
 		"test_drive_touchdown_and_goal_to_go", "test_drive_safety_and_interception",
@@ -13822,6 +13822,47 @@ func test_drill_after_the_catch() -> void:
 		_ok(stayed_up, "a rep with a catch ends in no other way, but for one out of bounds")
 		g.queue_free()
 	_ok(tackled > 5 and scored > 5, "both happen (%d tackled, %d scored)" % [tackled, scored])
+
+
+## A rusher who gets home takes the dummy down, in one of several ways, ends
+## up back on his feet and only then celebrates.
+func test_drill_dummy_tackles() -> void:
+	var seen := {}
+	for v in 2:
+		var g := _drill("dog_fight", v, 0 if v == 0 else 2, 25)
+		g.post_time = 2.4
+		var d: DogFightDrill = g.drill
+		var fell := true
+		var waited := true
+		var skipped := true
+		var was: DummyTackle = null
+		for i in 25 * 600:
+			g.step(1.0 / 60.0)
+			var t := d.tackle
+			if was != null and t != was:
+				skipped = skipped and was.over()      # the bot is on the button all the time
+			was = t
+			if t == null:
+				continue
+			seen[t.kind] = int(seen.get(t.kind, 0)) + int(t.over() and not seen.has(t))
+			seen[t] = true
+			var rusher: Player = g.def_by_role["DE1"]
+			if t.over():
+				fell = fell and absf(t.dummy().basis.y.y) < 0.05
+			else:
+				waited = waited and not rusher.celebrate and rusher.current_anim() == "sack_" + t.kind
+			if g.state == FootballMatch.State.GAME_OVER:
+				break
+		_ok(fell, "the dummy ends up on the ground")
+		_ok(waited, "he does nothing else until the tackle is done")
+		_ok(skipped, "and a press does not cut it short")
+		g.queue_free()
+	_ok(DummyTackle.KINDS.all(func(k: String) -> bool: return seen.has(k)), "all five are seen in two sets")
+
+	var straight := DummyTackle.odds(8.0, 0.0, 1.1)
+	var across := DummyTackle.odds(3.0, 1.0, 1.1)
+	_ok(straight["hit"] > across["hit"] and straight["dive"] > across["dive"], "flat out and straight at it, he hits it or dives")
+	_ok(across["drag"] > straight["drag"] and across["chop"] > straight["chop"], "from the side he drags it down or chops at it")
 
 
 ## However good the break, a ball that is caught is worth nothing.

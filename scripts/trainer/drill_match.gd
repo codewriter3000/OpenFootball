@@ -260,7 +260,7 @@ func finish(r: DrillRep) -> void:
 	user = null
 	chaser = null
 	_tally = null
-	if me != null and r.won and me.act == Player.Act.FREE:
+	if me != null and r.won and me.act == Player.Act.FREE and not drill.busy(self):
 		me.celebrate = true
 	_set_state(State.POST_PLAY)
 	play_ended.emit(r.title, r.why)
@@ -293,7 +293,8 @@ func step(dt: float) -> void:
 				drill.after(self, dt)
 		State.POST_PLAY:
 			_coast(dt)
-			if state_t >= post_time or (state_t >= RESULT_LEAST and you.confirm_pressed()):
+			drill.rest(self, dt)
+			if state_t >= post_time or (state_t >= RESULT_LEAST and not drill.busy(self) and you.confirm_pressed()):
 				if reps.size() >= drill.reps:
 					_set_state(State.GAME_OVER)
 					set_ended.emit()

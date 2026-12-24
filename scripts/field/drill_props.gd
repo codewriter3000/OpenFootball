@@ -30,7 +30,7 @@ func _process(_dt: float) -> void:
 			add_child(n)
 			_nodes.append(n)
 	for i in list.size():
-		_nodes[i].position = list[i]["at"]
+		_nodes[i].transform = Transform3D(list[i].get("turn", Basis.IDENTITY), list[i]["at"])
 
 
 func _make(kind: String, wide: float, says: String) -> Node3D:
