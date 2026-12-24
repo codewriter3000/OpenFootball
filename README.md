@@ -105,11 +105,11 @@ Choose **Skills Trainer** on the menu, a drill, a side and a level (Rookie, Star
 | Drill | You are | You win a rep by | Also measured |
 |---|---|---|---|
 | Oklahoma drill | The ball carrier or the defender | Getting out of the far end of the lane, or bringing him down before he does. Choose one to five blockers and one to five defenders: the more men, the wider the lane, and each size has its own best | Yards gained |
-| Pass defense | A cornerback in man, or a linebacker in a zone | An interception, a breakup, a tight-coverage incompletion, or a tackle on the spot: 3 yards after the catch is the most to give at Rookie, 1.5 at Starter and 0.3 at All-Pro | Separation when the ball arrives |
+| Pass defense | A cornerback in man, or a linebacker in a zone | An interception, a breakup or a tight-coverage incompletion. Tackling him after the catch is half points, in yellow. Miss him and he runs it in, for none | Separation when the ball arrives |
 | QB passing | The quarterback | Completing it to the receiver running to the range that was called. The receivers do the catching | Accuracy, and whether the pass fitted |
 | QB pocket awareness | The quarterback, with nobody blocking | Completing a pass once somebody comes open. The ball cannot be thrown for the first 3 seconds, and the receivers run a different passing concept each rep | Time in the pocket, rushers beaten |
-| Dog fight | The pass rusher or the pass blocker | Reaching the dummy before time runs out, or keeping him from it | Time |
-| DB break drill | A defensive back | Backpedaling to the marked spot, then being at the receiver before the ball | Time from the look to your break, distance from the spot |
+| Dog fight | The pass rusher or the pass blocker | Reaching the dummy before time runs out, or keeping him from it. A rusher who gets there takes it down in one of five ways, by how he arrives | Time |
+| DB break drill | A defensive back | Backpedaling to the marked spot, then being at the receiver before the ball and not letting him catch it. A catch is worth nothing, however good the break | Time from the look to your break, distance from the spot |
 
 In the break drill, the quarterback turns to a receiver the moment you reach the marked spot. You go back square to him without holding strafe. Watch his head **and** shoulders: on the harder levels he throws in look-offs (only his head turns) and pump fakes (his arm too) while you are on your way, but his shoulders turn once, to the man he is throwing to. Only Rookie marks that receiver on the ground. Breaking before the spot loses the rep.
 
@@ -187,6 +187,8 @@ In a two-player game the keyboard player moves with WASD or the arrows and every
 Holding **strafe** keeps him square to the ball and shuffling: slower, but he changes direction at once. Add sprint for a faster shuffle.
 
 With the ball in the air the same three buttons play the pass, for as long as one is held. Holding one also runs him there unless you steer him yourself.
+
+They are shown over your defender with the same closing ring a receiver has. Press as it reaches the green band and the play is **perfect**: he leaps at the ball instead of wherever he was drifting, and picks off, knocks down or jars loose more of them. The pale band is **good**, which is some of that. Early or late costs nothing next to holding the button all along. Only the first press on each pass is graded.
 
 - **Intercept**: he goes up for it. The best chance of a pick, few deflections, and if he comes down with nothing he stumbles.
 - **Swat**: he goes up to knock it away. If he gets to the ball first it usually works, and it never catches it.

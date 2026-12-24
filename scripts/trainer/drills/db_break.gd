@@ -52,7 +52,7 @@ func _init() -> void:
 	about = "Four receivers, one of you. Backpedal to the spot marked on the field. The moment you are there the quarterback turns to a receiver: plant, get to that receiver before the ball, and do not let him catch it. On the harder levels he looks off or pump fakes on your way back, but his shoulders only turn once."
 	reps = 10
 	variants = [{"id": "reader", "name": "Defensive back", "defense": true,
-		"goal": "Backpedal to the marked spot. When you reach it, watch which receiver his shoulders turn to, and sprint there.",
+		"goal": "Backpedal to the marked spot. When you reach it, watch which receiver his shoulders turn to, and sprint there. Then swat it or pick it as the ring turns green: a catch is worth nothing.",
 		"controls": [["Start", "snap"], ["Backpedal to the spot", "pedal"], ["Break to the receiver", "move"], ["Sprint", "sprint"], ["Ball in the air: intercept (hold)", "north"], ["  swat it down (hold)", "west"]]}]
 
 
