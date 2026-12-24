@@ -265,6 +265,8 @@ static func jar_chance(recv: Player, d: Player, style: int, big_hit: bool) -> fl
 		c *= JAR_PLAIN
 	c *= lerpf(1.35, 0.6, clampf((recv.data.catching - 60) / 39.0, 0.0, 1.0))
 	c *= hit_factor(d)
+	if d.hit_on_catch:
+		c *= 1.0 + TIMED_HIT * timed(d)
 	var st := recv.grab
 	if st.bobble:
 		c *= 1.7
@@ -281,6 +283,23 @@ static func jar_chance(recv: Player, d: Player, style: int, big_hit: bool) -> fl
 static func hit_factor(d: Player) -> float:
 	var hit := d.data.hit_power * JAR_HIT + DefenderBrain.cover_skill(d) * (1.0 - JAR_HIT)
 	return clampf(1.0 + (hit - JAR_PAR) * JAR_STEP, 0.3, 2.2)
+
+
+## What a person's timing adds to the play he called for: all of it for a
+## perfect press, some for a good one, and nothing for one that was early or
+## late. Holding the button from the throw on is early: it is worth what it
+## always was.
+const TIMED_INT := 0.35      # that share more picks,
+const TIMED_SWAT := 0.12     # this much more of a chance to knock it down
+const TIMED_HIT := 0.6       # and that share more balls hit loose
+
+static func timed(d: Player) -> float:
+	match d.ball_timing:
+		CatchState.Grade.PERFECT:
+			return 1.0
+		CatchState.Grade.GOOD:
+			return 0.4
+	return 0.0
 
 
 ## How far a defender's ball skills are above or below an ordinary defensive
@@ -304,11 +323,11 @@ static func in_flight(d: Player, rng: RandomNumberGenerator, contested: bool = f
 	# the receiver's hands than a defender who is only in the way.
 	match d.ball_play:
 		FC.PLAY_INT:
-			p_int = minf(clean_int * 1.6, 0.9) * (0.6 if contested else 1.0)
+			p_int = minf(clean_int * 1.6 * (1.0 + TIMED_INT * timed(d)), 0.9) * (0.6 if contested else 1.0)
 			p_def = 0.08
 		FC.PLAY_SWAT:
 			p_int = 0.0
-			p_def = clampf((SWAT_CONTESTED if contested else SWAT) + edge * BALL_DEFLECT, 0.2, 0.95)
+			p_def = clampf((SWAT_CONTESTED if contested else SWAT) + edge * BALL_DEFLECT + TIMED_SWAT * timed(d), 0.2, 0.95)
 		FC.PLAY_RECEIVER:
 			return ""
 	var r := rng.randf()
@@ -391,7 +410,7 @@ static func at_arrival(recv: Player, spot: Vector3, defenders: Array[Player], rn
 			p_int = best_c * clampf(FIRST_ALONE + edge * BALL_INT, 0.05, 0.9)
 		match best_def.ball_play:
 			FC.PLAY_INT:
-				p_int *= 1.6
+				p_int *= 1.6 * (1.0 + TIMED_INT * timed(best_def))
 			FC.PLAY_SWAT:
 				p_int = 0.0
 		if rng.randf() < p_int:
@@ -410,11 +429,11 @@ static func _first_play(d: Player, c: float, alone: bool, rng: RandomNumberGener
 	var p_def := c * maxf(0.05, FIRST_DEFLECT + edge * BALL_DEFLECT)
 	match d.ball_play:
 		FC.PLAY_INT:
-			p_int = minf(p_int * 1.6, 0.95)
+			p_int = minf(p_int * 1.6 * (1.0 + TIMED_INT * timed(d)), 0.95)
 			p_def *= 0.3
 		FC.PLAY_SWAT:
 			p_int = 0.0
-			p_def = c * 0.9
+			p_def = c * minf(0.9 + TIMED_SWAT * timed(d), 1.0)
 	var r := rng.randf()
 	if r < p_int:
 		return "interception"

@@ -46,6 +46,13 @@ static func meet(p: Player, ball: Ball, base: float, jumping: bool, horizon: flo
 	return {}
 
 
+## Seconds until a defender who goes up for this ball could have his hands on
+## it, or until it comes down if it is not coming his way.
+static func gets_to(d: Player, ball: Ball) -> float:
+	var m := meet(d, ball, CatchResolver.hands(d, false), true, 9.0, CatchResolver.BEHIND_DEF)
+	return m["eta"] if not m.is_empty() else ball.time_left()
+
+
 ## Seconds after the throw before he has found the ball in the air.
 static func locate_time(p: Player) -> float:
 	return 0.10 + (99 - p.data.awareness) * 0.004

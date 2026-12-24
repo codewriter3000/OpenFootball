@@ -90,6 +90,7 @@ var heeded := Vector3.ZERO        # the velocity he is acting on: `want_vel`, a 
 var turn_t := 0.0                 # how long he has been asked to go another way
 var cuts := 0                     # how many times he has cut on this play
 var ball_play: int = FC.PLAY_NONE # what a user has told him to do about a pass
+var ball_timing: int = CatchState.Grade.NONE    # and how well that was timed (CatchState.Grade)
 
 # Presentation
 var ring_color := Color(1.0, 0.9, 0.2)
@@ -262,6 +263,7 @@ func reset_for_play(pos: Vector3, face: float, p_stance: String) -> void:
 	grab.clear()
 	strafing = false
 	ball_play = FC.PLAY_NONE
+	ball_timing = CatchState.Grade.NONE
 	heeded = Vector3.ZERO
 	turn_t = 0.0
 	cuts = 0

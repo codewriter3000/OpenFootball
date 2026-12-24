@@ -53,6 +53,10 @@ func _ready() -> void:
 	icons.game = game
 	icons.camera = camera
 	root.add_child(icons)
+	var on_defense := DefenderIcons.new()
+	on_defense.game = game
+	on_defense.camera = camera
+	root.add_child(on_defense)
 
 	var line := LineCallPanel.new()
 	line.game = game

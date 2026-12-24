@@ -48,6 +48,11 @@ func _ready() -> void:
 		icons.catching = not game.drill.auto_catch()
 		_root.add_child(icons)
 		_icons = icons
+	else:
+		var plays := DefenderIcons.new()
+		plays.game = game
+		plays.camera = camera
+		_root.add_child(plays)
 	if game.drill.sheds():
 		var shed := ShedPrompt.new()
 		shed.game = game

@@ -1773,6 +1773,11 @@ func _control_chaser(dt: float) -> void:
 	if on_ball != FC.PLAY_NONE:
 		_ball_player = chaser
 		chaser.ball_play = on_ball
+		if chaser.ball_timing == CatchState.Grade.NONE:
+			# The first press is the one that counts, as it is for a receiver.
+			var due := ball.time_left() if on_ball == FC.PLAY_RECEIVER else CatchPlan.gets_to(chaser, ball)
+			chaser.ball_timing = CatchPlan.grade(due)
+			_note("%s goes for it %.2fs before it gets there: %s" % [chaser.role, due, CatchState.GRADE_NAMES[chaser.ball_timing].to_lower()])
 		# Holding the button takes him there unless the stick says otherwise.
 		var spot := ball.land_point
 		if on_ball == FC.PLAY_RECEIVER and ball.target != null:
@@ -1940,6 +1945,7 @@ func _pass_away() -> void:
 	_loose_until = -1.0
 	for p: Player in players:
 		p.grab.clear()
+		p.ball_timing = CatchState.Grade.NONE
 
 
 ## The receiver is told how to catch it. The first call is the one that

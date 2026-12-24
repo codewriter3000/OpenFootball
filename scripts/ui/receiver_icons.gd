@@ -163,11 +163,15 @@ func _draw_catch(style: int) -> void:
 ## inside the pale band a good one. Kept faint and small, because the catch is
 ## what he should be watching; it goes away once he has pressed.
 func _draw_timing(r: Player, p: Vector2) -> void:
-	if game.catch_style != FC.CATCH_NONE:
-		# Called: say how well, and get out of the way of the catch.
-		_word(CatchState.GRADE_NAMES[game.catch_grade].to_upper(), p + Vector2(0, 26), 14, GRADE_COLORS[game.catch_grade])
-		return
 	var left := r.grab.eta if r.grab.ball == game.ball and r.grab.eta < 50.0 else game.ball.time_left()
+	_draw_ring(p, game.catch_grade if game.catch_style != FC.CATCH_NONE else int(CatchState.Grade.NONE), left)
+
+
+func _draw_ring(p: Vector2, grade: int, left: float) -> void:
+	if grade != CatchState.Grade.NONE:
+		# Called: say how well, and get out of the way of the catch.
+		_word(CatchState.GRADE_NAMES[grade].to_upper(), p + Vector2(0, 26), 14, GRADE_COLORS[grade])
+		return
 	if left > RING_FROM:
 		return
 	var fade := clampf((RING_FROM - left) / RING_FADE, 0.0, 1.0)

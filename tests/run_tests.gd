@@ -22,7 +22,7 @@ func _initialize() -> void:
 	var ran := 0
 	for t: String in [
 		"test_drills_are_won_and_lost", "test_drill_levels_matter", "test_drill_sets", "test_drill_leaves_ratings_alone",
-		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names", "test_drill_routes_before_the_snap", "test_oklahoma_sizes", "test_pocket_holds_the_ball", "test_drill_catches_are_automatic",
+		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names", "test_drill_routes_before_the_snap", "test_defender_timing", "test_oklahoma_sizes", "test_pocket_holds_the_ball", "test_drill_catches_are_automatic",
 		"test_trainer_records",
 		"test_field_geometry", "test_drive_first_down", "test_drive_turnover_on_downs",
 		"test_drive_touchdown_and_goal_to_go", "test_drive_safety_and_interception",
@@ -13775,6 +13775,52 @@ func test_oklahoma_sizes() -> void:
 			_ok(g.wins() > 0 or n[0] < n[1], "%d on %d as the %s can be won" % [n[0], n[1], d.side()["name"]])
 			_ok(g.wins() < 12 or (v == 1 and n[1] > n[0]), "and lost")
 			g.free()
+
+
+## A press as the ring closes makes more of the ball. Holding the button from
+## the throw on is worth exactly what it was before there was a ring.
+func test_defender_timing() -> void:
+	var g := _match(3)
+	var cb: Player = g.def_by_role["CB1"]
+	var picks := {}
+	var swats := {}
+	for grade: int in [CatchState.Grade.NONE, CatchState.Grade.EARLY, CatchState.Grade.GOOD, CatchState.Grade.PERFECT]:
+		cb.ball_timing = grade
+		for play: int in [FC.PLAY_INT, FC.PLAY_SWAT]:
+			cb.ball_play = play
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 5
+			var n := 0
+			for i in 4000:
+				n += int(CatchResolver.in_flight(cb, rng, true) != "")
+			(picks if play == FC.PLAY_INT else swats)[grade] = n
+	for t: Dictionary in [picks, swats]:
+		_ok(t[CatchState.Grade.EARLY] == t[CatchState.Grade.NONE], "early is no worse than it was")
+		_ok(t[CatchState.Grade.PERFECT] > t[CatchState.Grade.GOOD] and t[CatchState.Grade.GOOD] > t[CatchState.Grade.NONE], "a good press is better, a perfect one better still")
+	g.queue_free()
+
+	var me := Scripted.new()
+	me.manual = true
+	g = _game(14, null, me)
+	me.call_def = g.user_def_plays[0]
+	_live_pass(g)
+	me.call_def = null
+	for role: String in FC.DL_ROLES:
+		g.def_by_role[role].brain = Brain.new()
+	g.throw_to(0, 0.2)
+	g.chaser = g.def_by_role["FS"]
+	var fs := g.chaser
+	_run(g, 5.0, func() -> bool: return CatchPlan.gets_to(fs, g.ball) < 0.3)
+	_ok(fs.ball_timing == CatchState.Grade.NONE, "nothing is graded until he presses")
+	me.on_ball = FC.PLAY_SWAT
+	g.step(1.0 / 60.0)
+	_ok(fs.ball_timing == CatchState.Grade.PERFECT, "a press with the ring in the green is perfect")
+	me.on_ball = FC.PLAY_NONE
+	g.step(1.0 / 60.0)
+	me.on_ball = FC.PLAY_INT
+	g.step(1.0 / 60.0)
+	_ok(fs.ball_timing == CatchState.Grade.PERFECT, "and only the first press counts")
+	g.queue_free()
 
 
 class LookingInput extends InputProvider:
