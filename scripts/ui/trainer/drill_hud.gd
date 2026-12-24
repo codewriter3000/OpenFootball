@@ -252,11 +252,13 @@ func _on_set() -> void:
 	for b: Button in all:
 		b.disabled = true
 	get_tree().create_timer(SETTLE).timeout.connect(func() -> void:
-		if is_instance_valid(again) and again.is_inside_tree():
-			for b: Button in all:
-				b.disabled = false
-			if _pause == null:
-				again.grab_focus())
+		if _over == null:
+			return               # the set has been started again meanwhile
+		var there := _over.find_children("*", "Button", true, false)
+		for b: Button in there:
+			b.disabled = false
+		if _pause == null and not there.is_empty():
+			(there[0] as Button).grab_focus())
 
 
 func _process(_dt: float) -> void:

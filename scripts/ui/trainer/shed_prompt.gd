@@ -1,7 +1,7 @@
 class_name ShedPrompt
 extends ReceiverIcons
 ## The button that gets him off a block, over the head of the man the person
-## is playing: faint until there are hands on him, then lit and beating, with
+## is playing: small until there are hands on him, then lit and beating, with
 ## a ring round it that fills as he works free.
 
 const LIT := Color(1.0, 0.86, 0.3)
@@ -22,8 +22,8 @@ func _draw() -> void:
 	var style := h.style() if h != null else Glyphs.Style.KEYBOARD
 	var p := camera.unproject_position(world) + Vector2(0, -26)
 	if g.me.engaged_with == null:
-		_button(SOUTH, p, 14.0, style, 0.45)
-		_word("tap it when you are blocked", p + Vector2(0, -28), 13, Color(1, 1, 1, 0.6))
+		_button(SOUTH, p, 15.0, style, 0.8)
+		_word("tap it when you are blocked", p + Vector2(0, -30), 16, Color.WHITE)
 		return
 	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.025)
 	_button(SOUTH, p, 20.0 + 4.0 * beat, style, 1.0)
