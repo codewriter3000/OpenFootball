@@ -13622,7 +13622,7 @@ func test_break_drill_looks() -> void:
 					if g.time < d.look_at + 0.03:
 						continue         # he turns on the next tick
 					var side := signf((g.receivers[d.target] as Player).position.x)
-					turned = turned and absf(g.qb.look_yaw) >= 0.7 and absf(g.qb.look_body) >= 0.6 and signf(g.qb.look_body) == signf(g.qb.look_yaw) and signf(g.qb.look_yaw) == -side
+					turned = turned and absf(g.qb.look_body) >= 0.4 and (absf(g.qb.look_body) > 0.8) == (d.target == 0 or d.target == 3) and signf(g.qb.look_body) == signf(g.qb.look_yaw) and signf(g.qb.look_yaw) == -side
 				else:
 					square = square and g.qb.look_body == 0.0
 					if kind != DbBreakDrill.Look.AHEAD and last_look.x != float(d.looks.find(d.looking(g))):

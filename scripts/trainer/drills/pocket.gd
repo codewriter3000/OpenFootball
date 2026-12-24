@@ -180,4 +180,4 @@ func averages() -> Array:
 func view(g: DrillMatch) -> Dictionary:
 	if g.ball.state == Ball.S.PASS or g.ball.state == Ball.S.LOOSE or g.pass_caught:
 		return {"focus": Vector3(g.ball.position.x, 0.0, g.ball.position.z), "back": 19.0, "height": 11.0, "ahead": -6.0}
-	return {"focus": Vector3(g.qb.position.x * 0.6, 0.0, g.los_z - 1.0), "back": 23.5, "height": 14.5, "ahead": -2.5}
+	return {"focus": Vector3(g.qb.position.x * 0.6, 0.0, g.los_z - 1.0), "back": 25.0, "height": 14.5, "ahead": -2.5}

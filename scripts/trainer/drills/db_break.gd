@@ -21,8 +21,9 @@ const FAKES := [0, 1, 2]                 # the most fakes before it
 const FAKE_FOR := 0.42
 const LOOK_LEAST := 0.25                  # he looks at him this long at least before it goes
 const IN_TIME := 2.0                     # this close when the ball gets there is there
-const HEAD := 1.15                       # how far his head turns, at most, and
-const SHOULDERS := 0.75                  # his shoulders
+const WIDE := 0.55                       # a man further round than this (radians) is an outside one
+const HEAD := [0.65, 1.2]                # how far his head turns to an inside and an outside man,
+const SHOULDERS := [0.45, 0.95]          # and his shoulders: far enough apart to tell which
 const PEDAL := 0.5                       # a pedal is mostly backward: this share of it at least
 
 var target := 0
@@ -150,12 +151,12 @@ func before(g: DrillMatch, _dt: float) -> void:
 	if int(l[1]) == Look.AHEAD:
 		return
 	var to := Steering.flat((g.receivers[int(l[2])] as Player).position - q.position)
-	var yaw := clampf(wrapf(atan2(-to.x, -to.z) - q.heading, -PI, PI) * 1.5, -HEAD, HEAD)
-	if absf(yaw) < 0.7:
-		yaw = 0.7 * signf(yaw)          # plain to see, whoever it is
-	q.look_yaw = yaw
+	# More than he would need to: he is a small figure, and it has to be plain.
+	var yaw := wrapf(atan2(-to.x, -to.z) - q.heading, -PI, PI)
+	var wide := int(absf(yaw) > WIDE)
+	q.look_yaw = float(HEAD[wide]) * signf(yaw)
 	if int(l[1]) == Look.REAL:
-		q.look_body = clampf(yaw, -SHOULDERS, SHOULDERS)
+		q.look_body = float(SHOULDERS[wide]) * signf(yaw)
 	elif int(l[1]) == Look.PUMP and at != _seen:
 		q.play_timed("pump", FAKE_FOR)
 	_seen = at

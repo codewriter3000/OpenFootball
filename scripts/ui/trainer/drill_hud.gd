@@ -101,7 +101,7 @@ func _build_top() -> void:
 	_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_hint.offset_top = -40.0
 	_hint.offset_bottom = -12.0
-	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint.offset_left = 16.0        # off to the side: the quarterback can be in the middle
 
 
 func _build_banner() -> void:
