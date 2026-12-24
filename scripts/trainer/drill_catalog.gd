@@ -1,0 +1,24 @@
+class_name DrillCatalog
+extends RefCounted
+## Every drill there is, in the order the menu lists them.
+
+## A fresh one of each.
+static func all() -> Array[Drill]:
+	var out: Array[Drill] = [
+		OklahomaDrill.new(), PassDefenseDrill.new(), QbPassingDrill.new(),
+		PocketDrill.new(), DogFightDrill.new(), DbBreakDrill.new(),
+	]
+	return out
+
+
+## The drill called `id`, set to a side and a level; the first one if there is
+## none of that name.
+static func make(id: String, variant: int = 0, level: int = 0) -> Drill:
+	var list := all()
+	var d := list[0]
+	for x: Drill in list:
+		if x.id == id:
+			d = x
+	d.variant = clampi(variant, 0, d.variants.size() - 1)
+	d.level = clampi(level, 0, Drill.LEVELS.size() - 1)
+	return d

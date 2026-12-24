@@ -1,0 +1,222 @@
+class_name DrillBot
+extends BotInput
+## Somebody to do the drills when nobody is at the controls: for the tests and
+## for a self-running demo. It has the same buttons as a person and presses
+## them `react` seconds late; one that is `idle` starts the reps and does
+## nothing else.
+
+var react := 0.25
+var idle := false
+var fooled := 0.0            # how often it goes for a fake in the break drill
+
+var _shed := false
+var _strafe := false
+var _on_ball: int = FC.PLAY_NONE
+var _tackle: int = FC.TACKLE_NONE
+var _flicked := Vector2.ZERO
+var _pocket := Vector2.ZERO
+var _seen: Array = []        # [time, position of the man it watches]
+var _tap_t := 0.0
+var _bites := false
+
+
+func _init(p_react: float = 0.25, p_idle: bool = false) -> void:
+	react = p_react
+	idle = p_idle
+
+
+func manual_defense() -> bool:
+	return true
+
+func snap_pressed() -> bool:
+	return true
+
+func shed_pressed() -> bool:
+	return _shed
+
+func strafe_held() -> bool:
+	return _strafe
+
+func ball_play_held() -> int:
+	return _on_ball
+
+func tackle_pressed() -> int:
+	return _tackle
+
+func flick() -> Vector2:
+	return _flicked
+
+func pocket_vector() -> Vector2:
+	return _pocket
+
+
+func reset() -> void:
+	super()
+	_seen.clear()
+	_tap_t = 0.0
+	_bites = rng.randf() < fooled
+
+
+func tick(g: FootballMatch, dt: float) -> void:
+	_mv = Vector2.ZERO
+	_sprint = false
+	_throw = {}
+	_move = Player.Move.NONE
+	_away = false
+	_catch = FC.CATCH_NONE
+	_shed = false
+	_strafe = false
+	_on_ball = FC.PLAY_NONE
+	_tackle = FC.TACKLE_NONE
+	_flicked = Vector2.ZERO
+	_pocket = Vector2.ZERO
+	var m := g as DrillMatch
+	if idle or m == null or m.state != FootballMatch.State.LIVE or m.me == null:
+		return
+	_tap_t -= dt
+	match m.drill.id:
+		"oklahoma":
+			if m.drill.on_defense():
+				_get_him(m, m.rb)
+			elif m.phase == FootballMatch.Phase.CARRIER:
+				_carrier(m, dt)
+		"dog_fight":
+			if m.drill.on_defense():
+				_rush_passer(m)
+			else:
+				_stay_in_front(m)
+		"pass_defense":
+			_cover(m)
+		"qb_passing":
+			_pass(m)
+		"pocket":
+			_hang_in(m)
+		"db_break":
+			_read_him(m)
+
+
+func _to(way: Vector3) -> void:
+	_mv = Vector2(way.x, -way.z).limit_length(1.0)
+
+
+## Where somebody was `react` seconds ago.
+func _saw(g: DrillMatch, p: Player) -> Vector3:
+	_seen.append([g.time, p.position])
+	while _seen.size() > 1 and float(_seen[1][0]) <= g.time - react:
+		_seen.pop_front()
+	return _seen[0][1]
+
+
+func _get_him(g: DrillMatch, c: Player) -> void:
+	var at := _saw(g, c) + c.vel * 0.25
+	_to(Steering.flat(at - g.me.position).normalized())
+	_sprint = FieldGeo.hdist(at, g.me.position) > 2.5
+	if g.me.engaged_with != null:
+		_tap()
+	elif FieldGeo.hdist(c.position, g.me.position) < 1.5:
+		_tackle = FC.TACKLE_CONSERVATIVE
+
+
+func _tap() -> void:
+	if _tap_t <= 0.0:
+		_tap_t = 0.12 + react * 0.8
+		_shed = true
+
+
+func _rush_passer(g: DrillMatch) -> void:
+	var o: Player = g.off_by_role["LT"]
+	var at := g.qb.position
+	_sprint = true
+	if g.me.engaged_with != null:
+		_tap()
+	elif g.me.position.z < o.position.z:
+		at = o.position + Vector3(1.4 if g.me.position.x >= o.position.x else -1.4, 0.0, 0.4)
+	_to(Steering.flat(at - g.me.position).normalized())
+
+
+func _stay_in_front(g: DrillMatch) -> void:
+	var d := _saw(g, g.def_by_role["DE1"])
+	var at := d + Steering.flat(g.qb.position - d).normalized() * 1.0
+	if g.me.engaged_with == null:
+		at.z = maxf(at.z, g.los_z + 1.6)
+	_to(Steering.flat(at - g.me.position) * 3.0)
+
+
+func _cover(g: DrillMatch) -> void:
+	var p: DrillBrains.Passer = g.input
+	var r: Player = g.receivers[p.at]
+	if g.pass_caught:
+		_get_him(g, r)
+		return
+	var at := _saw(g, r) + r.vel * minf(react, 0.2)
+	if g.ball.state == Ball.S.PASS:
+		if g.ball.t >= react:
+			_on_ball = FC.PLAY_INT if g.ball.checked.is_empty() and FieldGeo.hdist(g.me.position, r.position) > 1.0 else FC.PLAY_SWAT
+		return
+	# Under him in a zone, over him in man, a yard to the inside either way.
+	at += Vector3(-signf(r.position.x) * 0.6, 0.0, 1.0 if g.me.role == "MLB" else -0.8)
+	if g.me.role != "MLB" and g.los_z - r.position.z < 3.0:
+		at.z = minf(at.z, g.los_z - 5.5)
+	_sprint = true
+	_to(Steering.flat(at - g.me.position) * 1.5)
+
+
+func _pass(g: DrillMatch) -> void:
+	if g.phase != FootballMatch.Phase.QB:
+		return
+	var d: QbPassingDrill = g.drill
+	var r: Player = g.receivers[d.target]
+	var rr := r.brain as RouteRunner
+	var last := rr.points.size() - 1
+	var broke := rr.idx >= last if last > 0 else g.time > 1.1
+	if broke and _tap_t < -90.0:
+		_tap_t = react
+	elif not broke:
+		_tap_t = -99.0
+	elif _tap_t <= 0.0:
+		var best := int(PassRead.read(g, r)["best"])
+		if rng.randf() < react * 0.7:
+			best = rng.randi() % 3
+		_throw = {"index": d.target, "power": 0.7, "style": best}
+
+
+func _hang_in(g: DrillMatch) -> void:
+	if g.phase != FootballMatch.Phase.QB:
+		return
+	var d: PocketDrill = g.drill
+	var near: Player = null
+	var nd := 2.0 - react
+	for x: Player in g.defense:
+		if x.act != Player.Act.FREE or x.brain is DrillBrains.Buster or x.vel.length() < 1.0:
+			continue
+		var dist := FieldGeo.hdist(x.position, g.me.position)
+		if dist < nd:
+			nd = dist
+			near = x
+	if near != null and g.me.move_cd <= 0.0:
+		var away := Steering.flat(g.me.position - near.position).normalized().rotated(Vector3.UP, 1.2)
+		_flicked = Vector2(away.x, -away.z)
+	if g.time >= d.open_at + 0.35 + react:
+		_throw = {"index": d.open_man, "power": 0.7, "style": FC.BULLET}
+
+
+func _read_him(g: DrillMatch) -> void:
+	var d: DbBreakDrill = g.drill
+	var to := d.target
+	var from := d.look_at
+	if _bites:
+		for l: Array in d.looks:
+			if int(l[1]) in [DbBreakDrill.Look.OFF, DbBreakDrill.Look.PUMP]:
+				from = l[0]
+				to = l[2]
+				break
+	if g.time < from + react:
+		_strafe = true
+		_mv = Vector2(0, 1)
+		return
+	var r: Player = g.receivers[to]
+	_sprint = true
+	if g.ball.state == Ball.S.PASS and FieldGeo.hdist(g.me.position, r.position) < 4.0:
+		_on_ball = FC.PLAY_SWAT
+	else:
+		_to(Steering.flat(r.position - g.me.position) * 2.0)

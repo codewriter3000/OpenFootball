@@ -39,6 +39,12 @@ const NAMES := {
 	"back": ["Esc", "B", "Circle"],
 	"designer": ["F", "Y", "Triangle"],
 	"pause": ["Esc", "Start", "Options"],
+	"retry": ["Backspace", "View", "Create"],
+	"throw": ["J  K  L  I  O", "X  A  B  Y  RB", "Square  Cross  Circle  Triangle  R1"],
+	"tap": ["tap: lob", "tap: lob", "tap: lob"],
+	"press": ["press: touch pass", "press: touch pass", "press: touch pass"],
+	"hold": ["hold: bullet", "hold: bullet", "hold: bullet"],
+	"pedal": ["Space + W", "LT + left stick up", "L2 + left stick up"],
 }
 ## The five receiver buttons in FC.BUTTON_ACTIONS order.
 const RECEIVER := ["west", "south", "east", "north", "rb"]

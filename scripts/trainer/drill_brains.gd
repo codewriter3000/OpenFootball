@@ -1,0 +1,108 @@
+class_name DrillBrains
+extends RefCounted
+## The few brains a drill needs that a game does not. Each is one of the
+## game's own with a part of it changed.
+
+
+## A blocker a person moves. His hands do the rest: he takes hold of a man he
+## gets in front of, exactly as any blocker does (BlockSystem), and has to
+## stay in front of him with his feet.
+class HandBlocker extends Blocker:
+	const SLIDE := 3.6           # yards a second he can work sideways with a man on him
+	const FREE_PACE := 0.8       # share of his speed while he has nobody: a kick slide, not a run
+
+	func _init() -> void:
+		mode = Mode.PASS
+
+	func tick(p: Player, g: FootballMatch, _dt: float) -> void:
+		var ip := (g as DrillMatch).you
+		var mv := ip.move_vector()
+		var dir := Vector3(mv.x, 0.0, -mv.y).limit_length(1.0)
+		var d := p.engaged_with
+		if d == null:
+			p.want_vel = dir * p.top_speed() * (1.0 if ip.sprint_held() else FREE_PACE)
+			var near: Player = g.defense[0]
+			p.face_dir = Steering.flat(near.position - p.position)
+			return
+		# He goes back as fast as he is pushed and no faster. Along the front of
+		# his man he goes where the stick says.
+		var off := Steering.flat(p.position - d.position)
+		var out := off.normalized() if off.length() > 0.05 else Vector3(0, 0, 1)
+		var pushed := maxf(d.vel.dot(out), 0.0)
+		var close := (HOLD_AT - off.length()) * 6.0
+		var along := dir - out * dir.dot(out)
+		p.want_vel = out * (pushed + close) + along * SLIDE
+		p.face_dir = -out
+
+
+## A rusher with a plan: he starts for one shoulder of the blocker, and once
+## there are hands on him he works one side and then the other.
+class Rusher extends DefenderBrain:
+	var way := 1.0               # the side he is working, -1 left or 1 right
+	var switch_at := 0.8         # when he goes to the other
+	var hold_for := Vector2(0.5, 1.1)    # and how long he stays with one: between these
+	var working := false
+	var rng: RandomNumberGenerator
+
+	func _init() -> void:
+		kind = Kind.RUSH
+
+	func tick(p: Player, g: FootballMatch, dt: float) -> void:
+		working = false
+		if g.time >= switch_at:
+			switch_at = g.time + rng.randf_range(hold_for.x, hold_for.y)
+			way = -way
+		super(p, g, dt)
+		if p.engaged_with == null and p.position.z < g.los_z + 0.8:
+			var gate := Vector3(g.ball_x + way * 1.7, 0.0, g.los_z + 1.6)
+			p.want_vel = Steering.flat(gate - p.position).normalized() * p.top_speed()
+
+	func _fight(p: Player, g: FootballMatch, _s: RunKeys.Sample) -> void:
+		working = true
+		var to := Steering.flat(g.qb.position - p.position).normalized()
+		p.want_vel = to.rotated(Vector3.UP, way * 1.05) * p.top_speed()
+		p.face_dir = to
+
+
+## Covers his man until his moment comes, then leaves him for somebody else's.
+class Buster extends DefenderBrain:
+	var bust_at := INF
+	var to_man: Player
+
+	func _init() -> void:
+		kind = Kind.MAN
+
+	func tick(p: Player, g: FootballMatch, dt: float) -> void:
+		if g.time >= bust_at and to_man != null:
+			man = to_man
+		super(p, g, dt)
+
+
+## Stands on his spot, facing the passer, and goes for a ball thrown to him.
+class SpotReceiver extends RouteRunner:
+	func tick(p: Player, g: FootballMatch, dt: float) -> void:
+		if g.ball.state == Ball.S.PASS and g.ball.target == p:
+			super(p, g, dt)
+			return
+		p.want_vel = Vector3.ZERO
+		p.face_dir = Steering.flat(g.qb.position - p.position)
+
+	func predict(p: Player, _t: float) -> Vector3:
+		return p.position
+
+
+## The computer's quarterback: throws to one man at a time the drill sets.
+class Passer extends InputProvider:
+	var at := -1                 # who he is throwing to
+	var style: int = FC.TOUCH
+	var when := INF              # seconds after the snap
+	var looks := -1              # who he is looking at meanwhile
+
+	func eyeing() -> int:
+		return looks
+
+	func throw_request(g: FootballMatch) -> Dictionary:
+		if at < 0 or g.time < when:
+			return {}
+		when = INF
+		return {"index": at, "power": 0.7, "style": style}

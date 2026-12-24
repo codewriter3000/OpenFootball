@@ -1,0 +1,102 @@
+class_name Drill
+extends RefCounted
+## One drill of the skills trainer: who is on the field, where they start, and
+## what counts as winning. Everything that happens once the ball is live is
+## left to the match (see DrillMatch), so nothing here moves, blocks, tackles
+## or catches.
+##
+## Nothing here draws anything either. `props` and `view` only say what should
+## be shown and from where.
+
+const LEVELS := ["Rookie", "Starter", "All-Pro"]
+
+var id := ""
+var title := ""
+var about := ""
+## The sides a person can take, each {"id", "name", "defense": bool, "goal",
+## "controls": [[what, a Glyphs control], ...]}.
+var variants: Array[Dictionary] = []
+var variant := 0
+var level := 0
+var reps := 8
+
+
+func side() -> Dictionary:
+	return variants[variant]
+
+
+## True when the person is on defense.
+func on_defense() -> bool:
+	return side()["defense"]
+
+
+## True when the computer starts the rep on its own count, so that the person
+## has to react to it. Otherwise he starts it himself, as if snapping the ball.
+func on_count() -> bool:
+	return on_defense()
+
+
+## Who runs the offense when the person does not. Null = nobody.
+func cpu_offense() -> InputProvider:
+	return null
+
+
+## The value for the level being played.
+func by_level(values: Array) -> Variant:
+	return values[clampi(level, 0, values.size() - 1)]
+
+
+## What a set is known by among the personal bests.
+func key() -> String:
+	return "%s/%s/%d" % [id, side()["id"], level]
+
+
+## Puts the men and the ball where the rep starts.
+func line_up(_g: DrillMatch) -> void:
+	pass
+
+
+## The rep is on: who has the ball, and what is he doing with it?
+func go(_g: DrillMatch) -> void:
+	pass
+
+
+## Once a tick, before the match takes its step.
+func before(_g: DrillMatch, _dt: float) -> void:
+	pass
+
+
+## In the middle of the step, when the blocks have been worked out but nobody
+## has moved yet.
+func blocks(_g: DrillMatch, _dt: float) -> void:
+	pass
+
+
+## Once a tick after the match's step. Ends the rep with `g.finish` if it is over.
+func after(_g: DrillMatch, _dt: float) -> void:
+	pass
+
+
+## The match has blown the whistle: `how` is what FootballMatch._end_play was told.
+func whistle(_g: DrillMatch, how: String, _spot: Vector3) -> DrillRep:
+	return DrillRep.loss(0, how.to_upper(), "")
+
+
+## What the end of a set shows besides the score, as [label, stat, format].
+func averages() -> Array:
+	return []
+
+
+## A few words shown while the rep is on ("DEEP"), or "".
+func call_out(_g: DrillMatch) -> String:
+	return ""
+
+
+## Things standing on the field: [{"kind": "bag" | "dummy" | "line" | "cue", "at": Vector3}].
+func props(_g: DrillMatch) -> Array[Dictionary]:
+	return []
+
+
+## Where the camera looks from: {"focus", "back", "height", "ahead"} (see GameCamera).
+func view(g: DrillMatch) -> Dictionary:
+	return {"focus": Vector3(g.ball_x, 0.0, g.los_z), "back": 18.0, "height": 9.0, "ahead": -6.0}

@@ -364,11 +364,32 @@ func tick(dt: float, p: Player) -> void:
 			t["le"] = 1.5
 			t["re"] = 1.5
 			t["hands_in"] = 0.85     # both hands meet on the ball
+			t["head"] = p.look_yaw - p.look_body
+			t["torso_y"] = p.look_body
+		"pump":
+			# A pump fake: the arm comes up and starts forward, and he pulls it
+			# back down. His head goes with it and his shoulders stay square.
+			_run_cycle(t, p, dt, 0.5)
+			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
+			rate = 30.0
+			t["hips_y"] = 0.90
+			t["ls"] = 1.0
+			t["le"] = 0.8
 			t["head"] = p.look_yaw
+			if u < 0.35:
+				t["rs"] = 3.5
+				t["re"] = 1.3
+			elif u < 0.6:
+				t["rs"] = 2.3
+				t["re"] = 0.7
+			else:
+				t["rs"] = 0.6
+				t["re"] = 1.5
 		"throw":
 			_run_cycle(t, p, dt, 0.5)
 			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
 			rate = 30.0
+			t["torso_y"] = p.look_body
 			t["ls"] = 1.1
 			t["le"] = 0.6
 			if u < 0.3:

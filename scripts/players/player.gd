@@ -107,6 +107,7 @@ var play_side := 1.0              # the hand he plays a pass with: -1 left, 1 ri
 var play_height := 0.0            # how high he plays it: 0 at the waist, 1 overhead
 var look_dir := Vector3.ZERO      # where he keeps facing while he knocks it away
 var look_yaw := 0.0               # a reading passer: how far his head is turned
+var look_body := 0.0              # and his shoulders, which only a drill turns
 var selected := false
 var figure: PlayerFigure = null
 var grab := CatchState.new()      # his play on a pass (the rules write it, the figure shows it)
@@ -241,6 +242,7 @@ func reset_for_play(pos: Vector3, face: float, p_stance: String) -> void:
 	rocked = false
 	reading = false
 	look_yaw = 0.0
+	look_body = 0.0
 	has_ball = false
 	move = Move.NONE
 	move_t = 0.0
