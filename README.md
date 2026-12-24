@@ -2,14 +2,15 @@
 
 An open source American football game for [Godot 4](https://godotengine.org), in the style of console football sims: call a play, read the defense, throw to a receiver with his button, and make people miss after the catch.
 
-You can play a full game against the computer, play a friend on the same screen, practise on offense one drive at a time, or run a franchise: make a league of your own teams, draft the players, and play season after season. It is still early: the football is complete enough to play a game from kickoff to final whistle, but there are no penalties, fumbles or sound yet.
+You can play a full game against the computer, play a friend on the same screen, practise on offense one drive at a time, work on one skill at a time in the skills trainer, or run a franchise: make a league of your own teams, draft the players, and play season after season. It is still early: the football is complete enough to play a game from kickoff to final whistle, but there are no penalties, fumbles or sound yet.
 
 Everything here is original. The teams, players and art are fictional, and nothing is taken from any commercial game.
 
 ## What is in it
 
 - 11-on-11 football in 3D with a behind-the-offense camera.
-- Four ways to play: **1 Player vs CPU**, **2 Players head to head** on one screen, a **Practice drive** (offense only, no clock), and a **Franchise**.
+- Five ways to play: **1 Player vs CPU**, **2 Players head to head** on one screen, a **Practice drive** (offense only, no clock), a **Franchise**, and a **Skills Trainer**.
+- A skills trainer with six short drills at three levels, scored rep by rep, with personal bests.
 - Franchise mode: a league of 4 to 32 teams that you name, place and colour; a fantasy draft of 53-man rosters; depth charts; seasons with a schedule, division alignment, playoff seeding and playoff bracket you set yourself; and a rookie draft every offseason.
 - Full games: four quarters with a running clock, score, changes of possession, halftime, and sudden-death overtime.
 - Offense and defense are both playable. On defense you call the play, pick a defender, and chase, dive, shed blocks and play the ball yourself.
@@ -49,13 +50,15 @@ The game opens on a menu. Options after `--` skip it or change how it runs:
 
 | Option | What it does |
 |---|---|
-| `--mode=1p`, `--mode=2p`, `--mode=practice`, `--mode=franchise` | Start straight in that mode |
+| `--mode=1p`, `--mode=2p`, `--mode=practice`, `--mode=franchise`, `--mode=trainer` | Start straight in that mode |
 | `--quarter=N` | Quarter length in seconds (the menu offers 2, 3, 5 and 8 minutes) |
 | `--team=0` or `--team=1` | Which team player one takes |
 | `--autoplay` | The computer plays every side: `godot --path . -- --autoplay --mode=1p` watches a whole game |
 | `--seed=N` | Fixed random seed |
 | `--playbook=PATH` | Use a different file for your saved plays |
 | `--franchises=DIR` | Keep franchise saves in a different folder |
+| `--drill=ID`, `--side=ID`, `--level=1` to `3` | With `--mode=trainer`, go straight to a drill: `oklahoma` (`carrier`, `defender`), `pass_defense` (`man`, `zone`), `qb_passing`, `pocket`, `dog_fight` (`rusher`, `blocker`) or `db_break` |
+| `--trainer=PATH` | Keep the trainer's personal bests in a different file |
 
 ## Two players
 
@@ -94,6 +97,33 @@ The pages run along the top. **Q / E** (LB / RB) change page and **Esc** (B / Ci
 **Base defenses.** Every team's defense is built on one coverage: Tampa 2, Cover 3, Cover 4 or man. The computer teams get the one that suits their starters best compared with the rest of the league, and may change it after an offseason. The page for the week's game says what your opponent plays. Under **Base defense** you can choose your own team's, or leave it at the best fit; it is used whenever the computer calls your defense. Simulated games are worked out from the ratings alone and do not look at it.
 
 **The offseason.** Everybody is a year older. Young players grow toward their potential, players past thirty slow down, and some retire. Then comes the **rookie draft**, a snake draft with the worst record first and the champions last (or a random order), and after it every roster is cut back to 53: release players, sign free agents, or let the computer sort yours out. The other teams do their own. Then it is the preseason again, where the alignment, the games, the seeding rules and the bracket can all be changed before the next season starts. They are fixed while a season is being played.
+
+## Skills trainer
+
+Choose **Skills Trainer** on the menu, a drill, a side and a level (Rookie, Starter, All-Pro). A set is 8 to 10 reps of a few seconds each. Every rep ends with whether you won it, why, and up to 100 points; the set ends with a summary. The best score for each drill, side and level is kept in `trainer.json` in the game's user folder. Nothing here changes a player's ratings or touches a franchise.
+
+| Drill | You are | You win a rep by | Also measured |
+|---|---|---|---|
+| Oklahoma drill | The ball carrier or the defender | Getting out of the far end of the lane, or bringing him down before he does | Yards gained |
+| Pass defense | A cornerback in man, or a linebacker in a zone | An interception, a breakup, a tight-coverage incompletion, or a tackle on the spot: 3 yards after the catch is the most to give at Rookie, 1.5 at Starter and 0.3 at All-Pro | Separation when the ball arrives |
+| QB passing | The quarterback | Completing it to the receiver running to the range that was called | Accuracy, and whether the pass fitted |
+| QB pocket awareness | The quarterback, with nobody blocking | Completing a pass once somebody comes open | Time in the pocket, rushers beaten |
+| Dog fight | The pass rusher or the pass blocker | Reaching the dummy before time runs out, or keeping him from it | Time |
+| DB break drill | A defensive back in his backpedal | Being at the receiver before the ball | Time from the look to your break, distance from the spot |
+
+In the break drill, watch the quarterback's head **and** shoulders. A look-off turns only his head, and a pump fake adds his arm; his shoulders turn once, to the man he is throwing to. Only Rookie marks that receiver on the ground. Breaking before the look, or coming out of the pedal, loses the rep.
+
+The controls are the game's own, listed below and shown for your device before each set. These are the trainer's:
+
+| Action | Keyboard | Xbox | PlayStation |
+|---|---|---|---|
+| Start a set; snap the ball | Space or Enter | A | Cross |
+| Backpedal (break drill) | Space + W (hold) | LT + left stick up | L2 + left stick up |
+| Skip to the next rep | Enter | A | Cross |
+| Start the set again, at any time | Backspace | View | Create |
+| Pause: controls, back to the drills, main menu | Esc | Start | Options |
+
+As a pass blocker you move the man yourself, which the game does not let you do in a match: that side of the dog fight is for learning how a rusher works.
 
 ## Controls
 
@@ -336,17 +366,20 @@ World units are yards. The offense always drives toward -Z. When the ball change
 | [scripts/ai](scripts/ai) | Route running, blocking, pass rush, coverage, pursuit, interception returns, moving before the snap, pitches, CPU play calling (a quarter of its runs are options, an eighth of its passes RPOs, and half of its calls are flipped) |
 | [scripts/ball](scripts/ball) | Ball flight, pass leading, catch odds ([catch_resolver.gd](scripts/ball/catch_resolver.gd)), and the catch as the rules see it: where and when each man will get his hands to the ball and what kind of catch that is ([catch_plan.gd](scripts/ball/catch_plan.gd), [catch_state.gd](scripts/ball/catch_state.gd)). None of it needs anything drawn |
 | [scripts/input](scripts/input) | Input bindings per player, button names per controller, the human input provider, and the bot |
+| [scripts/trainer](scripts/trainer) | The skills trainer: a match with a few men in it ([drill_match.gd](scripts/trainer/drill_match.gd)), the drills, their personal bests, and a bot that can do them |
 | [scripts/franchise](scripts/franchise) | The league: rules, schedule maker, standings, seeding, brackets, drafts, depth charts, aging, the quick game simulation, saving |
 | [scripts/ui](scripts/ui), [scripts/camera](scripts/camera), [scripts/field](scripts/field) | Start menu, HUD, play-call screen, play designer, pause menu, camera, stadium |
 | [scripts/ui/franchise](scripts/ui/franchise) | The franchise screens, one file per page |
+| [scripts/ui/trainer](scripts/ui/trainer) | The trainer's menu, and what is on the screen during a drill |
 
-Three design choices matter if you want to change things:
+Five design choices matter if you want to change things:
 
 1. **The rules never touch rendering.** [FootballMatch.step](scripts/game/match.gd) advances the whole game by one tick and can run without a window. That is what makes the simulation tests below possible.
 2. **Whoever controls a team is an `InputProvider`.** A person is [HumanInput](scripts/input/human_input.gd); the [BotInput](scripts/input/bot_input.gd) makes the same decisions in code. One provider runs its team's offense and its defense, and the game does not know whether it is a person.
 3. **A practice drive is a match with no [GameState](scripts/game/game_state.gd).** The score, clock and possession live in that one class, which has no scene dependencies. Without it the match plays one drive at a time, as the first version of the game did.
-
 4. **A franchise is plain data.** [Franchise](scripts/franchise/franchise.gd) and everything under it has no scene dependencies either, so a league can be drafted and played through whole seasons without a window. When you play a game it hands the match two ordinary `TeamData` objects (the 23 starters from each depth chart) and takes back the score; the match does not know it is part of a season.
+
+5. **A drill is a match with fewer men.** [DrillMatch](scripts/trainer/drill_match.gd) runs the match's own live step, so movement, blocks, tackles, passes and catches are the game's and not a copy. A [Drill](scripts/trainer/drill.gd) says who is on the field, where they start and what counts as winning. To add one, write that file and list it in [drill_catalog.gd](scripts/trainer/drill_catalog.gd); the menus and the tests pick it up from there.
 
 Each player in a two-player game gets a private copy of the input actions (`p1_snap`, `p2_snap`, ...) bound to their own device; see [input_setup.gd](scripts/input/input_setup.gd). Godot already maps Xbox and PlayStation controllers onto the same buttons, so only the names differ, and those are in [glyphs.gd](scripts/input/glyphs.gd).
 
@@ -362,6 +395,7 @@ godot --headless -s tests/input_smoke.gd    # plays a practice drive and makes p
 godot --headless -s tests/game_smoke.gd     # menu, a two-player game on two devices, the defensive designer, one player vs CPU
 godot --headless -s tests/sim_franchise.gd  # leagues of 4, 7, 12 and 32 teams: draft, two seasons, playoffs, rookie draft, saving
 godot --headless -s tests/franchise_smoke.gd  # the franchise screens from new league to a second preseason, with one game played on the field
+godot --headless -s tests/trainer_smoke.gd  # main menu, a drill, its summary, the next level and back, with the keyboard and then a controller
 ```
 
 The smoke tests run in real time (up to about a minute each) and ignore any real controller that is plugged in. They show the game responds to each device's events; they cannot show that a particular physical controller works.
