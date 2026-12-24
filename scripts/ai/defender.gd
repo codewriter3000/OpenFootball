@@ -29,11 +29,40 @@ const CUT_FOOL_STEP := 0.005
 const CUT_FOOL_MAX := 0.22
 
 const LB_STEP := 1.3             # yards a second a linebacker steps up at while he reads
-const LB_FLOW := 4.2             # along the line, once he has seen which way a run is going
-const LB_FILL := 2.6             # and up to it
-const TRAIL := 0.4               # how long the end away from a run waits before he chases it
-const EDGE := 0.3                # and how long the end it is coming to holds his ground
 const DB_PEDAL := 3.6            # and a defensive back gives ground at
+
+## What he makes of the play so far, and how far along he is in playing a run.
+enum Belief { READ, RUN, PASS }
+enum RunState { READ, FIT, TRIGGER, PURSUE }
+## Where he is looking from. The further from the ball, the later he sees
+## what the line and the backs have done.
+enum Eyes { LINE, BOX, FORCE, SHALLOW, WIDE, DEEP }
+
+## Nobody sees a play as it is, only as it was a moment ago. How long ago is
+## this many seconds for the best there is from each place, and this much
+## longer for each point of play recognition short of 99; and on the day
+## anything from LAG_QUICK to LAG_SLOW of that.
+const LAG_BASE := [0.10, 0.22, 0.28, 0.35, 0.45, 0.55]
+const LAG_STEP := [0.002, 0.005, 0.005, 0.006, 0.006, 0.007]
+const LAG_QUICK := 0.85
+const LAG_SLOW := 1.25
+## Some men watch the back and some the linemen in front of them. An ordinary
+## reader is as likely one as the other; each point of play recognition over
+## TRUST_PAR makes him less likely to go by the back, who is the one who lies.
+const TRUST_EVEN := 0.5
+const TRUST_PAR := 75
+const TRUST_STEP := 0.012
+const STEP_SHORT := 0.2          # the least of the way to his fit a man goes before he has seen the ball,
+const STEP_LONG := 0.7           # and the most
+const RECOVER := 0.2             # seconds to gather himself when what he sees turns out to be wrong,
+const RECOVER_PACE := 0.8        # at no more than this share of his speed
+const FAST_SEEN := 0.15          # seconds to see a ball that changed hands in the open: a catch, a pitch, a scramble
+const READ_WAIT := 0.6           # a linebacker who has seen nothing to go by this long after it would reach him drops
+const SIDE_SURE := 0.12          # seconds a back has to keep going the other way before anybody believes it
+const SIDE_LEAD := 0.4           # which side a runner is going to: where he will be this many seconds on,
+const SIDE_CLEAR := 1.0          # if that is this far from where the ball was snapped
+const TRAIL_BACK := 1.0          # a man coming from the backside keeps this far behind the runner along the line,
+const TRAIL_NEAR := 4.0          # until he is this close to him
 
 ## Choosing a pass-rush move: how much the day's luck can be worth next to
 ## his skill with it, and how much of what the man across from him is short
@@ -105,13 +134,36 @@ var lead := Vector3.ZERO     # and where they would meet, from the man, for each
 var u_read := 0.5
 var u_err := 0.5
 
+## What he answers for against a run (a RunFits fit), as the defense stands.
+var fit := {}
+var eyes: int = Eyes.BOX     # where he reads the play from,
+var lag := 0.3               # and how many seconds behind it he is
+var trusts_back := false     # he goes by the back first, not by the linemen
+var step_share := 1.0        # how much of the way to his fit he goes before he has seen the ball
+var belief: int = Belief.READ
+var belief_side := 0         # the way he thinks a run is going: -1 the offense's left, 1 its right
+var side_t := 0.0            # when he last changed his mind about that
+var turn_t := -1.0           # when it first looked to be going the other way; -1 = it does not
+var run_state: int = RunState.READ
+var runner: Player = null    # the man he takes to be running with the ball,
+var runner_t := 0.0          # since when,
+var sure := false            # and whether he has seen it in his hands, or only seen him go to the quarterback for it
+var key_man: Player = null   # the receiver he watches, who shows him run by blocking,
+var key_blocks := 0.0        # and how long that man has looked like a blocker
+var recover_until := -1.0
+var lev_side := 0            # tied up with a blocker: the shoulder he is working to,
+var anchors := false         # and whether he has dug in against two of them
+var conflicted := false      # a play that reads him has made his mind up for him (set at the snap)
+var exchange := false        # the end next to him is being read: if that end crashes the quarterback is his,
+var exchange_x := 0.0        # out where the end lined up
+
 ## An option play has left him alone and is reading him (set at the snap).
 var option_key := false
 var plays_qb := false        # he has made up his mind to take the quarterback, not the back
 var shows_at := 0.4          # and this is when it shows
 
-var read_delay := 0.4        # seconds to recognise a real run
-var bite_until := -1.0       # play action: fooled until this time
+var read_delay := 0.4        # seconds to recognise a real run, for a man with no run fit
+var bite_until := -1.0       # the man a run-pass option reads: he has come up until this time
 var seen_vel := Vector3.ZERO
 var air_t := 0.0
 var cuts_seen := 0           # how many of his man's cuts he has reacted to
@@ -119,19 +171,55 @@ var fooled_t := 0.0          # still going the way his man was before the cut
 var breaking := false        # deep zone only: he has committed to this pass
 
 
+## Takes his run fit for the line-up as it stands, and with it where he reads
+## the play from and how he reads it today. Nothing is rolled here: his two
+## numbers for the play were handed to him at the snap.
+func take_fit(p: Player, f: Dictionary) -> void:
+	fit = f
+	key_man = null
+	key_blocks = 0.0
+	eyes = eyes_for(f)
+	lag = read_lag(p, eyes, u_read)
+	trusts_back = u_err < clampf(TRUST_EVEN - (p.data.play_recognition - TRUST_PAR) * TRUST_STEP, 0.1, 0.8)
+	step_share = lerpf(STEP_SHORT, STEP_LONG, u_err)
+
+
+## Where a man with this fit reads the play from.
+static func eyes_for(f: Dictionary) -> int:
+	var cls := int(f.get("cls", RunFits.Cls.BOX))
+	var what := int(f.get("kind", RunFits.Kind.NONE))
+	if cls == RunFits.Cls.LINE:
+		return Eyes.LINE
+	if what == RunFits.Kind.FORCE and cls != RunFits.Cls.DEEP:
+		return Eyes.FORCE
+	match cls:
+		RunFits.Cls.BOX:
+			return Eyes.BOX
+		RunFits.Cls.OVERHANG:
+			return Eyes.SHALLOW
+		RunFits.Cls.WIDE:
+			return Eyes.WIDE
+	# A safety who comes down against the run has his eyes nearer the line
+	# than one who stays over the top of everything.
+	if what == RunFits.Kind.ALLEY or (int(f.get("side", 0)) != 0 and what in [RunFits.Kind.FORCE, RunFits.Kind.CUTBACK]):
+		return Eyes.SHALLOW
+	return Eyes.DEEP
+
+
+## How many seconds behind the play a man is, reading it from `from` (an Eyes)
+## on a day when his read is `u`, from 0 (quick) to 1 (slow).
+static func read_lag(p: Player, from: int, u: float) -> float:
+	return (float(LAG_BASE[from]) + (99 - p.data.play_recognition) * float(LAG_STEP[from])) * lerpf(LAG_QUICK, LAG_SLOW, u)
+
+
 func tick(p: Player, g: FootballMatch, dt: float) -> void:
 	p.face_dir = Vector3.ZERO
 	p.steps = ""
 	var ball := g.ball
-	var holder := ball.holder
+	var s := see(p, g, dt)
 
 	if p.engaged_with != null:
-		# Fight through the block toward the ball.
-		var tgt := g.protect_point()
-		if kind == Kind.RUSH and gap != 0 and not g.is_run_context():
-			tgt += _lane(p, g)
-		p.want_vel = Steering.flat(tgt - p.position).normalized() * p.top_speed()
-		p.face_dir = p.want_vel
+		_fight(p, g, s)
 		return
 
 	# 1. Ball in the air.
@@ -175,53 +263,26 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 	if option_key and g.option_open():
 		_play_option(p, g)
 		return
-	if g.kept and g.phase == FootballMatch.Phase.QB and fooled(p, g):
-		_pursue(p, g.runner, g)
+	if _option_step(p, g):
 		return
-	# Somebody is running with it.
-	if holder != null and holder.is_offense and g.run_declared_at >= 0.0:
-		var delay := _run_delay(p, g)
-		if fooled(p, g):
-			_pursue(p, _other_man(g, holder), g)
-			return
-		if g.option_open() and _is_backer(p) and g.play.option.get("kind", "") == "pitch":
-			# Inside out: between the two of them until one is out of it.
-			if g.time >= g.run_declared_at + delay:
-				var man: Player = g.off_by_role[g.play.option["pitch"]]
-				var at := holder.position.lerp(man.position, 0.4) + holder.vel * 0.6
-				at.z = minf(at.z, g.los_z - 1.0)
-				p.want_vel = Steering.flat(at - p.position).normalized() * p.top_speed()
-				return
-		elif g.option_open() and _has_pitch(p, g):
-			_pursue(p, g.off_by_role[g.play.option["pitch"]], g)
-			return
-		if g.time >= g.run_declared_at + delay:
-			_pursue(p, holder, g)
-			_show_break(p)
-			return
-
-	# 3. Play-action: step up as if it were a run.
-	if g.time < bite_until and kind == Kind.RUSH:
-		# He squeezes down the line after the back he thinks has it.
-		var at := Vector3(lerpf(p.start_pos.x, g.ball_x, 0.5), 0.0, g.los_z + 0.5)
-		p.want_vel = Steering.arrive(p.position, at, p.top_speed() * 0.7)
-		return
-	if g.time < bite_until:
+	if g.time < bite_until and runner == null:
+		# Read by a run-pass option, and coming up for the run.
 		var up := Vector3(p.position.x * 0.8 + g.ball_x * 0.2, 0.0, g.los_z - 1.5)
-		var hurry := 0.6
-		if g.play.kind == "rpo" and p != g.reader:
-			# Only the man being read is caught between the two. The rest come
-			# up to where they can still play either.
-			up.z = g.los_z - 3.8
-			hurry = 0.4
-		p.want_vel = Steering.arrive(p.position, up, p.top_speed() * hurry)
+		p.want_vel = Steering.arrive(p.position, up, p.top_speed() * 0.6)
 		p.face_dir = Vector3(0, 0, 1)
 		return
 
-	# 4. The assignment, after his read steps.
-	# A linebacker who sees the line firing out keeps coming up, not dropping.
-	var run_key := kind == Kind.ZONE and _is_backer(p) and g.play.kind == "run" and not g.play.pass_look
-	if kind != Kind.RUSH and (g.time < read_steps or run_key):
+	# 3. A run, as far as he can tell: his fit.
+	if _play_run(p, g, s):
+		_gather(p, g)
+		return
+
+	# 4. The assignment, after his read steps. A linebacker keeps reading
+	# until the line or the backs have shown him something.
+	var reading := g.time < read_steps
+	if not reading and kind == Kind.ZONE and belief == Belief.READ and not fit.is_empty() and _is_backer(p):
+		reading = g.time < lag + READ_WAIT
+	if kind != Kind.RUSH and reading:
 		p.steps = "read_lb" if _is_backer(p) else "read_db"
 		if kind == Kind.ZONE:
 			_read_steps(p, g)
@@ -239,35 +300,211 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 				_run_with(p, g, dt, carrying)
 			else:
 				_zone(p, g)
+	_gather(p, g)
 
 
-## True for the end man on the side a drawn-up run is going away from. He has to
-## see that nobody is coming back round him before he can chase.
-func _trails(p: Player, g: FootballMatch) -> bool:
-	return g.play.guided and kind == Kind.RUSH and not option_key and absi(gap) >= RushFront.EDGE_GAP and signf(gap) != signf(g.run_aim_x)
+## Looks at the play as it was `lag` seconds ago and makes up his mind about
+## it: whether it is a run or a pass, which way a run is going, and whether he
+## has yet seen a man running with the ball. He never knows what was called.
+## The picture he looked at is returned; it is only good for this tick.
+func see(p: Player, g: FootballMatch, dt: float) -> RunKeys.Sample:
+	var s := g.keys.at(g.time - lag)
+	run_state = RunState.READ
+	var c := _sees_runner(g, s)
+	if c != runner:
+		runner = c
+		runner_t = g.time
+	if fit.is_empty():
+		return s
+	if key_man == null:
+		key_man = man if kind == Kind.MAN and man != null else g.off_by_role.get(String(fit.get("key", "")))
+	if key_man != null:
+		key_blocks = key_blocks + dt if g.keys.blocking_look(key_man, s) else 0.0
+	var was := belief
+	belief = _believes(g, s)
+	var side := _side_seen(g, s)
+	if side == 0 or side == belief_side:
+		turn_t = -1.0
+	elif belief_side != 0 and runner == null and (turn_t < 0.0 or g.time < turn_t + SIDE_SURE):
+		# One step the other way is not a change of direction.
+		if turn_t < 0.0:
+			turn_t = g.time
+	else:
+		if belief_side != 0 and belief == Belief.RUN and runner == null:
+			recover_until = g.time + RECOVER      # it is going the other way after all
+		belief_side = side
+		side_t = g.time
+		turn_t = -1.0
+	if was == Belief.RUN and belief == Belief.PASS:
+		recover_until = g.time + RECOVER          # it was never a run
+	return s
 
 
-## True for the end man on the side a drawn-up run is coming to: he makes sure
-## it does not get outside him before he goes in after it.
-func _sets_edge(g: FootballMatch) -> bool:
-	return g.play.guided and kind == Kind.RUSH and not option_key and absi(gap) >= RushFront.EDGE_GAP and signf(gap) == signf(g.run_aim_x)
+## The man running with the ball, as far as this defender can tell. A
+## hand-off he sees when the picture he goes by shows the ball in the back's
+## hands; a quarterback who has kept it, after his own lag; a ball that
+## changed hands in the open, almost at once. Until then, a man who takes the
+## play for a run takes the back who went to the quarterback to have it for
+## as long as nobody can tell which of them has: that is what a fake is for.
+func _sees_runner(g: FootballMatch, s: RunKeys.Sample) -> Player:
+	var c := g.carrier
+	if c != null and c.is_offense and g.ball.holder == c and g.run_declared_at >= 0.0:
+		if c == runner and sure:
+			return c
+		var seen := false
+		if g.run_declared_fast:
+			seen = g.time >= g.run_declared_at + FAST_SEEN
+		elif fit.is_empty():
+			seen = g.time >= g.run_declared_at + read_delay
+		elif c == g.qb:
+			seen = g.time >= g.run_declared_at + lag
+		else:
+			seen = s.ball_with == RunKeys.Held.BACK
+		if seen:
+			sure = true
+			return c
+	sure = false
+	if belief == Belief.RUN and s.ball_hidden and s.mesh_man >= 0 and not fit.is_empty():
+		return g.keys.man(s.mesh_man)
+	return null
 
 
-## Seconds from a runner having the ball to this man going after him.
-func _run_delay(p: Player, g: FootballMatch) -> float:
-	if g.run_declared_fast:
-		return 0.15
-	if _trails(p, g):
-		return TRAIL
-	if _sets_edge(g):
-		return EDGE
-	if g.play.kind == "rpo" and _is_backer(p):
-		return minf(read_delay, 0.15)       # he was coming up already
-	if g.play.shows_wide():
-		return read_delay * 0.45            # nothing about it is hidden
-	if g.play.guided and p.role in ["FS", "SS"]:
-		return read_delay * 0.6             # everybody in front of him is showing him
-	return read_delay
+## Run, pass or still reading, from the picture he goes by. The line firing
+## out with a back coming to take the ball is a run; the line set back is a
+## pass, and so is a quarterback who has come away from the back still holding
+## it. A man who goes by the back stays fooled for as long as the back is
+## still selling it, whatever the line has done since.
+func _believes(g: FootballMatch, s: RunKeys.Sample) -> int:
+	if runner != null and sure:
+		return Belief.RUN
+	if s.mesh_end_t >= 0.0 and not s.mesh and not s.ball_hidden and s.ball_with == RunKeys.Held.QB:
+		return Belief.PASS
+	var back_sells := s.mesh or s.ball_hidden or (s.mesh_end_t < 0.0 and s.flow_shape != RunKeys.Flow.NONE)
+	if belief == Belief.RUN and trusts_back and back_sells:
+		return Belief.RUN
+	if FitSteer.line_has_set(g.keys, s):
+		return Belief.PASS
+	if s.shows_run() and (back_sells or s.pull_n > 0):
+		return Belief.RUN
+	if s.shows_pass():
+		return Belief.PASS
+	return belief
+
+
+## Which way he takes a run to be going, 0 if he cannot tell. Once he has
+## seen the runner it is where the runner is heading. Before that a man who
+## goes by the back takes the way the back is going; one who goes by the line
+## follows a pulling guard when there is one, and the back when there is not.
+func _side_seen(g: FootballMatch, s: RunKeys.Sample) -> int:
+	if runner != null:
+		var off := runner.position.x + runner.vel.x * SIDE_LEAD - g.ball_x
+		return 0 if absf(off) < SIDE_CLEAR else (1 if off > 0.0 else -1)
+	if not trusts_back and s.pull_side != 0:
+		return s.pull_side
+	return s.flow_side if s.flow_side != 0 else s.first_side
+
+
+## Tied up with a blocker. Against what he takes for a run he fights for the
+## side of the block his fit wants; otherwise he is a pass rusher working to
+## the quarterback.
+func _fight(p: Player, g: FootballMatch, s: RunKeys.Sample) -> void:
+	if belief == Belief.RUN and not fit.is_empty():
+		FitSteer.fight(p, self, g, s)
+		return
+	lev_side = 0
+	anchors = false
+	var tgt := g.qb.position
+	if runner != null:
+		tgt = runner.position
+	elif kind == Kind.RUSH and gap != 0:
+		tgt += _lane(p, g)
+	p.want_vel = Steering.flat(tgt - p.position).normalized() * p.top_speed()
+	p.face_dir = p.want_vel
+
+
+## Plays the run he believes he is seeing, by his fit. False when there is
+## nothing for him to do about it yet, so he carries on with what the call
+## gave him. A man with no fit at all just goes after a runner he has seen.
+func _play_run(p: Player, g: FootballMatch, s: RunKeys.Sample) -> bool:
+	if fit.is_empty():
+		if runner == null:
+			return false
+		chase(p, runner, g)
+		return true
+	# A man a run-pass option has made up the mind of stays where he is until
+	# he has seen the ball in a runner's hands: a back coming to the
+	# quarterback for it is exactly what he was told not to go by.
+	if belief != Belief.RUN or (conflicted and not (runner != null and sure)):
+		return false
+	if not FitSteer.play(p, self, g, s):
+		return false
+	if run_state == RunState.READ:
+		run_state = RunState.FIT
+	return true
+
+
+## Goes for the runner, taking the angle his pursuit gives him. A man coming
+## from the side the run has left does not get ahead of the runner along the
+## line until he is close: the cutback is his.
+func chase(p: Player, c: Player, g: FootballMatch, trail := false) -> void:
+	run_state = RunState.PURSUE
+	_pursue(p, c, g)
+	if trail and belief_side != 0 and FieldGeo.hdist(p.position, c.position) > TRAIL_NEAR:
+		var behind := c.position.x - belief_side * TRAIL_BACK
+		if (p.position.x - behind) * belief_side > 0.0 and p.want_vel.x * belief_side > 0.0:
+			p.want_vel.x = 0.0
+	_show_break(p)
+
+
+## A man who has just found out he read it wrong is a step slow getting going
+## again.
+func _gather(p: Player, g: FootballMatch) -> void:
+	if g.time < recover_until:
+		p.want_vel = p.want_vel.limit_length(p.top_speed() * RECOVER_PACE)
+
+
+## The option plays that are still to be settled once the ball is out. A man
+## who took the wrong half of one chases it a moment longer. On a pitch play
+## the force man on that side has the pitch, and the men coming from inside
+## play between the quarterback and the pitch until one of them is out of it.
+## A linebacker next to an end who is being read has the quarterback when that
+## end goes for the back. True when one of these was his to do this tick.
+func _option_step(p: Player, g: FootballMatch) -> bool:
+	if g.kept and g.phase == FootballMatch.Phase.QB and fooled(p, g):
+		_pursue(p, g.runner, g)
+		return true
+	if exchange and g.time >= shows_at + lag and p.engaged_with == null:
+		if g.kept:
+			_pursue(p, g.qb, g)
+			return true
+		if g.option_open():
+			var out := Vector3(exchange_x, 0.0, g.los_z - FitSteer.LB_FIT)
+			p.want_vel = Steering.arrive(p.position, out, p.top_speed())
+			p.face_dir = Steering.flat(g.qb.position - p.position)
+			return true
+	var holder := g.ball.holder
+	if holder == null or not holder.is_offense or g.run_declared_at < 0.0:
+		return false
+	if fooled(p, g):
+		_pursue(p, _other_man(g, holder), g)
+		return true
+	if not g.option_open() or g.play.option.get("kind", "") != "pitch":
+		return false
+	var pitch: Player = g.off_by_role[g.play.option["pitch"]]
+	if _has_pitch(p, g):
+		_pursue(p, pitch, g)
+		return true
+	if runner == null or kind == Kind.RUSH or p.down:
+		return false
+	var mine := int(fit.get("kind", RunFits.Kind.NONE))
+	var side := FitSteer.my_side(p, self, g)
+	if mine in [RunFits.Kind.GAP, RunFits.Kind.TWO_GAP, RunFits.Kind.FOLD] and (side == 0 or belief_side == 0 or side == belief_side):
+		# Inside out: between the two of them until one is out of it.
+		var at := holder.position.lerp(pitch.position, 0.4) + holder.vel * 0.6
+		at.z = minf(at.z, g.los_z - 1.0)
+		p.want_vel = Steering.flat(at - p.position).normalized() * p.top_speed()
+		return true
+	return false
 
 
 ## How long it takes a man who has taken the wrong half of an option to see it.
@@ -292,12 +529,18 @@ func _other_man(g: FootballMatch, holder: Player) -> Player:
 	return g.off_by_role[g.play.option["pitch"]] if g.play.option["kind"] == "pitch" else g.runner
 
 
-## On a pitch play a defensive back on that side leaves the quarterback to the
-## others and stays with the pitch man.
+## On a pitch play the force man on the side it is going to leaves the
+## quarterback to the others and stays with the pitch man.
 func _has_pitch(p: Player, g: FootballMatch) -> bool:
-	if g.play.option.get("kind", "") != "pitch" or p.role not in ["CB1", "CB2", "FS", "SS"]:
+	if g.play.option.get("kind", "") != "pitch":
 		return false
-	return (p.position.x - g.qb.position.x) * signf(g.run_aim_x) > 0.0
+	if int(fit.get("kind", RunFits.Kind.NONE)) != RunFits.Kind.FORCE and int(fit.get("then", RunFits.Kind.NONE)) != RunFits.Kind.FORCE:
+		return false
+	var pitch: Player = g.off_by_role[g.play.option["pitch"]]
+	var way := belief_side
+	if way == 0:
+		way = 1 if pitch.position.x > g.qb.position.x else -1
+	return FitSteer.my_side(p, self, g) == way
 
 
 ## Left alone by an option. He shuffles down the line until he has made up his
@@ -374,10 +617,6 @@ func _show_break(p: Player) -> void:
 ## defensive back pedals.
 func _read_steps(p: Player, g: FootballMatch) -> void:
 	p.want_vel = Vector3(0.0, 0.0, LB_STEP if _is_backer(p) else -DB_PEDAL)
-	if g.play.guided and _is_backer(p) and g.time > read_steps and g.play.kind == "run":
-		# The line has gone one way: he slides along with the man behind it.
-		var off := g.runner.position.x + g.runner.vel.x * 0.25 - p.position.x
-		p.want_vel = Vector3(clampf(off * 1.5, -LB_FLOW, LB_FLOW), 0.0, LB_FILL)
 	p.face_dir = Steering.flat(g.qb.position - p.position)
 
 
@@ -457,25 +696,9 @@ static func lead_share(p: Player, gap: float) -> float:
 
 ## Through his gap first, then to the quarterback.
 func _rush(p: Player, g: FootballMatch) -> void:
-	var holder := g.ball.holder
 	var tgt := g.qb.position
-	if holder != null and holder.is_offense:
-		tgt = holder.position
-	if g.play.reads_run():
-		# The line is coming at him, not setting back: he plays the run, with
-		# a wider first step from the edge.
-		if g.time < 0.45 and tech != "" and absi(gap) >= RushFront.EDGE_GAP:
-			tgt = Vector3(p.start_pos.x + signf(gap) * 1.6, 0.0, g.los_z + 3.0)
-		if _trails(p, g):
-			tgt = Vector3(p.start_pos.x, 0.0, g.los_z + 2.0)
-			p.want_vel = Steering.arrive(p.position, tgt, p.top_speed() * 0.6)
-			return
-		if _sets_edge(g):
-			tgt = Vector3(p.start_pos.x + signf(gap) * 0.2, 0.0, g.los_z + 0.8)
-			p.want_vel = Steering.arrive(p.position, tgt, p.top_speed() * 0.7)
-			return
-		p.want_vel = Steering.flat(tgt - p.position).normalized() * p.top_speed()
-		return
+	if runner != null:
+		tgt = runner.position
 	var top := p.top_speed() * (0.45 if p.chipped_t > 0.0 else 1.0)
 	if p.position.z > g.los_z + 0.6:
 		through = true

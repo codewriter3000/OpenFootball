@@ -44,6 +44,7 @@ var commit_hit := -1      # whether that guess was right: 1 yes, 0 no, -1 when n
 # On a called run or RPO that never became one (it was thrown, say) it is what
 # was drawn up: read_option, pitch_option or rpo. "" on a plain pass or a kick.
 var run_type := ""
+var fake := false         # a pass that faked a run first
 var run_gap := 0          # the gap it was drawn up to hit: 1 to 4 as RushFront numbers them, 5 outside, negative on the left
 var hole_gap := 0         # the gap the runner really went through (0 until that is measured)
 var hole_filled := false  # a defender was standing in it when he got there

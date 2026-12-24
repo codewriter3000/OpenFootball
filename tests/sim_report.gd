@@ -34,7 +34,20 @@ static func build(log: Array[PlayResult]) -> Dictionary:
 	var by_box := {}
 	var by_role := {}
 	var by_group := {}
+	var by_fit := {}
 	var tackles := 0
+	# How many defenders had each kind of play wrong, a play.
+	var read_n := {}
+	var read_wrong := {}
+	for r: PlayResult in log:
+		if r.fooled < 0:
+			continue
+		var what := fake_label(r)
+		read_n[what] = int(read_n.get(what, 0)) + 1
+		read_wrong[what] = int(read_wrong.get(what, 0)) + r.fooled
+	var fooled := {}
+	for what: String in read_n:
+		fooled[what] = {"plays": read_n[what], "per_play": float(read_wrong[what]) / int(read_n[what])}
 	for r: PlayResult in runs:
 		_add(by_type, r.run_type, r)
 		_add(by_call, call_key(r), r)
@@ -44,6 +57,8 @@ static func build(log: Array[PlayResult]) -> Dictionary:
 			tackles += 1
 			by_role[r.tackler] = int(by_role.get(r.tackler, 0)) + 1
 			by_group[r.tackler_pos] = int(by_group.get(r.tackler_pos, 0)) + 1
+			var fit := r.tackler_fit if r.tackler_fit != "" else "none"
+			by_fit[fit] = int(by_fit.get(fit, 0)) + 1
 
 	var by_rush := {}
 	for key: String in RUSH_GROUPS:
@@ -66,10 +81,20 @@ static func build(log: Array[PlayResult]) -> Dictionary:
 				"made": tackles, "no_tackler": runs.size() - tackles,
 				"by_role": _shares(by_role, tackles),
 				"by_group": _shares(by_group, tackles),
+				"by_fit": _shares(by_fit, tackles),
 			},
 		},
+		"fooled": fooled,
 		"passes": {"overall": pass_row(drops), "by_rushers": pass_rows},
 	}
+
+
+## What a play is counted as when asking how many defenders it fooled: a pass
+## with a run fake, the run it was drawn up as, or a plain pass.
+static func fake_label(r: PlayResult) -> String:
+	if r.fake:
+		return "play_action"
+	return r.run_type if r.run_type != "" else "pass"
 
 
 ## "Cover 3 [4-3 Base]": two calls of one name in different formations are
@@ -141,7 +166,12 @@ static func run_row(runs: Array[PlayResult]) -> Dictionary:
 	var depth := 0.0
 	var after := 0.0
 	var missed := 0
+	var holes := 0
+	var filled := 0
 	for r: PlayResult in runs:
+		if r.hole_gap != 0:
+			holes += 1
+			filled += int(r.hole_filled)
 		gains.append(r.gain)
 		total += r.gain
 		short += int(r.gain <= SHORT)
@@ -168,6 +198,8 @@ static func run_row(runs: Array[PlayResult]) -> Dictionary:
 		"contact_depth": depth / met if met > 0 else null,
 		"yards_after_contact": after / met if met > 0 else null,
 		"missed_per_carry": missed / n,
+		"holes": holes,
+		"pct_hole_filled": 100.0 * filled / holes if holes > 0 else null,
 	}
 
 
@@ -236,8 +268,8 @@ static func show(report: Dictionary) -> void:
 	var runs: Dictionary = report["runs"]
 	print("")
 	print("  called runs (an RPO handed off or kept is a carry; a scramble is not; %d tries left out):" % report["tries_left_out"])
-	print("    %-30s %5s %6s %6s %7s %6s %6s %6s %6s %8s %7s" % [
-		"", "n", "avg", "median", "<=0.5", "<=0", "<0", "10+", "20+", "contact", "missed"])
+	print("    %-30s %5s %6s %6s %7s %6s %6s %6s %6s %8s %7s %7s" % [
+		"", "n", "avg", "median", "<=0.5", "<=0", "<0", "10+", "20+", "contact", "missed", "filled"])
 	_run_line("all", runs["overall"])
 	print("   by run:")
 	for key: String in _by_size(runs["by_type"], "carries"):
@@ -256,6 +288,14 @@ static func show(report: Dictionary) -> void:
 	print("  tackles on called runs: %d by a defender, %d runs ended without one" % [t["made"], t["no_tackler"]])
 	print("    by role:   %s" % _share_text(t["by_role"]))
 	print("    by group:  %s" % _share_text(t["by_group"]))
+	print("    by fit:    %s" % _share_text(t.get("by_fit", {})))
+	var fooled: Dictionary = report.get("fooled", {})
+	if not fooled.is_empty():
+		print("")
+		print("  defenders who had the play wrong %.1f seconds in, a play (\"filled\" above is the share" % FootballMatch.FOOLED_AT)
+		print("  of runs that crossed the line through a gap whose man was standing in it):")
+		for what: String in _by_size(fooled, "plays"):
+			print("    %-30s %5d %6.2f" % [what, fooled[what]["plays"], fooled[what]["per_play"]])
 
 	var passes: Dictionary = report["passes"]
 	print("")
@@ -268,9 +308,10 @@ static func show(report: Dictionary) -> void:
 
 
 static func _run_line(label: String, row: Dictionary) -> void:
-	print("    %-30s %5d %6.2f %6.1f %6.1f%% %5.1f%% %5.1f%% %5.1f%% %5.1f%% %8s %7.2f" % [
+	var filled := "-" if row.get("pct_hole_filled") == null else "%.0f%%" % row["pct_hole_filled"]
+	print("    %-30s %5d %6.2f %6.1f %6.1f%% %5.1f%% %5.1f%% %5.1f%% %5.1f%% %8s %7.2f %7s" % [
 		label, row["carries"], row["mean"], row["median"], row["pct_half_or_less"], row["pct_zero_or_less"],
-		row["pct_lost"], row["pct_10_plus"], row["pct_20_plus"], _num(row["contact_depth"]), row["missed_per_carry"]])
+		row["pct_lost"], row["pct_10_plus"], row["pct_20_plus"], _num(row["contact_depth"]), row["missed_per_carry"], filled])
 
 
 static func _pass_line(label: String, row: Dictionary) -> void:

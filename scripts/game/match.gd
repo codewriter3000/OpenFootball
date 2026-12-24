@@ -57,6 +57,9 @@ const ROLL_MOVES := 0          # where each lot starts
 const ROLL_PROTECT := 44
 const ROLL_READS := 49
 const SNAP_ROLLS := 71
+const RUN_BLOCKERS := 3        # this many of the five linemen run blocking and the line is playing a run
+const FOOLED_AT := 0.6         # the record of a play: a defender's read is judged by the play as it stood this long after the snap,
+const HOLE_REACH := 1.5        # and a gap was filled if its man was this close to the runner as he came through it, with no blocker between them
 const NO_LUCK := 0.5           # what every one of them is before the ball is snapped
 
 var visual := true
@@ -141,6 +144,10 @@ var catch_grace := 0.0
 var last_broken_t := -10.0
 var pass_assign_t := 0.0
 var snap_rolls := PackedFloat32Array()     # this snap's numbers, each from 0 to 1 (see SNAP_ROLLS)
+var run_fits := {}             # role -> what that defender answers for against a run (RunFits)
+var fit_warnings: Array[Dictionary] = []   # and what is wrong with them as a whole: a gap nobody has, a side with no force
+var fit_rev := 0               # goes up every time the fits are worked out again
+var keys := RunKeys.new()      # what the offense has shown since the snap, tick by tick
 var protection := PassProtection.new()
 var called: PlayData           # the play as it was called, before any change at the line
 var line_calls := {}           # role -> the assignment the quarterback has given him instead
@@ -177,6 +184,7 @@ var _ball_player: Player = null
 ## and nothing on the field reads it back.
 var _tally: PlayResult = null
 var _tied_up := {}             # the defenders a blocker has had hold of on this play
+var _judged := {}              # the defenders whose read of this play has been looked at
 
 
 func _ready() -> void:
@@ -725,6 +733,32 @@ func _brief_defense(dpos: Dictionary) -> void:
 			db.gap = front[role]["gap"]
 			db.tech = front[role]["tech"]
 	_hand_out_rolls()
+	_fit_defense(dpos)
+
+
+## Works out every defender's run fit and tells him. `spots` is where the
+## eleven are going to stand and `off_positions` where the offense is, for a
+## line-up that is still walking to its places; left out, it is where
+## everybody stands right now. Nothing is rolled, so it is done again whenever
+## the line-up changes: a new call, a flip, a man in motion, the snap itself.
+func _fit_defense(spots: Dictionary = {}, off_positions: Dictionary = {}) -> void:
+	fit_rev += 1
+	run_fits = {}
+	fit_warnings = []
+	if play != null and def_play != null and not play.is_kick():
+		var off := play.positions if off_positions.is_empty() else off_positions
+		var at := spots
+		if at.is_empty():
+			at = {}
+			for role: String in def_by_role:
+				var pl: Player = def_by_role[role]
+				at[role] = Vector2(pl.position.x - ball_x, los_z - pl.position.z)
+		run_fits = RunFits.assign(at, def_play.assign, off, def_play.fits)
+		fit_warnings = RunFits.check(run_fits, RunFits.gaps(off))
+	for role: String in def_by_role:
+		var db := (def_by_role[role] as Player).brain as DefenderBrain
+		if db != null:
+			db.take_fit(def_by_role[role], run_fits.get(role, {}))
 
 
 ## Rolls this snap's numbers and gives them out. This is the only thing
@@ -894,8 +928,9 @@ func _path_brain(path: Array) -> PathBrain:
 
 func _make_def_brain(pl: Player, a: Dictionary) -> Brain:
 	var b := DefenderBrain.new()
-	# How long he takes to see a run, a fake or a loose quarterback for what it
-	# is goes by how well he reads plays.
+	# How long he takes to see a loose quarterback for what he is goes by how
+	# well he reads plays. What he makes of a run or a fake he gets from
+	# watching it (DefenderBrain.see).
 	var rec := pl.data.play_recognition
 	match a["type"]:
 		"rush":
@@ -907,10 +942,6 @@ func _make_def_brain(pl: Player, a: Dictionary) -> Brain:
 			b.read_delay = 0.95 + (99 - rec) * 0.01
 			if a["target"] == "RB":
 				b.read_delay = 0.3
-				if play.play_action:
-					b.bite_until = 0.45 + (99 - rec) * 0.025
-				elif play.kind == "rpo":
-					b.bite_until = _rpo_bite(pl)
 		"zone":
 			b.kind = DefenderBrain.Kind.ZONE
 			var at: Vector2 = a["at"]
@@ -921,23 +952,13 @@ func _make_def_brain(pl: Player, a: Dictionary) -> Brain:
 			b.carry = a.get("carry", false)
 			b.contain_delay = 0.25 + (99 - rec) * 0.008
 			# A deep zone with a floor is a linebacker running back from the
-			# line: he reads it sooner than a safety, and a run fake holds him.
-			var from_line := not b.deep or b.max_depth > 0.0
+			# line: he reads it sooner than a safety.
 			b.read_delay = (0.75 if b.deep else 0.32) + (99 - rec) * 0.008
 			if b.deep and b.max_depth > 0.0:
 				b.read_delay = 0.5 + (99 - rec) * 0.008
-			if play.play_action and from_line:
-				b.bite_until = 0.45 + (99 - rec) * 0.025
-			elif play.kind == "rpo" and from_line and pl.role not in ["CB1", "CB2"]:
-				b.bite_until = _rpo_bite(pl)
 	if b.kind != DefenderBrain.Kind.RUSH:
 		b.read_steps = DefenderBrain.read_time(pl)
 	return b
-
-
-## An RPO: the line fires out, so everybody behind it steps up for a moment.
-static func _rpo_bite(pl: Player) -> float:
-	return 0.30 + (99 - pl.data.play_recognition) * 0.010
 
 
 # ---------------------------------------------------------------- calls at the line
@@ -1205,19 +1226,14 @@ func _set_line() -> void:
 	if protection.call_id == "boot":
 		protection.puller = off_by_role["RG" if protection.roll < 0.0 else "LG"]
 		(protection.puller.brain as Blocker).pulling = true
-	# Nobody on the edge can leave until he has seen who has the ball. The one
-	# a naked or boot comes at may believe the fake altogether: whether he
-	# does, and for how long, go by his two numbers from the snap.
-	for way: float in [-1.0, 1.0]:
-		var e := PassProtection.edge(self, way)
-		if e == null:
-			continue
-		var b := e.brain as DefenderBrain
-		var slow := 99 - e.data.play_recognition
-		b.bite_until = play.fake_time + slow * 0.008
-		if way == protection.roll and b.u_err < 0.5 + slow * 0.015:
-			b.bite_until += lerpf(0.3, 0.8, b.u_read)
-			_note("%s bites on the fake" % e.role)
+	# The line sells the run before it sets: without that nobody watching it
+	# would be fooled.
+	var way := -play.roll_side()
+	for role: String in FC.OL_ROLES:
+		var b := (off_by_role[role] as Player).brain as Blocker
+		if b != null and not b.pulling:
+			b.sell_until = minf(play.fake_time, Blocker.SELL_TIME)
+			b.sell_way = way
 
 
 func snap() -> void:
@@ -1239,9 +1255,11 @@ func snap() -> void:
 	if not play.is_kick():
 		_roll_snap()
 		_set_press()
+	_fit_defense()
 	_set_line()
 	if play.run_look():
 		_brief_reader()
+		RunScheme.assign_unguided(self)
 		RunScheme.assign(self)
 		BlockSystem.assign_run(self)
 	input.reset()
@@ -1250,6 +1268,7 @@ func snap() -> void:
 	user = null
 	_felt.clear()
 	_start_tally()
+	keys.start(self)
 	snapped.emit()
 
 
@@ -1326,12 +1345,14 @@ func _step_live(dt: float) -> void:
 
 	_control_user(dt)
 	_control_chaser(dt)
+	keys.sample(self, dt)
 	for p: Player in players:
 		if p == user or (p == chaser and chaser_manual) or p.act != Player.Act.FREE:
 			continue
 		p.brain.tick(p, self, dt)
 	BlockSystem.update(self, dt)
 	_watch_rush()
+	_watch_fits()
 	for p: Player in players:
 		p.integrate(dt)
 	_separate()
@@ -1379,7 +1400,7 @@ func _step_mesh() -> void:
 				qb.play_timed("throw", 0.3)
 			elif ball.state == Ball.S.HOMING and ball.t >= ball.T:
 				ball.give(runner)
-				_set_carrier(runner, false)
+				_set_carrier(runner, true)      # it went through the air in front of everybody
 		"qb_pa":
 			if time > play.fake_time:
 				phase = Phase.QB
@@ -1476,11 +1497,43 @@ func _brief_reader() -> void:
 	# would have gone by is the one that makes up this man's mind.
 	b.plays_qb = snap_rolls[ROLL_PROTECT + PROTECT_ROLLS - 1] < 0.5
 	if play.kind == "rpo" and b.kind != DefenderBrain.Kind.RUSH:
-		# He either comes up for the run or stays with the pass.
+		# He either comes up for the run or stays with the pass. Whichever it
+		# is, his mind is made up: the line firing out tells him nothing more.
 		b.bite_until = 0.75 + (99 - reader.data.play_recognition) * 0.012 if not b.plays_qb else 0.2
+		b.conflicted = true
 		return
 	b.option_key = true
 	b.shows_at = clampf(0.25 + (reader.data.awareness - 50) * 0.006, 0.25, 0.55)
+	if b.kind == DefenderBrain.Kind.RUSH and not b.plays_qb and play.option.get("kind", "") != "pitch":
+		_brief_exchange(b)
+
+
+## The end an option is reading means to go for the back, so somebody else has
+## to have the quarterback: the linebacker with the gap next to his, who comes
+## out round him when he sees him go. Only a linebacker who reads the men in
+## front of him sees it; one who goes by the back goes with the back.
+func _brief_exchange(end: DefenderBrain) -> void:
+	var mine := int(end.fit.get("gap", end.gap))
+	var best: DefenderBrain = null
+	var near := 99
+	for d: Player in defense:
+		var b := d.brain as DefenderBrain
+		if b == null or d == reader or d.down or b.kind == DefenderBrain.Kind.RUSH:
+			continue
+		if int(b.fit.get("cls", -1)) != RunFits.Cls.BOX or int(b.fit.get("kind", RunFits.Kind.NONE)) != RunFits.Kind.GAP:
+			continue
+		var gap := int(b.fit.get("gap", 0))
+		if gap == 0 or signi(gap) != signi(mine):
+			continue
+		if b.trusts_back:
+			continue        # he is watching the back, not the end in front of him: he goes with the dive
+		if absi(gap - mine) < near:
+			near = absi(gap - mine)
+			best = b
+	if best != null:
+		best.exchange = true
+		best.exchange_x = reader.position.x
+		best.shows_at = end.shows_at
 
 
 ## The defender the option play on the field is reading, for as long as there is
@@ -2258,7 +2311,7 @@ func _check_tackles() -> void:
 				factor = lerpf(0.9, 0.6, (dist - reach) / (LUNGE_RANGE - reach))
 		d.tackle_cd = 0.9
 		var recent := time - last_broken_t < 0.7
-		var chance := TackleResolver.chance(c, d, in_pocket, recent, style) * factor
+		var chance := TackleResolver.chance(c, d, in_pocket, recent, style, d.eng_lev) * factor
 		if d.hit_on_catch and style == FC.TACKLE_CONSERVATIVE:
 			chance = maxf(chance, 0.9)      # he was waiting for him
 		var made := rng.randf() < chance
@@ -2418,12 +2471,27 @@ func protect_point() -> Vector3:
 	return qb.position
 
 
+## True while the men up front are playing a run: somebody is running with
+## the ball, or most of the offensive line is run blocking and the ball has not
+## been thrown. It goes by what those linemen are doing, which is what
+## anybody across from them can feel.
 func is_run_context() -> bool:
 	if phase == Phase.CARRIER and carrier != null:
 		return true
-	if play != null and play.pass_look:
-		return run_declared_at >= 0.0
-	return play != null and play.run_look() and phase != Phase.AIR
+	if phase == Phase.AIR:
+		return false
+	var n := 0
+	for role: String in FC.OL_ROLES:
+		var pl: Player = off_by_role.get(role)
+		if pl == null:
+			continue
+		var b := pl.brain as Blocker
+		var pb := pl.brain as PathBrain
+		if b == null and pb != null:
+			b = pb.then as Blocker        # a puller: he is on his way to a run block
+		if b != null and b.mode == Blocker.Mode.RUN and time >= b.hold_until:
+			n += 1
+	return n >= RUN_BLOCKERS
 
 
 # ---------------------------------------------------------------- the record of a play
@@ -2435,6 +2503,7 @@ func _start_tally() -> void:
 	t.def_name = def_play.name
 	t.def_formation = def_play.formation
 	t.run_type = _run_drawn_up()
+	t.fake = play.play_action
 	if play.run_look():
 		t.run_gap = _nearest_gap(play.aim_x)
 	for d: Player in defense:
@@ -2447,8 +2516,14 @@ func _start_tally() -> void:
 				t.blitzers += 1
 		else:
 			t.droppers += 1
+	if not run_fits.is_empty():
+		t.open_gaps = 0
+		for w: Dictionary in fit_warnings:
+			if w.get("type", "") == "open":
+				t.open_gaps += 1
 	_tally = t
 	_tied_up.clear()
+	_judged.clear()
 
 
 ## The run a play is drawn up as, before anybody knows who ends up with the
@@ -2510,6 +2585,62 @@ func _watch_rush() -> void:
 		_tally.pressure_t = time
 
 
+## Each tick of a live play: what each defender had made of the play as it
+## stood FOOLED_AT seconds in, once that has reached him; and, when a run
+## first crosses the line, which gap it came through and whether the man who
+## had that gap was standing in it. Nothing here changes the play.
+func _watch_fits() -> void:
+	if _tally == null or returning or run_fits.is_empty():
+		return
+	for d: Player in defense:
+		var b := d.brain as DefenderBrain
+		if b == null or b.fit.is_empty() or _judged.has(d) or time < FOOLED_AT + b.lag:
+			continue
+		_judged[d] = true
+		_tally.fooled = maxi(_tally.fooled, 0) + (1 if _is_fooled(b) else 0)
+	if _tally.hole_gap != 0 or _tally.run_type == "" or pass_caught:
+		return
+	var c := carrier
+	if phase != Phase.CARRIER or c == null or not c.is_offense or c.position.z >= los_z:
+		return
+	var bd := INF
+	for gap: int in RunFits.gaps(play.positions):
+		var off := absf(keys.gap_x_now(gap) - c.position.x)
+		if off < bd:
+			bd = off
+			_tally.hole_gap = gap
+	_tally.unblocked_l2 = 0
+	for d: Player in defense:
+		var b := d.brain as DefenderBrain
+		if b == null:
+			continue
+		if PlayResult.group_of(d.home_role) in ["LB", "S"] and not _tied_up.has(d):
+			_tally.unblocked_l2 += 1
+		if not RunFits.kind_of(b.fit) in [RunFits.Kind.GAP, RunFits.Kind.TWO_GAP]:
+			continue
+		var first := int(b.fit.get("gap", 0)) == _tally.hole_gap
+		if not first and int(b.fit.get("gap2", 0)) != _tally.hole_gap:
+			continue
+		if _tally.hole_owner == "" or first:
+			_tally.hole_owner = d.role
+		# In it, on his feet, and not walled off from the runner by a blocker.
+		if d.act == Player.Act.FREE and FieldGeo.hdist(d.position, c.position) <= HOLE_REACH:
+			if d.engaged_with == null or BlockSystem.ball_side(d, c):
+				_tally.hole_filled = true
+
+
+## True for a defender who has the play wrong: he takes a pass for a run or a
+## run for a pass, or a run for one going the other way. A play that can be
+## either fools nobody.
+func _is_fooled(b: DefenderBrain) -> bool:
+	if b.belief == DefenderBrain.Belief.READ or play.kind == "rpo":
+		return false
+	var is_run := play.kind == "run"
+	if (b.belief == DefenderBrain.Belief.RUN) != is_run:
+		return true
+	return is_run and b.belief_side != 0 and absf(play.aim_x) >= 1.0 and b.belief_side != signi(int(signf(play.aim_x)))
+
+
 ## A defender has gone for the man with the ball. The first time one has him
 ## within reach is where contact was made. A dive from further off that comes
 ## up empty is not contact; one that brings him down is.
@@ -2530,6 +2661,9 @@ func _tally_tackler(d: Player, blocked: bool) -> void:
 	_tally.tackler_pos = PlayResult.group_of(d.home_role)
 	_tally.tackler_blocked = blocked
 	_tally.tackler_unblocked = not _tied_up.has(d)
+	var b := d.brain as DefenderBrain
+	if b != null:
+		_tally.tackler_fit = RunFits.kind_name(RunFits.kind_of(b.fit))
 
 
 ## The play is over and `res.type` is known: says which run it turned out to

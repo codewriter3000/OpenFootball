@@ -11,9 +11,9 @@ const PASS_DRIVE := 1.3          # fast the rusher walks his blocker back meanwh
 const CLEAN_WIN := 0.16           # how often a rusher simply beats his man at once
 const JOIN_DIST := 1.5           # a double team: how close the second man has to be
 const DOUBLE_HELP := 16.0        # and what an ordinary one is worth, in rating points
-const SLIP := 0.20               # how often an even match gets by a lineman who comes to him
-const OVER_TOP := 0.18           # and more often when everybody can see it is going wide
-const RPO_HOLD := 0.65           # linemen who may not go downfield cannot stay on a man as long
+const SLIP := 0.10               # how often an even match gets by a lineman who comes to him
+const OVER_TOP := 0.2            # and more often when everybody can see it is going wide
+const RPO_HOLD := 0.9            # linemen who may not go downfield cannot stay on a man as long
 const CUT_DOWN := 1.3            # seconds on the ground after a cut block
 const STALLED := 0.5             # this far through a block a rusher changes his move
 const SHED_SKILL := 0.7          # how much of getting off a block is the knack of it; the rest is strength
@@ -22,6 +22,45 @@ const MEET_SPEED := 4.0          # yards a second a man off the ball closes at t
 const HIT_STUN := 0.008          # seconds the blocker is rocked for each point of hitting over his strength,
 const HIT_STUN_MIN := 0.05       # the least that is worth the name,
 const HIT_STUN_MAX := 0.3        # and the most
+const RUN_HOLD := 2.8            # seconds an even match lasts on a run when a lineman or a back has him,
+const SPACE_HOLD := 1.0          # when the man he has is off the line, with room to work in,
+const SPACE_STEP := 0.03         # (and what each rating point between them adds to that)
+const STALK_HOLD := 0.9          # and when it is a receiver out wide, who only has to get in the way
+const STALK_STEP := 0.03         # (and what each rating point between the two is worth to him)
+const DOUBLED := 0.35            # how fast a man with two blockers on him gets off, next to one with a single blocker
+## Leverage: which side of his blocker a defender is on. This far to one side
+## of the blocker's middle he has that side outright. A man on the side his
+## fit wants gets off the block quicker, by up to LEV_QUICK; one walled off
+## from it slower, down to LEV_SLOW.
+const LEV_FULL := 0.6
+const LEV_SLOW := 0.6
+const LEV_QUICK := 1.3
+## A defender has the ball's side of a block when his blocker is not between
+## the two of them: the way to the blocker and the way to the ball are at
+## least this far apart (the cosine of the angle between them).
+const BALL_SIDE := 0.5
+const NEAR_BALL := 2.5           # with the ball this close on his side of the block he gets off it
+const NEAR_RATE := 2.0           # this many times faster,
+const BALL_PAST := 3.0           # and with it this far by him
+const PAST_RATE := 4.0           # this many
+const LOST_PUSH := 0.35          # how much a blocker who has lost the ball's side can still turn his man away from it
+## A double team. What the man in the middle of it has to hold his ground
+## with is mostly strength, and the rest the knack of playing a block; while
+## he digs in and does nothing else the two of them move him only this share
+## as far. When he gets off it the second blocker is this long finding
+## anybody else.
+const ANCHOR_STRENGTH := 0.6
+const ANCHOR_HOLD := 0.6
+const HELPER_CD := 0.8
+## A blocker who has come round from along the line (a pulling guard, a
+## trapper, a back kicking out) and is met by a man who saw him coming: he is
+## stood up for this long, and longer for each point the defender hits harder
+## than the blocker is strong. One who was not seen gets his block as he likes.
+## A man on the line coming down inside this fast (yards a second) when the
+## blocker gets to him is spilling it.
+const MEET_DOWN := 4.2
+const MEET_STUN := 0.1
+const MEET_STEP := 0.004
 
 
 ## Run plays: hand each run blocker a defender at the snap. Blockers nearest
@@ -76,11 +115,13 @@ static func update(g: FootballMatch, dt: float) -> void:
 		if FieldGeo.hdist(o.position, d.position) < ENGAGE_DIST:
 			if ob != null and ob.low:
 				_cut(o, d, g)
-			elif ob != null and not ob.job.is_empty() and not d.down and g.rng.randf() < slip_chance(o, d) + (OVER_TOP if g.play.shows_wide() else 0.0):
+			elif ob != null and not ob.job.is_empty() and can_slip(d) and g.rng.randf() < slip_chance(o, d) + (OVER_TOP if g.keys.now().flow_shape == RunKeys.Flow.FAST else 0.0):
 				# He gets by before the blocker can put his hands on him.
 				o.block_cd = 1.2
 				o.stun(0.2)
 				g._note("%s slips %s" % [d.role, o.role])
+			elif run_ctx and not o.rocked and _meet_puller(o, d, g):
+				pass        # stood up: he gets his hands on him when he has his feet again
 			elif jolt(o, d) > 0.0:
 				# A hitter coming downhill meets him first: the blocker is on his
 				# heels for a moment before he can get his hands on anybody.
@@ -105,33 +146,50 @@ static func update(g: FootballMatch, dt: float) -> void:
 			d.eng_run = run_ctx
 			d.shed_time = _roll_shed(b, d, run_ctx, g)
 		var rate := 1.0
+		var db := d.brain as DefenderBrain
 		if run_ctx:
 			var adv := b.data.run_block - shed_skill(d)
+			var most := 2.0
+			var dug := 1.0
 			d.eng_speed = clampf(1.2 - adv * 0.03, 0.3, 2.5)
+			d.eng_lev = lev(d, b, db.lev_side if db != null else 0)
 			if d.helper != null:
 				# Two men on him: he goes backward, and he is not getting off.
-				adv += DOUBLE_HELP + ((d.helper.data.run_block + d.helper.data.strength) * 0.5 - 70.0) * 0.4
+				# What he has against it is his anchor.
+				adv = b.data.run_block - anchor(d) + DOUBLE_HELP + ((d.helper.data.run_block + d.helper.data.strength) * 0.5 - 70.0) * 0.4
 				d.eng_speed *= 0.3
-				rate = 0.35
+				rate = DOUBLED
+				most = 3.0
+				if db != null and db.anchors:
+					dug = ANCHOR_HOLD
 			var aim_x := g.ball_x + g.run_aim_x
+			var turn := 1.0
 			if carrier != null:
 				aim_x = carrier.position.x
-				var dc := FieldGeo.hdist(d.position, carrier.position)
-				if dc < 2.5:
-					rate = 2.0
-				if carrier.position.z < d.position.z - 3.0:
-					rate = 4.0      # the ball is already past him
+				# Only a man with the ball's side of the block can throw his
+				# blocker off because the ball is there: one who is walled off
+				# from it, with the blocker's body between him and where it
+				# is going by, has to get round him first.
+				var has := lev(d, b, 1 if carrier.position.x >= b.position.x else -1) > 0.0
+				var past := carrier.position.z < d.position.z - BALL_PAST and ball_side(d, carrier)
+				if has or past:
+					turn = LOST_PUSH
+				if has and FieldGeo.hdist(d.position, carrier.position) < NEAR_BALL:
+					rate = NEAR_RATE
+				if past:
+					rate = PAST_RATE      # the ball is already by him, and nobody is in his way
 				if d.helper != null:
 					rate *= 0.5
+			rate *= lev_rate(d.eng_lev)
 			var side := signf(d.position.x - aim_x)
 			if side == 0.0:
 				side = 1.0
-			d.eng_push = Vector3(side * 0.6, 0.0, -0.8).normalized() * clampf(0.9 + adv * 0.04, 0.0, 2.0 if d.helper == null else 3.0)
+			d.eng_push = Vector3(side * 0.6 * turn, 0.0, -0.8).normalized() * clampf(0.9 + adv * 0.04, 0.0, most) * dug
 		else:
 			var adv := b.data.pass_block - pass_skill(d)
 			d.eng_speed = clampf(PASS_DRIVE - adv * 0.035, 0.25, 2.6)
 			d.eng_push = Vector3.ZERO
-			var db := d.brain as DefenderBrain
+			d.eng_lev = 0.0
 			if db != null and db.kind == DefenderBrain.Kind.RUSH:
 				d.eng_speed *= DefenderBrain.DRIVE[db.rush]
 				if d.shed_prog > STALLED and not db.countered:
@@ -141,13 +199,101 @@ static func update(g: FootballMatch, dt: float) -> void:
 					d.shed_time *= hold(b, d, db.rush) / was
 		d.shed_prog += dt * rate / d.shed_time
 		if d.shed_prog >= 1.0:
-			_shed(d, b)
+			_shed(d, b, g)
+
+
+## A man playing the line of scrimmage as far as a blocker is concerned: he
+## was down on it at the snap and his run fit is a lineman's. A corner pressed
+## up on a receiver is not one, however close to the line he stands.
+static func on_line(d: Player) -> bool:
+	if not d.down:
+		return false
+	var db := d.brain as DefenderBrain
+	return db == null or db.fit.is_empty() or int(db.fit.get("cls", RunFits.Cls.LINE)) == RunFits.Cls.LINE
+
+
+## True for a defender who is coming through a gap whatever happens: a rusher,
+## or a man a stunt has sent. He means to run into whoever is there.
+static func attacks_gap(d: Player) -> bool:
+	var db := d.brain as DefenderBrain
+	return db != null and (db.kind == DefenderBrain.Kind.RUSH or String(db.fit.get("src", "")) == "stunt")
+
+
+## True for a man who can get out of a blocker's way at all (see slip_chance).
+static func can_slip(d: Player) -> bool:
+	return not on_line(d) and not attacks_gap(d)
+
+
+## How far a defender has one side of his blocker, from -1 (he is `LEV_FULL`
+## or more to the other side of him) to 1. `side` is the side his fit wants:
+## -1 the offense's left, 1 its right, 0 for a man who wants neither. It goes
+## by where the two of them stand and nothing else.
+static func lev(d: Player, b: Player, side: int) -> float:
+	return clampf((d.position.x - b.position.x) * side / LEV_FULL, -1.0, 1.0)
+
+
+## What that leverage does to how fast he gets off the block.
+static func lev_rate(l: float) -> float:
+	return lerpf(1.0, LEV_QUICK, l) if l >= 0.0 else lerpf(1.0, LEV_SLOW, -l)
+
+
+## True when a defender who is being blocked has the ball's side of it: no
+## blocker on him is between him and the man with the ball.
+static func ball_side(d: Player, c: Player) -> bool:
+	var to := Steering.flat(c.position - d.position)
+	if to.length() < 0.01:
+		return true
+	to = to.normalized()
+	for b: Player in [d.engaged_with, d.helper]:
+		if b != null and Steering.flat(b.position - d.position).normalized().dot(to) > BALL_SIDE:
+			return false
+	return true
+
+
+## What a man has to hold his ground with against two blockers.
+static func anchor(d: Player) -> float:
+	return d.data.strength * ANCHOR_STRENGTH + d.data.block_shed * (1.0 - ANCHOR_STRENGTH)
+
+
+## A blocker who has come round meets his man. A defender who saw him coming
+## takes him on with the half his fit calls for, and stands him up for a
+## moment, the longer the harder he hits: inside the blocker he has spilled
+## it, and the run has to go round the pile; outside him he has boxed it, and
+## the run is turned back in. One who never saw him is simply blocked. True
+## when the blocker was stood up, so he has no hold of anybody yet.
+static func _meet_puller(o: Player, d: Player, g: FootballMatch) -> bool:
+	var db := d.brain as DefenderBrain
+	if db == null or db.fit.is_empty():
+		return false
+	var j := g.keys.def_index(d)
+	var now := g.keys.now()
+	if j < 0 or not g.keys.kicked(d, now) or g.keys.man(now.block_by[j]) != o:
+		return false         # an ordinary block: nobody has come round for him
+	# He saw it if the picture he goes by had this man coming for him, or
+	# had him pulling out of the line at all.
+	var s := g.keys.at(g.time - db.lag)
+	var k := g.keys.line_index(o)
+	var seen := (k >= 0 and k < s.pull.size() and s.pull[k] != 0) or (g.keys.kicked(d, s) and j < s.block_by.size() and g.keys.man(s.block_by[j]) == o)
+	if not seen:
+		g._note("%s never saw %s coming" % [d.role, o.role])
+		return false
+	# A man on the line spills it by coming down inside at him and boxes it
+	# by sitting where he is; a man off the ball has spilled it if he is
+	# inside the blocker when they meet.
+	var inside := (d.position.x - o.position.x) * signf(g.ball_x - o.position.x) > 0.0
+	if on_line(d):
+		inside = d.vel.x * signf(g.ball_x - d.position.x) > MEET_DOWN
+	g._note("%s meets %s and %s it" % [d.role, o.role, "spills" if inside else "boxes"])
+	o.rocked = true
+	o.stun(maxf(MEET_STUN + maxf(0.0, d.data.hit_power - o.data.strength) * MEET_STEP, jolt(o, d)))
+	return true
 
 
 ## A man off the line who sees a blocker coming can get out of his way. A man
-## down on the line has nowhere to go and cannot, nor can one already being held.
+## playing the line has nowhere to go and cannot, nor can one who is coming
+## through a gap whoever is in it, nor one already being held.
 static func slip_chance(o: Player, d: Player) -> float:
-	if d.down:
+	if not can_slip(d):
 		return 0.0
 	var quick := (d.data.agility + d.data.awareness) * 0.5
 	var feet := (o.data.footwork if o.role in FC.OL_ROLES else o.data.agility) * 0.5 + o.data.run_block * 0.5
@@ -170,7 +316,7 @@ static func _cut(o: Player, d: Player, g: FootballMatch) -> void:
 
 ## A quick, sound blocker against a man who is slow with his feet.
 static func cut_chance(o: Player, d: Player) -> float:
-	var feet := d.data.footwork if d.down else d.data.agility
+	var feet := d.data.footwork if on_line(d) else d.data.agility
 	return clampf(0.55 + ((o.data.run_block + o.data.agility) * 0.5 - feet) * 0.01, 0.2, 0.85)
 
 
@@ -193,7 +339,7 @@ static func pass_skill(d: Player) -> float:
 ## speed and hits harder than the blocker is strong. Once a play for each
 ## blocker; nothing when the two only lean into each other.
 static func jolt(o: Player, d: Player) -> float:
-	if d.down or o.rocked:
+	if on_line(d) or o.rocked:
 		return 0.0
 	var way := Steering.flat(o.position - d.position).normalized()
 	if (d.vel - o.vel).dot(way) < MEET_SPEED:
@@ -209,13 +355,20 @@ static func _engage(o: Player, d: Player, run_ctx: bool, g: FootballMatch) -> vo
 	d.shed_prog = 0.0
 	d.shed_time = _roll_shed(o, d, run_ctx, g)
 	d.eng_push = Vector3.ZERO
+	d.eng_lev = 0.0
 
 
 static func _roll_shed(o: Player, d: Player, run_ctx: bool, g: FootballMatch) -> float:
 	var rng := g.rng
 	if run_ctx:
 		var adv := o.data.run_block - shed_skill(d)
-		var held := clampf(2.8 + adv * 0.05, 0.7, 5.0) * rng.randf_range(0.55, 1.5)
+		var held := clampf(RUN_HOLD + adv * 0.05, 0.7, 5.0)
+		var ob := o.brain as Blocker
+		if ob != null and ob.mode == Blocker.Mode.STALK:
+			held = clampf(STALK_HOLD + adv * STALK_STEP, 0.5, 2.6)
+		elif not on_line(d):
+			held = clampf(SPACE_HOLD + adv * SPACE_STEP, 0.6, 3.4)
+		held *= rng.randf_range(0.55, 1.5)
 		return held * RPO_HOLD if g.play.kind == "rpo" else held
 	var t := even_hold(o.data.pass_block - pass_skill(d)) * rng.randf_range(0.5, 1.5)
 	if rng.randf() < CLEAN_WIN:
@@ -271,8 +424,17 @@ static func hold(o: Player, d: Player, move: int) -> float:
 	return even_hold(o.data.pass_block - DefenderBrain.rush_skill(d, move)) * move_factor(o, move)
 
 
-static func _shed(d: Player, b: Player) -> void:
+## He is off the block, to whichever side of it he was on. The man who had
+## him is left behind for a moment, and a second man who was helping has to
+## find somebody else.
+static func _shed(d: Player, b: Player, g: FootballMatch) -> void:
+	var second := d.helper
+	g._note("%s sheds %s to the offense's %s" % [d.role, b.role, "right" if d.position.x > b.position.x else "left"])
 	d.release_block()
 	b.block_target = null
 	b.block_cd = 1.5
 	b.stun(0.45)
+	if second != null:
+		second.release_block()
+		second.block_target = null
+		second.block_cd = maxf(second.block_cd, HELPER_CD)

@@ -136,6 +136,8 @@ func _answer() -> void:
 		if to.distance_to(before[role]) > 0.4:
 			var pts: Array[Vector3] = [_def_spot(to)]
 			send(d, pts, 0.6)
+	# The line-up they are walking to has its own run fits.
+	game._fit_defense(after, over.positions)
 
 
 func _def_spot(v: Vector2) -> Vector3:

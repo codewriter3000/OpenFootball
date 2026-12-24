@@ -22,6 +22,11 @@ const AIM := {
 	"drive": 0.0, "zone": 0.6, "reach": 1.3, "down": 1.3, "out": 1.4,
 	"scoop": 1.5, "hinge": 1.2, "cut": 0.7, "draw": 0.0,
 }
+## Zone rules, for a run that was not drawn up man by man. A lineman is
+## covered by a defender on the line who is this close to head up on him, or
+## anywhere from there out to this far to the side the play is going.
+const COVERED_IN := 0.45
+const COVERED_OUT := 2.2
 
 
 static func assign(g: FootballMatch) -> void:
@@ -109,6 +114,64 @@ static func assign(g: FootballMatch) -> void:
 			taken[d] = true
 			o.block_target = d
 		_draw_path(o, b, d, g)
+
+
+## A run that was not drawn up man by man still blocks by rule: its linemen
+## and whoever is next to them are given their blocks here, from where the
+## defense is standing, and `assign` then finds each of them his man. A pitch
+## to the outside blocks as the Toss scheme does: everybody reaches, the
+## tackle on that side pulls round, the back side cuts off. Anything else is
+## inside zone: a covered man takes the defender on him; an uncovered man
+## helps the covered man next to him on the play's side for a moment and then
+## goes up to a linebacker, or goes straight up to one when there is nobody
+## to help with. That leaves the end on the side the play goes away from,
+## whom nobody blocks. The runner is not told where to go.
+static func assign_unguided(g: FootballMatch) -> void:
+	var play := g.play
+	if play.guided or play.kind != "run":
+		return
+	var at := play.at_snap()
+	var men: Array[Player] = []
+	for o: Player in g.offense:
+		var b := o.brain as Blocker
+		if b == null or b.mode != Blocker.Mode.RUN or not b.job.is_empty() or not at.has(o.role):
+			continue
+		if o.role in FC.OL_ROLES or (RouteLibrary.is_attached(o.role, at) and Formations.on_line(at[o.role])):
+			men.append(o)
+	if men.is_empty():
+		return
+	var s := 1 if play.aim_x >= 0.0 else -1
+	if String(play.assign.get("QB", {}).get("type", "")) == "qb_toss":
+		var spec := RunPlays.empty_spec()
+		spec["run"] = {"type": "toss", "carrier": play.carrier, "track": "sweep", "gap": RunBlocks.OUTSIDE * s}
+		var jobs := RunPlays.scheme("toss", spec, at)
+		for o: Player in men:
+			var job: Dictionary = jobs.get(o.role, {})
+			if job.is_empty() or job["block"] in ["stalk", "fake"]:
+				continue
+			if job["block"] == "pull":
+				job["gap"] = RunBlocks.OUTSIDE * s       # round the end, wherever the play was aimed
+			(o.brain as Blocker).job = job
+		return
+	# Inside zone. From the back side to the play side, who is covered.
+	men.sort_custom(func(a: Player, b: Player) -> bool: return a.position.x * s < b.position.x * s)
+	var covered := {}
+	for d: Player in g.defense:
+		if d == g.reader or not on_line(d, g):
+			continue
+		var x := d.position.x * s
+		var over: Player = null
+		for o: Player in men:
+			if o.position.x * s <= x + COVERED_IN:
+				over = o
+		if over != null and x - over.position.x * s <= COVERED_OUT:
+			covered[over] = true
+	for i in men.size():
+		var o := men[i]
+		var job := RunBlocks.job("zone")
+		if not covered.has(o):
+			job = RunBlocks.job("combo", s) if i + 1 < men.size() and covered.has(men[i + 1]) else RunBlocks.job("climb")
+		(o.brain as Blocker).job = job
 
 
 static func on_line(d: Player, g: FootballMatch) -> bool:

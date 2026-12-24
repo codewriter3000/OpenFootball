@@ -17,11 +17,24 @@ const DRIVEN_BACK := -1.0        # and the furthest he is driven back
 const WRAP_FALL := 0.9           # a wrap-up lets him fall forward this much more,
 const BIG_HIT_FALL := -0.55      # and a man who has left his feet to hit him stops him this much sooner
 
+## A man with a blocker on him only gets an arm out. What is left of his
+## tackle when the runner comes by on his side of the block goes from
+## ARM_WRONG, for a man on the side of it his fit did not want, to ARM_RIGHT
+## for one who has won the side it did; with the blocker between the two of
+## them it is ARM_ACROSS. A rusher reaching for a quarterback in the pocket
+## has ARM_POCKET whatever the run fits say.
+const ARM_WRONG := 0.2
+const ARM_RIGHT := 0.45
+const ARM_ACROSS := 0.1
+const ARM_POCKET := 0.35
+
 ## Probability that the tackle succeeds.
 ##   in_pocket     carrier is the QB standing behind the line
 ##   recent_break  carrier just shook off somebody else (he is off balance)
 ##   style         FC.TACKLE_*: a person's aggressive or conservative tackle
-static func chance(c: Player, d: Player, in_pocket: bool, recent_break: bool, style: int = FC.TACKLE_NONE) -> float:
+##   lev           a blocked defender's leverage (Player.eng_lev): from -1, the
+##                 wrong side of his block, to 1, the side his fit wants
+static func chance(c: Player, d: Player, in_pocket: bool, recent_break: bool, style: int = FC.TACKLE_NONE, lev: float = 0.0) -> float:
 	var p := 0.86 + (d.data.tackle - c.data.break_tackle) * 0.006
 	var rel := Steering.flat(d.position - c.position)
 	if in_pocket:
@@ -59,10 +72,19 @@ static func chance(c: Player, d: Player, in_pocket: bool, recent_break: bool, st
 		FC.TACKLE_CONSERVATIVE:
 			p += 0.10           # square, under control
 	if d.engaged_with != null:
-		p *= 0.35               # arm tackle from a blocked defender
+		p *= blocked(c, d, in_pocket, lev)       # arm tackle from a blocked defender
 	if recent_break:
 		p += 0.15
 	return clampf(p, 0.03, 1.0)
+
+
+## What is left of a blocked defender's tackle (see ARM_WRONG).
+static func blocked(c: Player, d: Player, in_pocket: bool, lev: float) -> float:
+	if in_pocket:
+		return ARM_POCKET
+	if not BlockSystem.ball_side(d, c):
+		return ARM_ACROSS
+	return lerpf(ARM_WRONG, ARM_RIGHT, clampf((lev + 1.0) * 0.5, 0.0, 1.0))
 
 
 ## Yards the runner still makes after a tackle that brings him down, along
@@ -99,4 +121,4 @@ static func _fooled(left: float, style: int) -> float:
 
 
 static func attempt(c: Player, d: Player, in_pocket: bool, recent_break: bool, rng: RandomNumberGenerator) -> bool:
-	return rng.randf() < chance(c, d, in_pocket, recent_break)
+	return rng.randf() < chance(c, d, in_pocket, recent_break, FC.TACKLE_NONE, d.eng_lev)

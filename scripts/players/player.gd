@@ -58,6 +58,7 @@ var engaged_with: Player = null
 var helper: Player = null         # defender: a second blocker on him as well
 var eng_speed := 1.0              # defender: how fast he can still drive forward
 var eng_push := Vector3.ZERO      # defender: where the blocker is moving him
+var eng_lev := 0.0                # defender: how far he has the side of the block his fit wants, from -1 (walled off from it) to 1
 var eng_run := false
 var shed_time := 3.0
 var shed_prog := 0.0
@@ -233,6 +234,7 @@ func reset_for_play(pos: Vector3, face: float, p_stance: String) -> void:
 	engaged_with = null
 	helper = null
 	eng_push = Vector3.ZERO
+	eng_lev = 0.0
 	block_target = null
 	block_cd = 0.0
 	chipped_t = 0.0
@@ -284,6 +286,7 @@ func release_block() -> void:
 		helper.engaged_with = null
 		helper = null
 	eng_push = Vector3.ZERO
+	eng_lev = 0.0
 
 
 func stun(t: float) -> void:

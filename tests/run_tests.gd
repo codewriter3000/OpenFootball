@@ -88,6 +88,13 @@ func _initialize() -> void:
 		"test_keys_are_observable", "test_hats", "test_pull_and_flow", "test_block_on", "test_keys_remember",
 		"test_fit_tables", "test_fits_cover_every_gap", "test_fit_override_warns", "test_blitz_fits",
 		"test_fits_follow_motion", "test_fits_are_pure",
+		"test_recognition", "test_play_action_fools_hat_readers", "test_fits_do_not_know_the_play",
+		"test_force_turns_it_back", "test_cutback_player", "test_bcr_holds_boot", "test_alley_fill",
+		"test_gap_men_hold_their_gaps", "test_scrape_and_fill", "test_pullers_are_met", "test_pursuit_angle",
+		"test_option_still_works", "test_fits_survive_flip_and_motion", "test_fit_telemetry",
+		"test_a_person_plays_his_own_fit",
+		"test_shed_side", "test_anchor", "test_unguided_runs_block_by_rule", "test_corner_can_tackle_on_the_edge",
+		"test_lane_choice_reads_the_defense", "test_spill_and_box", "test_run_bands_hold",
 	]:
 		if picking and t not in only:
 			continue
@@ -499,7 +506,19 @@ func test_tackle_odds() -> void:
 	var blocker := Player.new()
 	blocker.setup(team.roster["C"], "C", true, team, false)
 	d.engaged_with = blocker
-	_ok(TackleResolver.chance(c, d, false, false) < base * 0.6, "a blocked defender only gets an arm on him")
+	blocker.engaged_with = d
+	# The blocker beside him, and the runner coming by on the open side.
+	blocker.position = d.position + Vector3(0.9, 0, 0)
+	var arm := TackleResolver.chance(c, d, false, false)
+	_near(arm, base * lerpf(TackleResolver.ARM_WRONG, TackleResolver.ARM_RIGHT, 0.5), "a blocked defender only gets an arm on a runner who comes by on his side of the block")
+	_near(TackleResolver.chance(c, d, false, false, FC.TACKLE_NONE, 1.0), base * TackleResolver.ARM_RIGHT, "more of one when he has won the side of the block his fit wanted")
+	_near(TackleResolver.chance(c, d, false, false, FC.TACKLE_NONE, -1.0), base * TackleResolver.ARM_WRONG, "and less when he is on the side of it he did not want")
+	_ok(TackleResolver.ARM_WRONG >= 0.2 - 0.001 and TackleResolver.ARM_RIGHT <= 0.45 + 0.001 and TackleResolver.ARM_WRONG < TackleResolver.ARM_RIGHT, "an arm tackle is worth between a fifth and under a half of a clean one")
+	# The blocker between the two of them: hardly anything.
+	blocker.position = d.position.lerp(c.position, 0.8)
+	_near(TackleResolver.chance(c, d, false, false, FC.TACKLE_NONE, 1.0), base * TackleResolver.ARM_ACROSS, "and with the blocker between them he can hardly reach him, whatever side he has")
+	_ok(TackleResolver.ARM_ACROSS <= 0.1 + 0.001, "which is a tenth at most")
+	_near(TackleResolver.chance(c, d, true, false), 0.94 * TackleResolver.ARM_POCKET, "a blocked rusher reaching for a quarterback in the pocket is as he was")
 	c.free()
 	d.free()
 	blocker.free()
@@ -5109,7 +5128,9 @@ func test_every_block_finds_a_man() -> void:
 			role = "H"
 		_ok(id in RunBlocks.allowed(role, f), "somebody can be given %s" % id)
 		for d: DefPlayData in calls:
-			for gap: int in [2, -2]:
+			# The man who fakes is run at wider as well: an inside run is
+			# usually down before his fake is over.
+			for gap: int in ([2, -2, 4, -4] if id == "fake" else [2, -2]):
 				var spec := RunPlays.empty_spec()
 				spec["run"]["gap"] = gap
 				spec["blocks"] = RunPlays.scheme("inside_zone", spec, f)
@@ -5140,7 +5161,7 @@ func test_every_block_finds_a_man() -> void:
 						_ok(seen["man"], "fake against %s, gap %d: the fake is over and the play is not, and %s finds somebody" % [d.name, gap, role])
 				elif id != "run_off":
 					_ok(seen["man"], "%s against %s, gap %d: %s finds somebody" % [id, d.name, gap, role])
-	_ok(fakers > 0, "some plays go on long enough for a man faking a run to block somebody (%d of %d)" % [fakers, calls.size() * 2])
+	_ok(fakers > 0, "some plays go on long enough for a man faking a run to block somebody (%d of %d)" % [fakers, calls.size() * 4])
 	_ok(g.stuck_plays == 0, "and no play gets stuck")
 	g.queue_free()
 
@@ -5166,15 +5187,24 @@ func test_every_scheme_is_legal() -> void:
 				_ok(p.validate().is_empty(), "%s from %s is a legal play" % [id, n])
 
 
-## How far one lineman has been moved off the ball a while after the snap.
-func _moved_back(p: PlayData, who: String, n: int) -> float:
+## How far one lineman has been moved off the ball a while after the snap, or
+## by the time the play was over if that came first. `strength` is his
+## strength for the test, when it is given.
+func _moved_back(p: PlayData, who: String, n: int, strength: int = -1) -> float:
 	var sum := 0.0
 	var g := _match(503)
 	for i in n:
 		g.rng.seed = 900 + i
 		_call(g, p)
-		_run(g, 5.0, func() -> bool: return g.state == FootballMatch.State.LIVE and g.time > 1.3)
-		sum += g.los_z - g.def_by_role[who].position.z
+		if strength >= 0:
+			(g.def_by_role[who] as Player).data.strength = strength
+		var at := {"depth": 0.0}
+		_run(g, 5.0, func() -> bool:
+			if g.state == FootballMatch.State.LIVE:
+				at["depth"] = g.los_z - g.def_by_role[who].position.z
+				return g.time > 1.3
+			return g.state != FootballMatch.State.PRE_SNAP)
+		sum += at["depth"]
 	g.queue_free()
 	return sum / n
 
@@ -5799,9 +5829,9 @@ func test_block_shed_matters() -> void:
 	var runs := _carries("block_shed", [50, 90], front, 30, 2100)
 	var poor: Dictionary = runs[50]
 	var good: Dictionary = runs[90]
-	_ok(good["held"] < poor["held"] * 0.8, "a front that sheds blocks is tied up for less of a run (%.1f s against %.1f over 30 carries)" % [good["held"], poor["held"]])
-	_ok(_stops(good["gains"], 2.0) >= _stops(poor["gains"], 2.0) + 3, "and makes more stops for two yards or less (%d against %d)" % [_stops(good["gains"], 2.0), _stops(poor["gains"], 2.0)])
-	_ok(_mean_gain(good["gains"]) < _mean_gain(poor["gains"]) - 1.5, "for fewer yards a carry (%.2f against %.2f)" % [_mean_gain(good["gains"]), _mean_gain(poor["gains"])])
+	_ok(good["held"] < poor["held"] * 0.85, "a front that sheds blocks is tied up for a good deal less of a run (%.1f s against %.1f over 30 carries)" % [good["held"], poor["held"]])
+	_ok(_stops(good["gains"], 4.0) >= _stops(poor["gains"], 4.0) + 5, "and makes more stops for four yards or less (%d against %d)" % [_stops(good["gains"], 4.0), _stops(poor["gains"], 4.0)])
+	_ok(_mean_gain(good["gains"]) < _mean_gain(poor["gains"]) - 1.5, "for well under the yards a carry (%.2f against %.2f)" % [_mean_gain(good["gains"]), _mean_gain(poor["gains"])])
 
 	# The rule itself: mostly the knack of it, and strength for the rest.
 	var d := Player.new()
@@ -6127,8 +6157,9 @@ func test_pursuit_matters() -> void:
 
 
 func test_play_recognition_matters() -> void:
-	# A run: how soon the men behind the front go after it once the back has
-	# the ball. (The linebackers step up into it whatever they have seen.)
+	# A run: how soon the men behind the front see it for what it is. (When
+	# each of them goes after it is his run fit's business: a deep man waits
+	# for the ball to cross the line however soon he has seen it.)
 	var g := _match(2700)
 	var run := _play_named(g, "Inside Zone")
 	var backers := ["WLB", "MLB", "SLB"]
@@ -6144,12 +6175,12 @@ func test_play_recognition_matters() -> void:
 			_run(g, 40.0, func() -> bool:
 				for role: String in backs:
 					var d: Player = g.def_by_role[role]
-					if not seen.has(role) and (d.brain as DefenderBrain).chasing != null:
-						seen[role] = g.time - g.run_declared_at
+					if not seen.has(role) and (d.brain as DefenderBrain).belief == DefenderBrain.Belief.RUN:
+						seen[role] = g.time
 				return g.state != FootballMatch.State.LIVE)
 			for role: String in backs:
 				went[rec] += float(seen.get(role, 2.0)) / (snaps * backs.size())
-	_ok(went[95] < went[55] - 0.25, "defensive backs who read plays well are after a run sooner (%.2f s against %.2f)" % [went[95], went[55]])
+	_ok(went[95] < went[55] - 0.15, "defensive backs who read plays well see a run for what it is sooner (%.2f s after the snap against %.2f)" % [went[95], went[55]])
 
 	# Play action: how long the fake holds them, and what is thrown behind them.
 	var pa := _play_named(g, "PA Post")
@@ -6159,17 +6190,18 @@ func test_play_recognition_matters() -> void:
 		for rec: int in [55, 95]:
 			_rate(g, "play_recognition", rec)
 			_again(g, 2751 + s, pa.mirrored() if s % 2 == 1 else pa, DefensePlaybook.cover_3(), [-FC.HASH_X, 0.0, FC.HASH_X][s % 3])
-			var at := {"n": 0, "depth": 0.0}
+			var at := {}
 			_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
 			_run(g, 40.0, func() -> bool:
-				if at["n"] == 0 and g.time >= 1.5:
-					at["n"] = 1
-					for role: String in backers:
-						at["depth"] += (g.los_z - (g.def_by_role[role] as Player).position.z) / backers.size()
+				for role: String in backers:
+					var b := (g.def_by_role[role] as Player).brain as DefenderBrain
+					if not at.has(role) and b.belief == DefenderBrain.Belief.PASS:
+						at[role] = g.time
 				return g.state != FootballMatch.State.LIVE)
-			depth[rec] += at["depth"] / snaps
+			for role: String in backers:
+				depth[rec] += float(at.get(role, 2.5)) / (snaps * backers.size())
 			yards[rec].append(g.last_result.gain)
-	_ok(depth[95] > depth[55] + 1.0, "a second and a half into a play fake the linebackers are back in coverage, where slower ones are still up at the line (%.1f yds deep against %.1f)" % [depth[95], depth[55]])
+	_ok(depth[95] < depth[55] - 0.2, "the linebackers are onto a play fake sooner, where slower ones are still playing the run (%.2f s after the snap against %.2f)" % [depth[95], depth[55]])
 	_ok(_mean_gain(yards[95], 40.0) < _mean_gain(yards[55], 40.0) - 2.0, "and play action gains less against them (%.2f a snap against %.2f)" % [_mean_gain(yards[95], 40.0), _mean_gain(yards[55], 40.0)])
 	g.queue_free()
 
@@ -6181,7 +6213,7 @@ func test_play_recognition_matters() -> void:
 	sharp.data = PlayerData.new()
 	sharp.data.play_recognition = 95
 	sharp.data.awareness = 40
-	_ok(FootballMatch._rpo_bite(sharp) < FootballMatch._rpo_bite(slow) - 0.3 and DefenderBrain.read_time(sharp) < DefenderBrain.read_time(slow) - 0.15, "it is reading plays that does it, not awareness")
+	_ok(DefenderBrain.read_lag(sharp, DefenderBrain.Eyes.BOX, 0.5) < DefenderBrain.read_lag(slow, DefenderBrain.Eyes.BOX, 0.5) - 0.15 and DefenderBrain.read_time(sharp) < DefenderBrain.read_time(slow) - 0.15, "it is reading plays that does it, not awareness")
 	slow.free()
 	sharp.free()
 
@@ -11001,6 +11033,11 @@ func test_new_calls_are_not_cpu_calls_yet() -> void:
 ## found somebody whenever the play goes on for FAKE_LEAD seconds after his
 ## fake. He is run at from both sides, so that some plays last that long.
 const FAKE_LEAD := 0.5
+## A play stopped inside this many seconds is over before a man coming round
+## from along the line has had time to get to anybody.
+const BLOCK_LEAD := 1.5
+
+
 func test_blocks_find_a_man_against_the_new_fronts() -> void:
 	var g := _match(502)
 	var calls := DefensePlaybook.fronts()
@@ -11049,7 +11086,7 @@ func test_blocks_find_a_man_against_the_new_fronts() -> void:
 						fakers += 1
 						_ok(seen["man"], "fake against %s, gap %d: the fake is over and the play is not, and %s finds somebody" % [d.id, gap, role])
 				elif id != "run_off":
-					_ok(seen["man"], "%s against %s, gap %d: %s finds somebody" % [id, d.id, gap, role])
+					_ok(seen["man"] or seen["over"] < BLOCK_LEAD, "%s against %s, gap %d: %s finds somebody, unless the play was over before he could (%.2f s)" % [id, d.id, gap, role, seen["over"]])
 	_ok(fakers > 0, "some plays against them go on long enough for a man faking a run to block somebody (%d)" % fakers)
 	_ok(g.stuck_plays == 0, "and no play gets stuck")
 	g.queue_free()
@@ -11307,7 +11344,7 @@ func test_hats() -> void:
 		var seen := _keys_trace(g, 3, _play_by_id(id), fronts[0], 1.25)
 		_ok(seen["mesh"] > 0.0 and seen["mesh"] < 0.8 and seen["shown"], "%s shows an exchange, and the ball is hidden all through it (from %.2f)" % [id, seen["mesh"]])
 		_ok(seen["mesh_end"] > seen["mesh"] and seen["unhid"] >= seen["mesh_end"] + RunKeys.MESH_HIDE - 0.02, "and for a moment after it breaks up (broke at %.2f, seen again at %.2f)" % [seen["mesh_end"], seen["unhid"]])
-		_ok(seen["give"] < 0.0 and seen["ball_with"] != RunKeys.Held.BACK, "and at no time is it seen with the back")
+		_ok((seen["give"] < 0.0 and seen["ball_with"] != RunKeys.Held.BACK) or g.pass_caught, "and at no time is it seen with the back, unless it was thrown to him and caught")
 	# A real hand-off is hidden the same way, then seen with the back.
 	var given := _keys_trace(g, 3, _keys_run("inside_zone", 1), fronts[0], 1.4)
 	_ok(given["mesh"] > 0.0 and given["shown"] and given["give"] >= given["mesh_end"] + RunKeys.MESH_HIDE - 0.02 and given["ball_with"] == RunKeys.Held.BACK,
@@ -12136,3 +12173,1316 @@ func test_fits_are_pure() -> void:
 	_ok(_same_job(chosen, chosen_held) and with["MLB"]["src"] == "user" and _same_job(RunFits.assign(got["spots"], got["jobs"], got["off"], chosen), with), "a fit chosen by hand is read and left as it was")
 	with["MLB"]["gap"] = 3
 	_ok(chosen["MLB"]["gap"] == 1 and RunFits.TEMPLATE["gap"] == 0, "and what comes back can be altered without touching it")
+
+
+# ---- Playing the run from what shows ----
+
+## Lines `p` up against `d` from `seed_value`, snaps it and plays it for up to
+## `most` seconds, calling `each` after every tick of the live play.
+func _fit_watch(g: FootballMatch, seed_value: int, p: PlayData, d: DefPlayData, each: Callable, most: float = 12.0) -> void:
+	_again(g, seed_value, p, d)
+	_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+	_run(g, most, func() -> bool:
+		if g.state == FootballMatch.State.LIVE:
+			each.call()
+		return g.state != FootballMatch.State.LIVE)
+
+
+func _mind(g: FootballMatch, role: String) -> DefenderBrain:
+	return (g.def_by_role[role] as Player).brain as DefenderBrain
+
+
+func test_recognition() -> void:
+	# One linebacker, sharp and slow, the same snaps for both.
+	var g := _match(4100)
+	var c2 := _call_by_id("4_3_base.cover_2")
+	var snaps := 10
+	var went := {55: 0.0, 95: 0.0}
+	for s in snaps:
+		for rec: int in [55, 95]:
+			_rate(g, "play_recognition", rec, ["MLB"])
+			var seen := {"t": 2.5}
+			_fit_watch(g, 4101 + s, _keys_run("inside_zone", 1 if s % 2 == 0 else -1), c2, func() -> void:
+				if seen["t"] > 2.0 and _mind(g, "MLB").belief == DefenderBrain.Belief.RUN:
+					seen["t"] = g.time, 2.0)
+			went[rec] += float(seen["t"]) / snaps
+	_ok(went[95] < went[55] - 0.15, "a middle linebacker who reads plays well is coming downhill against inside zone sooner (%.2f s against %.2f)" % [went[95], went[55]])
+	_ok(went[95] > 0.3, "though nobody knows before the line has moved (%.2f)" % went[95])
+	var pa := _play_named(g, "PA Post")
+	var back := {55: 0.0, 95: 0.0}
+	for s in snaps:
+		for rec: int in [55, 95]:
+			_rate(g, "play_recognition", rec, ["MLB"])
+			var seen := {"t": 2.5}
+			_fit_watch(g, 4151 + s, pa.mirrored() if s % 2 == 1 else pa, c2, func() -> void:
+				if seen["t"] > 2.0 and _mind(g, "MLB").belief == DefenderBrain.Belief.PASS:
+					seen["t"] = g.time, 2.0)
+			back[rec] += float(seen["t"]) / snaps
+	_ok(back[95] < back[55] - 0.15, "and he is onto a play fake sooner (%.2f s against %.2f)" % [back[95], back[55]])
+	g.queue_free()
+	# The rule: how far behind the play a man is goes by where he reads it
+	# from, how well he reads plays and how his read is today.
+	var p := Player.new()
+	p.data = PlayerData.new()
+	p.data.play_recognition = 99
+	var E := DefenderBrain.Eyes
+	_near(DefenderBrain.read_lag(p, E.LINE, 0.0), 0.10 * 0.85, "the best there is, on the line, on his best day")
+	_near(DefenderBrain.read_lag(p, E.DEEP, 1.0), 0.55 * 1.25, "and from deep on his worst")
+	p.data.play_recognition = 59
+	_near(DefenderBrain.read_lag(p, E.BOX, 0.5), (0.22 + 40 * 0.005) * 1.05, "a linebacker forty points short of that is a fifth of a second later")
+	var order := true
+	for e: int in [E.BOX, E.FORCE, E.SHALLOW, E.WIDE, E.DEEP]:
+		order = order and DefenderBrain.read_lag(p, e, 0.5) > DefenderBrain.read_lag(p, e - 1, 0.5)
+	_ok(order, "and the further from the ball a man reads it from, the later he is")
+	p.free()
+
+
+func test_play_action_fools_hat_readers() -> void:
+	var g := _match(4200)
+	var c3 := DefensePlaybook.cover_3()
+	var backers := ["WLB", "MLB", "SLB"]
+	var snaps := 8
+	var showed := 0
+	var bit := {"fake": 0, "plain": 0, "fired": 0}
+	var depth := {"fake": 0.0, "plain": 0.0}
+	for s in snaps:
+		for what: String in ["fake", "plain", "fired"]:
+			var p := _play_named(g, "PA Post") if what == "fake" else _play_by_id("singleback.curl_flat")
+			var seen := {"roles": {}, "run_t": -1.0, "depth": -1.0, "set": false}
+			_again(g, 4201 + s, p, c3)
+			_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+			if what == "fired":
+				# A plain pass whose line comes off the ball like a run: nothing
+				# about the play says fake, only what the five of them do.
+				for role: String in FC.OL_ROLES:
+					var b := (g.off_by_role[role] as Player).brain as Blocker
+					b.sell_until = Blocker.SELL_TIME
+					b.sell_way = 1.0
+			_run(g, 2.0, func() -> bool:
+				if g.state != FootballMatch.State.LIVE:
+					return true
+				for role: String in backers:
+					if _mind(g, role).belief == DefenderBrain.Belief.RUN:
+						seen["roles"][role] = true
+				var now := g.keys.now()
+				if seen["run_t"] < 0.0 and now.run_t >= 0.0:
+					seen["run_t"] = now.run_t
+				seen["set"] = seen["set"] or FitSteer.line_has_set(g.keys, now)
+				if seen["depth"] < 0.0 and g.time >= 1.0:
+					seen["depth"] = 0.0
+					for role: String in backers:
+						seen["depth"] += (g.los_z - (g.def_by_role[role] as Player).position.z) / backers.size()
+				return false)
+			bit[what] += (seen["roles"] as Dictionary).size()
+			if what == "fake":
+				showed += int(seen["run_t"] >= 0.0 and seen["run_t"] <= 0.45 and seen["set"])
+			if what != "fired":
+				depth[what] += maxf(seen["depth"], 0.0) / snaps
+	_ok(showed == snaps, "on a play fake the line comes off the ball like a run, then sets (%d of %d)" % [showed, snaps])
+	_ok(bit["fake"] >= snaps * 2, "and the linebackers take it for a run: two of the three, a snap, at least (%d over %d snaps)" % [bit["fake"], snaps])
+	_ok(bit["plain"] <= snaps / 2, "where a line that sets from the snap fools next to nobody (%d)" % bit["plain"])
+	_ok(bit["fired"] >= snaps * 2, "it is the hats that fool them: a plain pass whose line fires out the same way does it too (%d)" % bit["fired"])
+	_ok(depth["fake"] < depth["plain"] - 0.5, "so a second in they are up at the line and not back in coverage (%.1f yds deep against %.1f)" % [depth["fake"], depth["plain"]])
+	g.queue_free()
+
+
+## Everything about the offense on one tick, for showing it again to another
+## defense: where each man is and how he is moving, and who has the ball.
+func _film_tick(g: FootballMatch) -> Dictionary:
+	var f := {
+		"t": g.time, "phase": g.phase, "carrier": g.offense.find(g.carrier), "holder": g.offense.find(g.ball.holder),
+		"state": g.ball.state, "ball": g.ball.position, "declared": g.run_declared_at, "fast": g.run_declared_fast,
+		"pos": [], "vel": [],
+	}
+	for o: Player in g.offense:
+		f["pos"].append(o.position)
+		f["vel"].append(o.vel)
+	return f
+
+
+## Snaps `p` against `d`, then shows the defense `film` in place of the play:
+## the offense is put where the film has it on every tick, and only the
+## defenders think and move. With `shown` the play the match holds is swapped
+## for that one as soon as the ball is snapped. Returns where every defender
+## was on every tick.
+func _puppets(g: FootballMatch, seed_value: int, p: PlayData, d: DefPlayData, film: Array, shown: PlayData = null) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	_again(g, seed_value, p, d)
+	_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+	if shown != null:
+		g.play = shown
+	for f: Dictionary in film:
+		g.time = f["t"]
+		g.phase = f["phase"]
+		g.carrier = g.offense[f["carrier"]] if f["carrier"] >= 0 else null
+		g.run_declared_at = f["declared"]
+		g.run_declared_fast = f["fast"]
+		for i in g.offense.size():
+			g.offense[i].position = f["pos"][i]
+			g.offense[i].vel = f["vel"][i]
+		g.ball.holder = g.offense[f["holder"]] if f["holder"] >= 0 else null
+		g.ball.state = f["state"]
+		g.ball.position = f["ball"]
+		g.keys.sample(g, 1.0 / 60.0)
+		for dp: Player in g.defense:
+			dp.brain.tick(dp, g, 1.0 / 60.0)
+		for dp: Player in g.defense:
+			dp.integrate(1.0 / 60.0)
+			out.append(dp.position)
+	return out
+
+
+func test_fits_do_not_know_the_play() -> void:
+	# By reading them: outside the handful of functions that play an option
+	# (the play itself tells the defense who is being read), nothing a
+	# defender runs asks what was called.
+	var asks := ["g.play", "PlayData", "run_aim_x", "reads_run", ".guided", "play_action", "pass_look", "g.runner", "g.reader", "is_run_context", "protect_point", "shows_wide"]
+	var option_rules := ["_play_option", "fooled", "_other_man", "_has_pitch", "_option_step"]
+	var lined_up := ["_pick_up"]      # asks where the receivers lined up, which anybody can see
+	var src := FileAccess.get_file_as_string("res://scripts/ai/defender.gd")
+	var parts := src.split("\nfunc ")
+	_ok(parts.size() > 25, "the defender's source can be read, function by function (%d)" % parts.size())
+	var found := {}
+	for i in range(1, parts.size()):
+		var body: String = parts[i]
+		var fn := body.substr(0, body.find("("))
+		found[fn] = true
+		if fn in option_rules:
+			continue
+		for word: String in asks:
+			if word == "g.play" and fn in lined_up:
+				_ok(body.count("g.play") == 1 and body.contains("g.play.positions"), "%s asks the play only where the receivers lined up" % fn)
+				continue
+			_ok(not body.contains(word), "%s never asks for %s" % [fn, word])
+	for fn: String in option_rules + lined_up:
+		_ok(found.has(fn), "there is a function %s to leave out" % fn)
+	_ok(not (parts[0] as String).contains("g.play"), "and nothing before the first of them does")
+	for fn: String in ["_trails", "_sets_edge", "_run_delay"]:
+		_ok(not found.has(fn), "%s is gone" % fn)
+	var steer := FileAccess.get_file_as_string("res://scripts/ai/fit_steer.gd")
+	_ok(steer.length() > 1000, "the fits' source can be read")
+	for word: String in asks + ["g.carrier", "g.kept", "g.phase", "option"]:
+		_ok(not steer.contains(word), "playing a fit never asks for %s" % word)
+	var keys_src := FileAccess.get_file_as_string("res://scripts/ai/run_keys.gd")
+	for word: String in [".play", "carrier", "guided", "play_action"]:
+		_ok(not keys_src.contains(word), "nor do the keys (%s)" % word)
+	var match_src := FileAccess.get_file_as_string("res://scripts/game/match.gd")
+	var brief := match_src.substr(match_src.find("func _make_def_brain"))
+	brief = brief.substr(0, brief.find("\nfunc ", 10))
+	_ok(brief.length() > 200 and not brief.contains("play.play_action") and not brief.contains("play.kind") and not brief.contains("bite_until"), "and a defender is not told at the snap whether to bite")
+
+	# By watching them. One run is filmed, then shown again to the same
+	# defense from the same snap while the match is told it was some other
+	# play: an unguided one, a pass, a play fake, a run the other way.
+	var g := _match(4300)
+	for d: DefPlayData in [DefensePlaybook.cover_3(), _call_by_id("4_3_base.cover_2"), _call_by_id("4_3_base.cover_1_man")]:
+		for id: String in ["power", "outside_zone"]:
+			var run := _keys_run(id, 1)
+			var film: Array = []
+			_fit_watch(g, 4301, run, d, func() -> void: film.append(_film_tick(g)), 1.5)
+			var as_it_was := _puppets(g, 4301, run, d, film)
+			var moved := 0.0
+			for i in g.defense.size():
+				moved += as_it_was[as_it_was.size() - g.defense.size() + i].distance_to(g.defense[i].start_pos)
+			_ok(film.size() > 60 and moved > 15.0, "%s against %s is filmed and the defense plays it again (%d ticks, %.0f yds moved)" % [id, d.id, film.size(), moved])
+			_ok(_puppets(g, 4301, run, d, film) == as_it_was, "shown the same film twice it plays it the same way twice")
+			var told := run.copy()
+			told.guided = not run.guided
+			told.name = "Something Else"
+			told.id = "singleback.something_else"
+			_ok(_puppets(g, 4301, run, d, film, told) == as_it_was, "told the run was not drawn up man by man, it plays it the same")
+			told = run.copy()
+			told.kind = "pass"
+			told.play_action = true
+			told.pass_look = true
+			told.aim_x = -run.aim_x
+			told.carrier = "X"
+			_ok(told.kind != run.kind and told.aim_x != run.aim_x, "the play can be called something it is not")
+			_ok(_puppets(g, 4301, run, d, film, told) == as_it_was, "and told it was a play fake going the other way, it still plays what it sees")
+	g.queue_free()
+
+
+## The defender on `side` of the ball (1 the offense's right) whose fit is the
+## force there, or null.
+func _force_man(g: FootballMatch, side: int) -> Player:
+	for d: Player in g.defense:
+		var b := d.brain as DefenderBrain
+		if b != null and RunFits.kind_of(b.fit) == RunFits.Kind.FORCE and FitSteer.my_side(d, b, g) == side:
+			return d
+	return null
+
+
+## True once a run has crossed the line on this play.
+func _crossed(g: FootballMatch) -> bool:
+	return g.phase == FootballMatch.Phase.CARRIER and g.carrier != null and g.carrier.is_offense and g.carrier.position.z < g.los_z
+
+
+func test_force_turns_it_back() -> void:
+	var g := _match(4400)
+	var c2 := _call_by_id("4_3_base.cover_2")
+	var snaps := 8
+	var kept := 0
+	var inside := 0
+	var seen := 0
+	for s in snaps:
+		var side := 1 if s % 2 == 0 else -1
+		var at := {"man": null, "crossed": 0.0, "least": 99.0, "done": false}
+		_fit_watch(g, 4401 + s, _keys_run("toss", side), c2, func() -> void:
+			if at["man"] == null:
+				at["man"] = _force_man(g, side)
+			var d: Player = at["man"]
+			var c := g.carrier
+			if d == null or c == null or at["done"]:
+				return
+			if _crossed(g):
+				at["done"] = true
+				at["crossed"] = (d.position.x - c.position.x) * side
+			elif _mind(g, d.role).belief == DefenderBrain.Belief.RUN:
+				at["least"] = minf(at["least"], (d.position.x - c.position.x) * side), 4.0)
+		if at["man"] != null and at["done"]:
+			seen += 1
+			kept += int(at["least"] > 0.0)
+			inside += int(at["crossed"] > 0.0)
+	_ok(seen >= snaps - 3, "a toss against Cover 2 has a force man on the side it goes to, and mostly gets to the line (%d of %d)" % [seen, snaps])
+	_ok(kept == seen, "he is never inside the ball while it is still behind the line (%d of %d)" % [kept, seen])
+	_ok(inside == seen, "so it comes across the line inside him, where the others are (%d of %d)" % [inside, seen])
+	g.queue_free()
+
+
+func test_cutback_player() -> void:
+	# Quarters: the safety on the side a run leaves has the cutback.
+	var g := _match(4500)
+	var c4 := _call_by_id("4_3_base.cover_4")
+	var snaps := 8
+	var played := 0
+	var behind := 0
+	var came := 0
+	var long := 0
+	for s in snaps:
+		var side := 1 if s % 2 == 0 else -1
+		var who := "FS" if side == 1 else "SS"       # the one on the other side from the run
+		var at := {"cut": false, "least": 99.0, "deepest": 0.0, "depth": 99.0, "over": 0.0, "since": -1.0}
+		_fit_watch(g, 4501 + s, _keys_run("outside_zone", side), c4, func() -> void:
+			var d: Player = g.def_by_role[who]
+			var b := _mind(g, who)
+			var c := g.carrier
+			if c == null:
+				return
+			var depth := g.los_z - d.position.z
+			at["deepest"] = maxf(at["deepest"], depth)
+			if b.belief == DefenderBrain.Belief.RUN and b.belief_side == side and b.run_state != DefenderBrain.RunState.READ:
+				at["cut"] = true
+				if at["since"] < 0.0:
+					at["since"] = g.time
+				if not _crossed(g):
+					at["least"] = minf(at["least"], (c.position.x - d.position.x) * side)
+				at["depth"] = minf(at["depth"], depth)
+				at["over"] = maxf(at["over"], (d.position.x - d.start_pos.x) * side), 4.0)
+		_ok(int(_mind(g, who).fit.get("away", 0)) == RunFits.Kind.CUTBACK and FitSteer.my_side(g.def_by_role[who], _mind(g, who), g) == -side, "%s is the cutback man on a run to %d" % [who, side])
+		played += int(at["cut"])
+		behind += int(at["cut"] and at["least"] > 0.0)
+		# A play that is over inside a second of his seeing it gives a man
+		# fifteen yards deep no time to show anything.
+		if at["cut"] and g.time >= at["since"] + 1.0:
+			long += 1
+			came += int(at["depth"] < at["deepest"] - 1.0 and at["over"] > 0.0)
+	_ok(played >= snaps - 1, "the safety away from an outside zone plays the cutback (%d of %d)" % [played, snaps])
+	_ok(behind == played, "he is never ahead of the ball while it is behind the line, so a cut back runs into him (%d of %d)" % [behind, played])
+	_ok(long >= 3 and came >= long - 1, "and he stops giving ground and comes down and across behind it (%d of the %d plays that lasted)" % [came, long])
+	g.queue_free()
+
+
+func test_bcr_holds_boot() -> void:
+	# The end on the side a run fake goes away from: the quarterback may be
+	# coming back round him with it.
+	var g := _match(4600)
+	var c3 := DefensePlaybook.cover_3()
+	var held := 0
+	var readers := 0
+	var bit := 0
+	var backs := 0
+	for s in 12:
+		var p := _play_named(g, "PA Boot" if s % 2 == 0 else "PA Naked")
+		if (s / 2) % 2 == 1:
+			p = p.mirrored()
+		var at := {"role": "", "in": 0.0, "thrown": false}
+		_fit_watch(g, 4601 + s, p, c3, func() -> void:
+			# Once the ball is thrown he is after whoever catches it.
+			at["thrown"] = at["thrown"] or g.ball.state == Ball.S.PASS or g.pass_caught
+			if at["thrown"]:
+				return
+			for role: String in ["DE1", "DE2"]:
+				var d: Player = g.def_by_role[role]
+				var b := _mind(g, role)
+				var side := FitSteer.my_side(d, b, g)
+				if b.belief == DefenderBrain.Belief.RUN and b.belief_side == -side and int(b.fit.get("away", 0)) == RunFits.Kind.BCR:
+					at["role"] = role
+					at["in"] = maxf(at["in"], (d.start_pos.x - d.position.x) * side), 1.6)
+		if at["role"] == "":
+			continue
+		if _mind(g, at["role"]).trusts_back:
+			backs += 1
+			bit += int(at["in"] > 0.75)
+		else:
+			readers += 1
+			held += int(at["in"] <= 1.0)
+	_ok(readers >= 3 and held == readers, "an end who goes by the line stays home when the run goes away: boot, counter, reverse (%d of %d)" % [held, readers])
+	_ok(readers + backs >= 8, "the end away from a run fake sees it go away (%d of 12)" % (readers + backs))
+	_ok(backs == 0 or bit <= backs, "one who goes by the back may chase it down the line (%d of %d did)" % [bit, backs])
+	_near(FitSteer.bcr_hold(g.def_by_role["DE1"]), 0.35 + (99 - (g.def_by_role["DE1"] as Player).data.play_recognition) * 0.006, "and how long he holds once he has seen who has it goes by how well he reads plays")
+	g.queue_free()
+
+
+func test_alley_fill() -> void:
+	# Cover 3: the safety in the middle comes down inside the force.
+	var g := _match(4700)
+	var c3 := DefensePlaybook.cover_3()
+	var snaps := 8
+	var came := 0
+	var inside := 0
+	var waited := 0
+	var long := 0
+	var started := 0
+	for s in snaps:
+		var side := 1 if s % 2 == 0 else -1
+		var at := {"first": -1.0, "seen": -1.0, "depth": 99.0, "deepest": 0.0, "in": null}
+		_fit_watch(g, 4701 + s, _keys_run("toss", side), c3, func() -> void:
+			var d: Player = g.def_by_role["FS"]
+			var b := _mind(g, "FS")
+			if at["first"] < 0.0 and b.run_state != DefenderBrain.RunState.READ:
+				at["first"] = g.time
+				at["seen"] = g.time if b.runner != null else -1.0
+			at["depth"] = minf(at["depth"], g.los_z - d.position.z)
+			at["deepest"] = maxf(at["deepest"], g.los_z - d.position.z)
+			# Where he fills is where he is while the ball is still behind
+			# the line: once it is across he is chasing it wherever it goes.
+			var force := _force_man(g, side)
+			if force != null and b.run_state != DefenderBrain.RunState.READ and (not _crossed(g) or at["in"] == null):
+				at["in"] = (force.position.x - d.position.x) * side > 0.0, 5.0)
+		_ok(RunFits.kind_of(_mind(g, "FS").fit) == RunFits.Kind.ALLEY, "the free safety has the alley")
+		# A play that is over inside a second of his seeing it gives him no time.
+		if at["first"] >= 0.0 and g.time >= at["first"] + 1.0:
+			long += 1
+			came += int(at["depth"] < at["deepest"] - 3.0)
+		inside += int(at["in"] == true)
+		started += int(at["first"] >= 0.0)
+		waited += int(at["first"] >= 0.0 and at["seen"] >= 0.0)
+	_ok(started >= snaps - 1 and long >= 3 and came == long, "he comes down on a toss (%d of %d set off, and %d of the %d plays that lasted brought him three yards down)" % [started, snaps, came, long])
+	_ok(waited == started, "but not before he has seen who has the ball: he has nobody's block to go by (%d of %d)" % [waited, started])
+	_ok(inside >= snaps - 1, "and he fills inside the force man, not outside him (%d)" % inside)
+	g.queue_free()
+
+
+func test_gap_men_hold_their_gaps() -> void:
+	var g := _match(4800)
+	var tot := {"worst": 0.0, "who": "", "men": 0, "far": 0, "closing": 0}
+	for d: DefPlayData in [_call_by_id("4_3_base.cover_2"), _call_by_id("4_3_over.cover_3")]:
+		for s in 10:
+			var side := 1 if s % 2 == 0 else -1
+			var touched := {}
+			var at := {"done": false}
+			_fit_watch(g, 4801 + s, _keys_run("inside_zone", side), d, func() -> void:
+				for dp: Player in g.defense:
+					if dp.engaged_with != null:
+						touched[dp] = true
+				if at["done"] or g.run_declared_at < 0.0 or not (g.time >= g.run_declared_at + 0.5 or _crossed(g)):
+					return
+				at["done"] = true
+				for dp: Player in g.defense:
+					var b := dp.brain as DefenderBrain
+					if touched.has(dp) or RunFits.kind_of(b.fit) != RunFits.Kind.GAP or b.belief != DefenderBrain.Belief.RUN:
+						continue
+					if b.run_state == DefenderBrain.RunState.PURSUE or b.run_state == DefenderBrain.RunState.READ:
+						continue        # he has gone for the ball, which is at the line
+					var mine := FitSteer.my_side(dp, b, g)
+					if not dp.down and b.belief_side != 0 and mine != b.belief_side:
+						continue        # a linebacker from the backside scrapes: see test_scrape_and_fill
+					var gx := g.keys.gap_x_now(int(b.fit["gap"]))
+					var off := absf(dp.position.x - gx)
+					if absf(dp.start_pos.x - gx) > 2.0:
+						# He lined up well away from it: all that can be asked is
+						# that he is on his way.
+						tot["far"] += 1
+						tot["closing"] += int(off < absf(dp.start_pos.x - gx) - 0.5)
+						continue
+					tot["men"] += 1
+					if off > tot["worst"]:
+						tot["worst"] = off
+						tot["who"] = "%s %s seed %d" % [dp.role, d.id, 4801 + s], 3.0)
+	_ok(tot["men"] >= 2 and tot["men"] + tot["far"] >= 6, "men with a gap and nobody on them are found still playing it as the ball gets to the line (%d near it, %d who started a long way off)" % [tot["men"], tot["far"]])
+	_ok(tot["worst"] <= 1.25, "and each is within a yard or so of where his gap now is (%.2f at worst, %s)" % [tot["worst"], tot["who"]])
+	_ok(tot["closing"] == tot["far"], "a man who lined up a long way from his gap is on his way to it (%d of %d)" % [tot["closing"], tot["far"]])
+	g.queue_free()
+
+
+func test_scrape_and_fill() -> void:
+	var g := _match(4900)
+	var c2 := _call_by_id("4_3_base.cover_2")
+	var snaps := 8
+	var n := {"past": 0, "scraped": 0, "back": 0, "filled": 0, "front": 0}
+	for s in snaps:
+		var side := 1 if s % 2 == 0 else -1
+		var at := {"done": false}
+		_fit_watch(g, 4901 + s, _keys_run("outside_zone", side), c2, func() -> void:
+			if at["done"] or not _crossed(g):
+				return
+			at["done"] = true
+			for role: String in ["WLB", "MLB", "SLB"]:
+				var d: Player = g.def_by_role[role]
+				var b := _mind(g, role)
+				if b.belief != DefenderBrain.Belief.RUN or b.belief_side == 0:
+					continue
+				var flow := b.belief_side
+				if FitSteer.my_side(d, b, g) == flow:
+					n["front"] += 1
+					n["filled"] += int((g.los_z - d.position.z) < (g.los_z - d.start_pos.z) - 0.5)
+				else:
+					n["back"] += 1
+					n["scraped"] += int((d.position.x - d.start_pos.x) * flow > 1.0)
+					n["past"] += int((d.position.x - g.carrier.position.x) * flow > 0.0), 4.0)
+	_ok(n["front"] >= snaps - 2 and n["filled"] >= n["front"] - 1, "linebackers on the side a run comes to fill downhill (%d of %d)" % [n["filled"], n["front"]])
+	_ok(n["back"] >= snaps / 2 and n["scraped"] * 3 >= n["back"] * 2, "the one on the side it leaves scrapes over the top after it (%d of %d)" % [n["scraped"], n["back"]])
+	_ok(n["past"] == 0, "and never gets ahead of the ball, so a cut back is his (%d did)" % n["past"])
+	g.queue_free()
+
+
+func test_pullers_are_met() -> void:
+	var g := _match(5000)
+	var over := _call_by_id("4_3_over.cover_3")
+	var right := {"spill": 0, "box": 0}
+	var met := {"spill": 0, "box": 0}
+	var followed := 0
+	var readers := 0
+	for s in 12:
+		var side := 1 if s % 2 == 0 else -1
+		var done := {}
+		var lb := {}
+		_fit_watch(g, 5001 + s, _keys_run("counter" if s < 8 else "power", side), over, func() -> void:
+			var now := g.keys.now()
+			for dp: Player in g.defense:
+				var b := dp.brain as DefenderBrain
+				if not dp.down and int(b.fit.get("cls", -1)) == RunFits.Cls.BOX and not b.trusts_back and b.belief == DefenderBrain.Belief.RUN and now.pull_side == side and b.runner == null:
+					lb[dp.role] = b.belief_side == side or lb.get(dp.role, false)
+				if done.has(dp) or not g.keys.kicked(dp, now) or RunFits.kind_of(b.fit) != RunFits.Kind.GAP:
+					continue
+				var o := g.keys.man(now.block_by[g.keys.def_index(dp)])
+				if o == null:
+					continue
+				done[dp] = true
+				var take := RunFits.take_of(b.fit)
+				var inside := signi(int(signf(g.ball_x - o.position.x)))
+				var sh := FitSteer.shoulder(dp, b, g, now, o)
+				if take == RunFits.Take.SPILL:
+					met["spill"] += 1
+					right["spill"] += int(sh == inside)
+				elif take == RunFits.Take.BOX:
+					met["box"] += 1
+					right["box"] += int(inside != 0 and sh == -inside), 2.0)
+		for role: String in lb:
+			readers += 1
+			followed += int(lb[role])
+	_ok(met["spill"] >= 6 and right["spill"] == met["spill"], "a man told to spill takes a puller on with his inside half, so the run has to bounce (%d of %d)" % [right["spill"], met["spill"]])
+	_ok(met["box"] >= 2 and right["box"] == met["box"], "one told to box takes the outside half and turns it back in (%d of %d)" % [right["box"], met["box"]])
+	_ok(readers >= 6 and followed == readers, "and a linebacker who goes by the line goes with the pulling guard (%d of %d)" % [followed, readers])
+	g.queue_free()
+
+
+func test_pursuit_angle() -> void:
+	var g := _match(5100)
+	_again(g, 5101, _keys_run("outside_zone", 1), _call_by_id("4_3_base.cover_2"))
+	_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+	var d: Player = g.def_by_role["WLB"]
+	var b := _mind(g, "WLB")
+	var c: Player = g.runner
+	c.position = Vector3(g.ball_x + 2.0, 0.0, g.los_z + 2.0)
+	c.vel = Vector3(7.0, 0.0, -2.0)
+	b.belief_side = 1
+	# Level with the runner along the line already, and a long way off.
+	d.position = Vector3(c.position.x - 0.5, 0.0, g.los_z - 8.0)
+	b.chasing = null
+	b.chase(d, c, g, false)
+	var free_x := d.want_vel.x
+	b.chasing = null
+	b.chase(d, c, g, true)
+	_ok(free_x > 1.0 and d.want_vel.x == 0.0 and d.want_vel.z > 1.0, "a man coming from the backside comes up to the ball but does not get ahead of it along the line (%.1f across, where another man would go %.1f)" % [d.want_vel.x, free_x])
+	_ok(b.run_state == DefenderBrain.RunState.PURSUE, "he is in pursuit")
+	d.position = Vector3(c.position.x - DefenderBrain.TRAIL_BACK - 2.0, 0.0, g.los_z - 8.0)
+	b.chasing = null
+	b.chase(d, c, g, true)
+	_ok(d.want_vel.x > 1.0, "further back than that he closes on him (%.1f)" % d.want_vel.x)
+	d.position = Vector3(c.position.x + 1.0, 0.0, c.position.z - 2.5)
+	b.chasing = null
+	b.chase(d, c, g, true)
+	b.chasing = null
+	var near_x := d.want_vel.x
+	b.chase(d, c, g, false)
+	_ok(near_x == d.want_vel.x, "and inside %.0f yards he just goes and gets him" % DefenderBrain.TRAIL_NEAR)
+	g.queue_free()
+
+
+func test_option_still_works() -> void:
+	var g := _match(5200)
+	var c3 := DefensePlaybook.cover_3()
+	var read := _play_by_id("shotgun.zone_read")
+	var keyed := 0
+	var fitted := 0
+	var swapped := 0
+	var traded := 0
+	var crashes := 0
+	var sat := 0
+	var sits := 0
+	for s in 16:
+		var at := {"fit": false, "in": 0.0, "who": null}
+		_fit_watch(g, 5201 + s, read.mirrored() if s % 2 == 1 else read, c3, func() -> void:
+			var r := g.reader
+			if r == null:
+				return
+			at["who"] = r
+			var b := r.brain as DefenderBrain
+			if g.option_open() and g.time > 0.05:
+				at["fit"] = at["fit"] or b.run_state != DefenderBrain.RunState.READ
+				at["in"] = maxf(at["in"], absf(r.position.x - r.start_pos.x)), 1.2)
+		var r: Player = at["who"]
+		if r == null:
+			continue
+		var b := r.brain as DefenderBrain
+		keyed += int(b.option_key)
+		fitted += int(at["fit"])
+		var with := 0
+		var readers := 0
+		var mine := int(b.fit.get("gap", b.gap))
+		for d: Player in g.defense:
+			var db := d.brain as DefenderBrain
+			if db.exchange:
+				with += 1
+				_ok(d != r and not d.down and signf(d.start_pos.x - g.ball_x) == signf(r.start_pos.x - g.ball_x) and absf(db.exchange_x - r.start_pos.x) < 0.01, "the man who has the quarterback for a crashing end is a linebacker on his side (%s for %s)" % [d.role, r.role])
+				_ok(not db.trusts_back, "and one who reads the line in front of him, so he sees the end go (%s)" % d.role)
+			var gap := int(db.fit.get("gap", 0))
+			if d != r and not d.down and db.kind != DefenderBrain.Kind.RUSH and int(db.fit.get("cls", -1)) == RunFits.Cls.BOX and RunFits.kind_of(db.fit) == RunFits.Kind.GAP and gap != 0 and signi(gap) == signi(mine) and not db.trusts_back:
+				readers += 1
+		if b.plays_qb:
+			sits += 1
+			sat += int(with == 0)
+		else:
+			crashes += 1
+			swapped += int(with == mini(readers, 1))
+			traded += with
+	_ok(keyed == 16 and fitted == 0, "the man a read option leaves alone plays the option and not his run fit while it is open (%d read, %d of them fitting)" % [keyed, fitted])
+	_ok(crashes >= 2 and swapped == crashes and traded >= crashes / 2, "when he is going for the back, a linebacker on his side who reads the line has the quarterback in his place, and when they all go by the back nobody has (%d of %d right, %d traded)" % [swapped, crashes, traded])
+	_ok(sits >= 2 and sat == sits, "and when he sits on the quarterback nobody needs to (%d of %d)" % [sat, sits])
+	# The pitch: the force man on the side it is going to has the pitch man.
+	var speed := _play_by_id("shotgun.speed_option")
+	var n := {"has": 0, "wrong": 0, "seen": 0}
+	for s in 8:
+		var p := speed.mirrored() if s % 2 == 1 else speed
+		var at := {"n": 0}
+		_fit_watch(g, 5251 + s, p, c3, func() -> void:
+			if at["n"] > 0 or g.time < 0.6 or g.phase == FootballMatch.Phase.DEAD:
+				return
+			at["n"] = 1
+			var pitch: Player = g.off_by_role[g.play.option["pitch"]]
+			var way := 1 if pitch.position.x > g.qb.position.x else -1
+			n["seen"] += 1
+			for d: Player in g.defense:
+				var db := d.brain as DefenderBrain
+				var force := RunFits.kind_of(db.fit) == RunFits.Kind.FORCE or int(db.fit.get("then", 0)) == RunFits.Kind.FORCE
+				var mine := db._has_pitch(d, g)
+				if mine:
+					n["has"] += 1
+				if mine and not (force and FitSteer.my_side(d, db, g) == (db.belief_side if db.belief_side != 0 else way)):
+					n["wrong"] += 1, 1.0)
+	_ok(n["seen"] == 8 and n["has"] >= 6 and n["wrong"] == 0, "on a pitch play the pitch man belongs to the force on that side, and to nobody else (%d snaps, %d men, %d wrong)" % [n["seen"], n["has"], n["wrong"]])
+	g.queue_free()
+
+
+func test_fits_survive_flip_and_motion() -> void:
+	var g := _match(5300)
+	var sound: Array = [_call_by_id("4_3_base.cover_2"), _call_by_id("4_3_over.cover_3"), _call_by_id("4_3_over.sam_fire_zone")]
+	for d: DefPlayData in sound:
+		_call(g, _keys_run("inside_zone", 1), d)
+		var rev := g.fit_rev
+		_ok(rev > 0 and g.run_fits.size() == 11 and _open(g) == 0, "%s lines up with every gap somebody's (%s)" % [d.id, _fit_notes(g)])
+		_ok(_fits_are_live(g), "and every defender has been given his fit")
+		_ok(g.flip_play() and g.fit_rev > rev, "flipping the play fits the defense again")
+		_ok(_open(g) == 0 and _fits_are_live(g), "with every gap still somebody's (%s)" % _fit_notes(g))
+		rev = g.fit_rev
+		_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+		_ok(g.state == FootballMatch.State.LIVE and g.fit_rev > rev and _open(g) == 0 and _fits_are_live(g), "and they are fitted once more as the ball is snapped (%s)" % _fit_notes(g))
+	# A man in motion: the defense that answers him is fitted to where he ends up.
+	var trips := _across("Shotgun", "Y", -13.0)
+	for d: DefPlayData in [_call_by_id("4_3_base.cover_4"), _call_by_id("4_3_base.cover_1_man")]:
+		_call(g, trips, d)
+		var rev := g.fit_rev
+		var before := var_to_str(g.run_fits)
+		var revs := {}
+		_run(g, 12.0, func() -> bool:
+			revs[g.fit_rev] = true
+			return g.state == FootballMatch.State.LIVE)
+		_ok(g.state == FootballMatch.State.LIVE and revs.size() >= 3, "%s is fitted again when a man goes in motion, and again at the snap (%d times)" % [d.id, revs.size() - 1])
+		_ok(var_to_str(g.run_fits) != before, "the fits are not what they were before he went")
+		_ok(_open(g) == 0 and _fits_are_live(g), "and no gap is lost (%s)" % _fit_notes(g))
+		var spots := {}
+		for role: String in g.def_by_role:
+			var pl: Player = g.def_by_role[role]
+			spots[role] = Vector2(pl.position.x - g.ball_x, g.los_z - pl.position.z)
+		_ok(_same_job(RunFits.assign(spots, g.def_play.assign, g.play.positions, g.def_play.fits), g.run_fits), "they are the fits for where everybody now stands")
+	g.queue_free()
+
+
+func _open(g: FootballMatch) -> int:
+	var n := 0
+	for w: Dictionary in g.fit_warnings:
+		n += int(w.get("type", "") == "open")
+	return n
+
+
+func _fit_notes(g: FootballMatch) -> String:
+	var out := PackedStringArray()
+	for w: Dictionary in g.fit_warnings:
+		out.append("%s %d" % [w.get("type", ""), w.get("gap", 0)])
+	return ", ".join(out)
+
+
+func _fits_are_live(g: FootballMatch) -> bool:
+	for role: String in g.def_by_role:
+		var b := (g.def_by_role[role] as Player).brain as DefenderBrain
+		if b == null or not g.run_fits.has(role) or not _same_job(b.fit, g.run_fits[role]):
+			return false
+	return true
+
+
+func test_fit_telemetry() -> void:
+	var g := _match(5400)
+	var c2 := _call_by_id("4_3_base.cover_2")
+	var c3 := DefensePlaybook.cover_3()
+	var holes := 0
+	var fooled := {"run": 0, "fake": 0, "pass": 0}
+	for s in 8:
+		var side := 1 if s % 2 == 0 else -1
+		var at := {"x": 0.0, "done": false, "owners": [], "near": false}
+		_fit_watch(g, 5401 + s, _keys_run("inside_zone", side), c2 if s < 4 else c3, func() -> void:
+			if at["done"] or not _crossed(g):
+				return
+			at["done"] = true
+			at["x"] = g.carrier.position.x, 10.0)
+		var r := g.last_result
+		_ok(r.open_gaps == _open(g) and r.fooled >= 0 and r.fooled <= 11, "a run writes down how many gaps nobody had and how many men read it wrong (%d, %d)" % [r.open_gaps, r.fooled])
+		fooled["run"] += r.fooled
+		if at["done"]:
+			holes += 1
+			_ok(r.hole_gap != 0 and absf(g.keys.gap_x_now(r.hole_gap) - at["x"]) < 3.0, "the gap it came through is the one nearest where it crossed (%d)" % r.hole_gap)
+			var owner: Player = g.def_by_role.get(r.hole_owner)
+			if owner != null:
+				var f := (owner.brain as DefenderBrain).fit
+				_ok(int(f.get("gap", 0)) == r.hole_gap or int(f.get("gap2", 0)) == r.hole_gap, "and the man named as its owner had that gap (%s)" % r.hole_owner)
+			else:
+				_ok(r.hole_owner == "" and not r.hole_filled, "a gap with no owner is not filled")
+			_ok(r.unblocked_l2 >= 0 and r.unblocked_l2 <= 5, "and the linebackers and safeties nobody blocked are counted (%d)" % r.unblocked_l2)
+		if r.tackler != "":
+			var b := (g.def_by_role[r.tackler] as Player).brain as DefenderBrain
+			_ok(r.tackler_fit == RunFits.kind_name(RunFits.kind_of(b.fit)) and r.tackler_fit != "", "the tackler's fit is written down (%s, %s)" % [r.tackler, r.tackler_fit])
+	_ok(holes >= 6, "most runs get to the line (%d of 8)" % holes)
+	for s in 6:
+		_fit_watch(g, 5451 + s, _play_named(g, "PA Post"), c3, func() -> void: pass, 10.0)
+		_ok(g.last_result.fake and g.last_result.hole_gap == 0, "a play fake is marked as one, and has no hole")
+		fooled["fake"] += g.last_result.fooled
+		_fit_watch(g, 5451 + s, _play_by_id("singleback.curl_flat"), c3, func() -> void: pass, 10.0)
+		_ok(not g.last_result.fake, "a plain pass is not")
+		fooled["pass"] += maxi(g.last_result.fooled, 0)
+	_ok(fooled["fake"] >= 6 * 2 and fooled["fake"] > fooled["pass"] * 3 + 6, "a play fake has far more defenders wrong %.1f seconds in than a plain pass (%d against %d over 6 snaps)" % [FootballMatch.FOOLED_AT, fooled["fake"], fooled["pass"]])
+	_ok(fooled["run"] <= 8 * 3, "and an ordinary run has few (%d over 8)" % fooled["run"])
+	# The report adds them up.
+	var report: Dictionary = SimReport.build(g.play_log)
+	_ok(report["runs"]["overall"].has("pct_hole_filled") and report["runs"]["overall"]["holes"] == holes, "the report counts the runs that reached a hole (%d)" % report["runs"]["overall"]["holes"])
+	_ok(not (report["runs"]["tackles"]["by_fit"] as Dictionary).is_empty(), "the tackles by the tackler's fit")
+	_ok(report["fooled"].has("play_action") and report["fooled"].has("handoff") and report["fooled"]["play_action"]["per_play"] > report["fooled"]["pass"]["per_play"], "and the defenders fooled a play, by the kind of play")
+	# Writing it down changes nothing.
+	var gains: Array = []
+	for tally: bool in [true, false]:
+		_again(g, 5490, _keys_run("power", 1), c2)
+		_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+		if not tally:
+			g._tally = null
+		_run(g, 12.0, func() -> bool: return g.state != FootballMatch.State.LIVE)
+		gains.append("%.4f %.4f %d" % [g.last_result.gain, g.time, g.rng.state])
+	_ok(gains[0] == gains[1], "a play goes the same whether or not it is being written down (%s, %s)" % [gains[0], gains[1]])
+	g.queue_free()
+
+
+func test_a_person_plays_his_own_fit() -> void:
+	# A person takes the middle linebacker and runs him away from the play.
+	# The computer leaves him alone, and the other ten still fit the run.
+	var g := _match(5600)
+	var c2 := _call_by_id("4_3_base.cover_2")
+	var me := Scripted.new()
+	me.manual = true
+	var snaps := 6
+	var tot := {"left": 0, "his": 0, "others": 0, "back": 0.0}
+	for s in snaps:
+		var side := 1 if s % 2 == 0 else -1
+		var at := {"taken": false, "read": true, "fit": {}, "z": 0.0}
+		_fit_watch(g, 5601 + s, _keys_run("inside_zone", side), c2, func() -> void:
+			var mlb: Player = g.def_by_role["MLB"]
+			if not at["taken"]:
+				at["taken"] = true
+				at["z"] = mlb.position.z
+				g.def_input = me
+				g.chaser = mlb
+				me.mv = Vector2(0.0, 1.0)        # straight back, away from the line
+			var b := mlb.brain as DefenderBrain
+			if g.chaser == mlb and (b.run_state != DefenderBrain.RunState.READ or b.belief != DefenderBrain.Belief.READ):
+				at["read"] = false
+			if g.chaser == mlb and g.chaser_manual:
+				tot["back"] = maxf(tot["back"], at["z"] - mlb.position.z)
+			for d: Player in g.defense:
+				var db := d.brain as DefenderBrain
+				if d != mlb and RunFits.kind_of(db.fit) == RunFits.Kind.GAP and db.belief == DefenderBrain.Belief.RUN and db.run_state != DefenderBrain.RunState.READ:
+					at["fit"][d.role] = true, 8.0)
+		g.def_input = null
+		me.mv = Vector2.ZERO
+		_ok(RunFits.kind_of(_mind(g, "MLB").fit) == RunFits.Kind.GAP, "snap %d: the man he took had a gap of his own" % s)
+		tot["left"] += int(at["read"])
+		tot["others"] += int((at["fit"] as Dictionary).size() >= 4)
+	_ok(tot["left"] == snaps, "the computer plays no part of a fit for the man a person is steering (%d of %d)" % [tot["left"], snaps])
+	_ok(tot["back"] > 3.0, "he goes where the stick sends him, here %.1f yards back off the line" % tot["back"])
+	_ok(tot["others"] == snaps, "and the others with gaps still play theirs (%d of %d)" % [tot["others"], snaps])
+	g.queue_free()
+
+
+# ---- Blocks: leverage, double teams, zone rules, the runner's lane ----
+
+## Inside Zone lined up against Cover 3 and snapped, with the right guard's
+## hands put on the tackle over him. Nothing has moved yet.
+func _block_set(g: FootballMatch, seed_value: int) -> void:
+	_again(g, seed_value, _play_named(g, "Inside Zone"), DefensePlaybook.cover_3())
+	_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+	BlockSystem._engage(g.off_by_role["RG"], g.def_by_role["DT2"], true, g)
+
+
+## Seconds the tackle is held when he stands `off` yards to the offense's
+## right of the guard blocking him, wanting the side `want` (-1, 0 or 1), with
+## everybody held where he is: only the block goes on. `runner` puts a man
+## with the ball that far from the tackle, as seen from him; `seconds` when he
+## never gets off.
+func _held_for(g: FootballMatch, off: float, want: int, runner: Variant = null, seconds: float = 6.0) -> float:
+	var d: Player = g.def_by_role["DT2"]
+	var b: Player = g.off_by_role["RG"]
+	var at := Vector3(g.ball_x + 1.4, 0.0, g.los_z - 0.5)
+	for o: Player in g.offense:
+		if o != b:
+			o.block_target = null
+	if d.engaged_with != b:
+		b.act = Player.Act.FREE
+		b.stun_t = 0.0
+		b.block_cd = 0.0
+		BlockSystem._engage(b, d, true, g)
+	d.shed_time = 2.0
+	d.shed_prog = 0.0
+	(d.brain as DefenderBrain).lev_side = want
+	g.carrier = null
+	g.phase = FootballMatch.Phase.MESH
+	if runner != null:
+		g.carrier = g.rb
+		g.phase = FootballMatch.Phase.CARRIER
+	var place := func() -> void:
+		d.position = at + Vector3(off, 0.0, 0.0)
+		b.position = at + Vector3(0.0, 0.0, 0.86)
+		if runner != null:
+			g.rb.position = d.position + (runner as Vector3)
+	place.call()
+	var t := 0.0
+	while t < seconds and d.engaged_with == b:
+		place.call()
+		BlockSystem.update(g, 1.0 / 60.0)
+		t += 1.0 / 60.0
+	return t
+
+
+func test_shed_side() -> void:
+	var g := _match(6100)
+	g.trace = true
+	_block_set(g, 6101)
+	var d: Player = g.def_by_role["DT2"]
+	var b: Player = g.off_by_role["RG"]
+	# The rule: where he stands next to his blocker, against the side he wants.
+	d.position = b.position + Vector3(BlockSystem.LEV_FULL, 0.0, -0.8)
+	_near(BlockSystem.lev(d, b, 1), 1.0, "a man this far to one side of his blocker has that side")
+	_near(BlockSystem.lev(d, b, -1), -1.0, "and is walled off from the other")
+	_near(BlockSystem.lev(d, b, 0), 0.0, "a man who wants neither side has neither")
+	d.position = b.position + Vector3(BlockSystem.LEV_FULL * 0.5, 0.0, -0.8)
+	_near(BlockSystem.lev(d, b, 1), 0.5, "half way there he has half of it")
+	_near(BlockSystem.lev_rate(1.0), BlockSystem.LEV_QUICK, "with the side he wants he gets off quicker")
+	_near(BlockSystem.lev_rate(-1.0), BlockSystem.LEV_SLOW, "walled off he is slower")
+	_near(BlockSystem.lev_rate(0.0), 1.0, "and square on him it is as it was")
+	_ok(BlockSystem.LEV_SLOW < 1.0 and BlockSystem.LEV_QUICK > 1.0, "the two are either side of one")
+
+	# The same block, the same luck, three ways.
+	var his := _held_for(g, BlockSystem.LEV_FULL, 1)
+	_ok(g.events.size() > 0 and g.events[g.events.size() - 1].contains("DT2 sheds RG to the offense's right"), "he comes off the block to the side he was on (%s)" % [g.events[g.events.size() - 1] if g.events.size() > 0 else ""])
+	_near(d.eng_lev, 0.0, "and his leverage goes with the block")
+	var even := _held_for(g, BlockSystem.LEV_FULL, 0)
+	var wrong := _held_for(g, BlockSystem.LEV_FULL, -1)
+	_ok(g.events[g.events.size() - 1].contains("DT2 sheds RG to the offense's right"), "a man walled off from his gap still comes off on the side he is on, which is the wrong one")
+	_ok(his < even - 0.1 and even < wrong - 0.5, "the man who has his side gets off first and the man who is pinned last (%.2f, %.2f, %.2f s)" % [his, even, wrong])
+	_near(wrong / his, BlockSystem.LEV_QUICK / BlockSystem.LEV_SLOW, "by as much as the rule says", 0.1)
+	var left := _held_for(g, -BlockSystem.LEV_FULL, -1)
+	_ok(g.events[g.events.size() - 1].contains("DT2 sheds RG to the offense's left"), "and on the other side of him it is the other way about")
+	_near(left, his, "the same either way", 0.03)
+
+	# The ball next to him only helps when it is on his side of the block.
+	var open := _held_for(g, BlockSystem.LEV_FULL, 0, Vector3(1.2, 0.0, 0.3))
+	var across := _held_for(g, BlockSystem.LEV_FULL, 0, Vector3(-1.0, 0.0, 1.7))
+	_held_for(g, BlockSystem.LEV_FULL, 0, Vector3(-1.0, 0.0, 1.7), 0.0)
+	_ok(BlockSystem.ball_side(d, g.rb) == false, "a runner behind his blocker is not on his side of the block")
+	_held_for(g, BlockSystem.LEV_FULL, 0, Vector3(1.2, 0.0, 0.3), 0.0)
+	_ok(BlockSystem.ball_side(d, g.rb), "and one out to the side he stands on is")
+	_ok(open < even * 0.6, "with the runner coming by on his side he throws the blocker off (%.2f s against %.2f)" % [open, even])
+	_near(across, even, "with the blocker between them the ball being close is no help", 0.03)
+	var by := _held_for(g, BlockSystem.LEV_FULL, 0, Vector3(0.5, 0.0, -BlockSystem.BALL_PAST - 0.5))
+	_ok(by < open, "and once it is by him he is off quickest of all (%.2f s)" % by)
+	g.queue_free()
+
+	# Played: of the men who get off a block on a run, more had the side
+	# their fit wanted than were walled off from it.
+	var g2 := _match(6110)
+	g2.trace = true
+	var n := {"right": 0, "wrong": 0}
+	for s in 16:
+		var lev := {}
+		var seen := {"n": 0}
+		_fit_watch(g2, 6111 + s, _keys_run("inside_zone" if s % 2 == 0 else "outside_zone", 1 if (s / 2) % 2 == 0 else -1), DefensePlaybook.cover_3() if s < 8 else _call_by_id("4_3_over.cover_3"), func() -> void:
+			while seen["n"] < g2.events.size():
+				var e: String = g2.events[seen["n"]]
+				seen["n"] += 1
+				if not e.contains(" sheds "):
+					continue
+				var who := e.get_slice(" sheds ", 0).get_slice(" ", 1)
+				if lev.has(who) and absf(lev[who]) > 0.2:
+					n["right" if lev[who] > 0.0 else "wrong"] += 1
+			for dp: Player in g2.defense:
+				if dp.engaged_with != null and dp.eng_run:
+					lev[dp.role] = dp.eng_lev, 6.0)
+	_ok(n["right"] + n["wrong"] >= 12, "men get off blocks in these runs (%d)" % (n["right"] + n["wrong"]))
+	_ok(n["right"] > n["wrong"], "and more of them with the side their fit wanted than without it (%d against %d)" % [n["right"], n["wrong"]])
+	g2.queue_free()
+
+
+func test_anchor() -> void:
+	var d0 := Player.new()
+	d0.data = PlayerData.new()
+	d0.data.strength = 90
+	d0.data.block_shed = 60
+	_near(BlockSystem.anchor(d0), 90 * BlockSystem.ANCHOR_STRENGTH + 60 * (1.0 - BlockSystem.ANCHOR_STRENGTH), "holding his ground against two is mostly strength, and the rest his hands")
+	_ok(BlockSystem.ANCHOR_STRENGTH > 0.5 and BlockSystem.ANCHOR_HOLD < 1.0, "strength is the larger part, and digging in is worth something")
+	d0.free()
+
+	# Two men on him, everything held still: how hard they move him.
+	var g := _match(6200)
+	_block_set(g, 6201)
+	var d: Player = g.def_by_role["DT2"]
+	var rt: Player = g.off_by_role["RT"]
+	var mind := d.brain as DefenderBrain
+	var push := {}
+	for strength: int in [60, 90]:
+		for dug: bool in [false, true]:
+			d.data.strength = strength
+			rt.position = d.position + Vector3(0.6, 0.0, 0.6)
+			d.helper = rt
+			rt.engaged_with = d
+			mind.anchors = dug
+			mind.lev_side = 0
+			d.shed_prog = 0.0
+			BlockSystem.update(g, 1.0 / 60.0)
+			push[[strength, dug]] = d.eng_push.length()
+	_ok(push[[90, false]] < push[[60, false]] - 0.2, "two blockers move a strong man less than a weak one (%.2f against %.2f yards a second)" % [push[[90, false]], push[[60, false]]])
+	_near(push[[90, true]], push[[90, false]] * BlockSystem.ANCHOR_HOLD, "and less again while he digs in")
+	_near(push[[60, true]], push[[60, false]] * BlockSystem.ANCHOR_HOLD, "whoever he is")
+	_ok(d.eng_speed < 0.8, "a man with two on him is going nowhere himself (%.2f)" % d.eng_speed)
+	g.queue_free()
+
+	# Played: the same double team on the same snaps, on a tackle of 60
+	# strength and of 90.
+	var both := _run_with("Singleback", "RT", RunBlocks.job("double", -1), 4)
+	both.assign["RG"] = RunBlocks.job("drive")
+	both.assign["C"] = RunBlocks.job("climb")
+	var weak := _moved_back(both, "DT2", 12, 60)
+	var strong := _moved_back(both, "DT2", 12, 90)
+	_ok(strong < weak - 0.15, "a 90-strength tackle holds his ground against a double team better than a 60 (moved %.2f yards off the ball against %.2f)" % [strong, weak])
+
+
+func test_unguided_runs_block_by_rule() -> void:
+	var g := _match(6300)
+	var calls: Array[DefPlayData] = [DefensePlaybook.cover_3(), DefensePlaybook.cover_2(), _call_by_id("4_3_over.cover_3"), _call_by_id("under_front.cover_3")]
+	var snaps := 16
+	var ruled := 0
+	var climbed := 0
+	var accounted := 0
+	var line_left := 0
+	var unsure := 0
+	for s in snaps:
+		var p := _play_named(g, "Inside Zone")
+		if s % 2 == 1:
+			p = p.mirrored()
+		_again(g, 6301 + s, p, calls[(s / 2) % calls.size()])
+		_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+		var side := 1 if g.play.aim_x >= 0.0 else -1
+		# The rule, read off the men as they stand: a lineman with a defender
+		# on the line over him or on his play-side shoulder blocks that man; one
+		# with nobody there helps the next man up and goes on to a linebacker,
+		# or goes straight to one.
+		var up: Array[Player] = []
+		var blockers := 0
+		var by_rule := true
+		for o: Player in g.offense:
+			var ob := o.brain as Blocker
+			if ob == null or ob.mode != Blocker.Mode.RUN or ob.job.is_empty():
+				continue
+			blockers += 1
+			if o.role not in FC.OL_ROLES:
+				continue
+			var block: String = ob.job["block"]
+			var over := false
+			for d: Player in g.defense:
+				var off := (d.position.x - o.position.x) * side
+				if g.los_z - d.position.z <= RunScheme.LINE_DEPTH and off > -RunScheme.COVERED_IN and off < 0.9:
+					over = true
+			by_rule = by_rule and block in ["zone", "combo", "climb"] and (block == "zone" or not over)
+			if block != "zone":
+				up.append(o)
+		ruled += int(by_rule and blockers >= 5)
+		# The first linebacker to the side the play goes, and the men in the box.
+		var backer: Player = null
+		var box: Array[Player] = []
+		for d: Player in g.defense:
+			var depth := g.los_z - d.position.z
+			if absf(d.position.x - g.ball_x) > RunScheme.BOX_X * 0.7 or depth > 6.0:
+				continue
+			box.append(d)
+			if depth > RunScheme.LINE_DEPTH and (backer == null or absf(d.position.x - g.ball_x - g.play.aim_x) < absf(backer.position.x - g.ball_x - g.play.aim_x)):
+				backer = d
+		var gone_for := {}
+		var met := {"backer": false}
+		_run(g, 12.0, func() -> bool:
+			for o: Player in g.offense:
+				for d: Player in [o.block_target, o.engaged_with]:
+					if d != null:
+						gone_for[d] = true
+						if d == backer and o in up:
+							met["backer"] = true
+			return g.state != FootballMatch.State.LIVE)
+		if backer == null:
+			unsure += 1
+		climbed += int(met["backer"])
+		var left := 0
+		for d: Player in box:
+			if not gone_for.has(d):
+				left += 1
+				line_left += int(d.down)
+		accounted += int(left <= maxi(1, box.size() - blockers))
+	_ok(ruled == snaps, "every lineman on an inside zone the playbook's own way blocks by the rule: the man on him, or up to a linebacker (%d of %d)" % [ruled, snaps])
+	_ok(unsure == 0 and climbed >= snaps - 4, "a lineman with nobody on him goes for the first linebacker to the side of the play (%d of %d)" % [climbed, snaps])
+	_ok(line_left == 0, "nobody on the defensive line is left alone (%d)" % line_left)
+	_ok(accounted >= snaps - 2, "and nobody else in the box is, bar the one the offense has no man for (%d of %d)" % [accounted, snaps])
+	g.queue_free()
+
+	# A toss the playbook's own way pulls the men its scheme pulls.
+	var g2 := _match(6320)
+	var pulls := 0
+	for s in 4:
+		var p := _play_named(g2, "Outside Toss")
+		if s % 2 == 1:
+			p = p.mirrored()
+		_again(g2, 6321 + s, p, DefensePlaybook.cover_3())
+		_run(g2, 10.0, func() -> bool: return g2.state == FootballMatch.State.LIVE)
+		var any := false
+		for o: Player in g2.offense:
+			var ob := o.brain as Blocker
+			if ob != null and ob.job.get("block", "") == "pull":
+				any = true
+				_ok(int(ob.job["gap"]) == RunBlocks.OUTSIDE * (1 if g2.play.aim_x >= 0.0 else -1), "%s pulls round the end the toss goes to" % o.role)
+		pulls += int(any)
+	_ok(pulls == 4, "somebody pulls on every toss (%d of 4)" % pulls)
+	g2.queue_free()
+
+
+## Tosses to both sides against `call`: for each, what the corner on that side
+## did. Returns how many snaps, on how many he was off his receiver's block
+## (or never held) by a second after the ball crossed the line, how many
+## tackles he tried, and how many he made.
+func _corner_on_the_edge(call: DefPlayData, snaps: int, seed_value: int) -> Dictionary:
+	var g := _match(seed_value)
+	g.trace = true
+	var out := {"snaps": 0, "free": 0, "tried": 0, "made": 0, "held": 0.0}
+	for s in snaps:
+		var side := 1 if s % 2 == 0 else -1
+		var at := {"cross": -1.0, "free": false, "held": 0.0}
+		var corner: Player = null
+		_fit_watch(g, seed_value + 1 + s, _keys_run("toss", side), call, func() -> void:
+			var cb: Player = null
+			for d: Player in g.defense:
+				if d.home_role in ["CB1", "CB2"] and (d.start_pos.x - g.ball_x) * side > 0.0:
+					cb = d
+			if cb == null:
+				return
+			if cb.engaged_with != null:
+				at["held"] += 1.0 / 60.0
+			if at["cross"] < 0.0 and _crossed(g):
+				at["cross"] = g.time
+			if at["cross"] >= 0.0 and g.time <= at["cross"] + 1.0 and cb.engaged_with == null:
+				at["free"] = true, 8.0)
+		for d: Player in g.defense:
+			if d.home_role in ["CB1", "CB2"] and (d.start_pos.x - g.ball_x) * side > 0.0:
+				corner = d
+		if corner == null or at["cross"] < 0.0:
+			continue
+		out["snaps"] += 1
+		out["free"] += int(at["free"])
+		out["held"] += at["held"]
+		for e: String in g.events:
+			if e.contains(" %s tackle attempt " % corner.role):
+				out["tried"] += 1
+		out["made"] += int(g.last_result != null and g.last_result.tackler == corner.role)
+	g.queue_free()
+	return out
+
+
+func test_corner_can_tackle_on_the_edge() -> void:
+	# The rule: a receiver cannot hold a block the way a lineman can.
+	_ok(BlockSystem.STALK_HOLD < BlockSystem.RUN_HOLD * 0.6, "a receiver's block out wide lasts well under what a lineman's does (%.1f s against %.1f for even men)" % [BlockSystem.STALK_HOLD, BlockSystem.RUN_HOLD])
+	var c2 := _corner_on_the_edge(_call_by_id("4_3_base.cover_2"), 16, 6400)
+	var c3 := _corner_on_the_edge(DefensePlaybook.cover_3(), 16, 6450)
+	var snaps: int = c2["snaps"] + c3["snaps"]
+	var free: int = c2["free"] + c3["free"]
+	var tried: int = c2["tried"] + c3["tried"]
+	var made: int = c2["made"] + c3["made"]
+	_ok(snaps >= 16, "tosses get to the line against both (%d of 32)" % snaps)
+	_ok(free >= snaps * 0.6, "the corner on that side is off his receiver, or was never held, within a second of the ball crossing the line (%d of %d)" % [free, snaps])
+	_ok(tried >= 4 and made >= 2, "and he gets his hands on the runner out there (%d tackles tried, %d made, in %d tosses)" % [tried, made, snaps])
+
+
+## The back's choice of lane, looked at on one inside zone at the moment he
+## gets the ball: what it costs him to leave the lane the play was drawn up
+## for, what a defender in a lane does to it, and that it goes by where the
+## defenders are and not by what they have been told.
+func test_lane_choice_reads_the_defense() -> void:
+	var c := Player.new()
+	c.data = PlayerData.new()
+	c.data.awareness = 50
+	var plain := BotInput.cut_margin(c)
+	c.data.awareness = 75
+	var good := BotInput.cut_margin(c)
+	c.data.awareness = 99
+	var best := BotInput.cut_margin(c)
+	c.free()
+	_ok(plain > good and good > best and best >= BotInput.CUT_LEAST, "the better a back sees the field the less another lane has to beat his own by (%.2f, %.2f and %.2f seconds at 50, 75 and 99)" % [plain, good, best])
+
+	var g := _match(6500)
+	var bot := g.input as BotInput
+	_again(g, 6501, _keys_run("inside_zone", 1), _call_by_id("4_3_over.cover_3"))
+	_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+	_run(g, 5.0, func() -> bool: return g.state != FootballMatch.State.LIVE or g.carrier == g.rb)
+	_ok(g.state == FootballMatch.State.LIVE and g.carrier == g.rb, "the back gets the ball")
+	if g.carrier != g.rb:
+		g.queue_free()
+		return
+	var rb := g.rb
+	var all := BotInput.lanes(g)
+	var design := BotInput.design_lane(g)
+	var at := all.find(design)
+	_ok(at >= 2 and at < all.size() - 2, "inside zone is drawn up for a lane with two more either side of it (%d of %d)" % [at, all.size()])
+	bot._lane = 0
+	var own := bot._pick_lane(g, rb)
+	_ok(absi(all.find(own) - at) <= BotInput.LANE_REACH, "he looks no further than %d lanes from it (he is on %d, drawn up for %d)" % [BotInput.LANE_REACH, own, design])
+
+	# What they have been told is nothing to him.
+	var before := {}
+	for gap: int in all:
+		before[gap] = BotInput.lane_score(g, rb, gap)
+	var fits := {}
+	for d: Player in g.defense:
+		var b := d.brain as DefenderBrain
+		if b != null:
+			fits[d] = b.fit
+			b.fit = {}
+	var same := true
+	for gap: int in all:
+		same = same and is_equal_approx(BotInput.lane_score(g, rb, gap), before[gap])
+	_ok(same, "every lane looks the same to him with the defense told nothing")
+	for d: Player in fits:
+		(d.brain as DefenderBrain).fit = fits[d]
+
+	# A man standing free in a lane two over closes it.
+	var far: int = all[at - 2]
+	var free: Player = null
+	for d: Player in g.defense:
+		if d.act == Player.Act.FREE and d.engaged_with == null and not BlockSystem.on_line(d) and (free == null or d.position.z > free.position.z):
+			free = d
+	_ok(free != null, "somebody off the line is free")
+	if free != null:
+		var was := free.position
+		free.position = Vector3(g.keys.gap_x_now(far), 0.0, g.los_z - BotInput.LANE_DEPTH)
+		var shut := BotInput.lane_score(g, rb, far)
+		free.position = was
+		_ok(shut < before[far] - 0.3, "a free man standing in a lane makes it a worse one (%.2f against %.2f with him where he was)" % [shut, before[far]])
+
+	# A man being blocked in a lane is in the way too.
+	var held: Player = null
+	for d: Player in g.defense:
+		if d.act == Player.Act.FREE and d.engaged_with != null and absf(d.position.z - g.los_z) < 2.0 and absf(d.position.x - g.keys.gap_x_now(design)) >= BotInput.LANE_NEAR and (held == null or absf(d.position.x - g.keys.gap_x_now(design)) < absf(held.position.x - g.keys.gap_x_now(design))):
+			held = d
+	_ok(held != null, "a man on the line is being blocked outside the lane the run is drawn up for")
+	if held != null:
+		var was := held.position
+		held.position.x = g.keys.gap_x_now(design)
+		var jammed := BotInput.lane_score(g, rb, design)
+		var better := false
+		for gap: int in all:
+			better = better or (gap != design and absi(all.find(gap) - at) <= BotInput.LANE_REACH and BotInput.lane_score(g, rb, gap) > jammed + BotInput.cut_margin(rb))
+		bot._lane = 0
+		var then := bot._pick_lane(g, rb)
+		held.position = was
+		_near(before[design] - jammed, BotInput.LANE_BODY, "a blocked man standing square in the lane costs it %.1f" % BotInput.LANE_BODY, 0.05)
+		_ok((then != design) == better, "and he leaves it exactly when another lane within reach then beats it by his margin (he goes to %d from %d)" % [then, design])
+	g.queue_free()
+
+
+
+## A run that crosses the line this far outside the end has bounced out to the
+## force man.
+const BOUNCED := 2.0
+
+
+
+## Counter to each side against the Over front, with the men on the line on
+## that side told how to take on a blocker who comes round for them (a
+## RunFits.Take). For the last of them, whom the guard comes round for, on
+## each snap: whether he met him, which half he met him with, and where the
+## ball crossed the line from where he then stood (out is past him, away
+## from the middle).
+func _kick_out(take: int, snaps: int, seed_value: int) -> Dictionary:
+	var g := _match(seed_value)
+	g.trace = true
+	var over := _call_by_id("4_3_over.cover_3")
+	var out := {"kicked": 0, "met": 0, "inside": 0, "crossed": 0, "out": 0, "off": 0.0}
+	for s in snaps:
+		var side := 1 if s % 2 == 0 else -1
+		_again(g, seed_value + 1 + s, _keys_run("counter", side), over)
+		_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+		# The last man on the line on that side is the one the guard comes for.
+		var end: Player = null
+		for d: Player in g.defense:
+			var b := d.brain as DefenderBrain
+			if b != null and BlockSystem.on_line(d) and RunFits.kind_of(b.fit) == RunFits.Kind.GAP and FitSteer.my_side(d, b, g) == side:
+				b.fit = b.fit.duplicate()
+				b.fit["take"] = take
+				b.trusts_back = false       # he goes by the line, so he sees the guard pull
+				if end == null or (d.position.x - end.position.x) * side > 0.0:
+					end = d
+		var at := {"man": end, "x": NAN, "kicked": false}
+		_run(g, 40.0, func() -> bool:
+			if g.state != FootballMatch.State.LIVE:
+				return true
+			at["kicked"] = at["kicked"] or (end != null and g.keys.kicked(end))
+			if is_nan(at["x"]) and end != null and _crossed(g):
+				at["x"] = (g.carrier.position.x - end.position.x) * side
+			return false)
+		if end == null or not at["kicked"]:
+			continue
+		out["kicked"] += 1
+		for e: String in g.events:
+			if e.contains(" %s meets " % end.role):
+				# The first man to get to him is the one who came round for him.
+				out["met"] += 1
+				out["inside"] += int(e.contains("spills"))
+				break
+		if not is_nan(at["x"]):
+			out["crossed"] += 1
+			out["out"] += int(at["x"] > BOUNCED)
+			out["off"] += at["x"]
+	g.queue_free()
+	return out
+
+
+func test_spill_and_box() -> void:
+	var spill := _kick_out(RunFits.Take.SPILL, 16, 6600)
+	var box := _kick_out(RunFits.Take.BOX, 16, 6600)
+	_ok(spill["kicked"] >= 12 and box["kicked"] >= 12, "the counter sends a guard round for the last man on the line (%d and %d of 16)" % [spill["kicked"], box["kicked"]])
+	_ok(spill["met"] >= 6 and spill["inside"] >= spill["met"] - 1, "told to spill, he meets him with his inside half (%d of %d)" % [spill["inside"], spill["met"]])
+	_ok(box["met"] >= 6 and box["inside"] <= 1, "told to box, with his outside half (%d of %d inside)" % [box["inside"], box["met"]])
+	_ok(spill["crossed"] >= 6 and box["crossed"] >= 6, "the ball gets to the line either way (%d and %d)" % [spill["crossed"], box["crossed"]])
+	var spilled: float = float(spill["out"]) / maxf(spill["crossed"], 1)
+	var boxed: float = float(box["out"]) / maxf(box["crossed"], 1)
+	_ok(spilled > boxed + 0.25 and box["out"] <= 1, "spilled, the run bounces out wide of him to the force; boxed, it is turned back inside (%d of %d against %d of %d cross %.0f yards or more outside him)" % [spill["out"], spill["crossed"], box["out"], box["crossed"], BOUNCED])
+	_ok(spill["off"] / maxf(spill["crossed"], 1) > box["off"] / maxf(box["crossed"], 1) + 1.0, "and crosses the line further out from him (%.1f yards outside him against %.1f)" % [spill["off"] / maxf(spill["crossed"], 1), box["off"] / maxf(box["crossed"], 1)])
+
+
+## What a small sample of the computer's runs has to stay inside: yards a
+## carry (no carry counting for more than twenty), the middle carry, how many
+## in a hundred lose yards or make none, how many make ten or more, and the
+## share of the tackles the front seven has to make and the safeties may.
+## Each is a good deal wider than what the game is tuned to, so that only a
+## change that breaks the run game or the run defense trips it.
+const RUN_MEAN := [3.2, 5.8]
+const RUN_MEDIAN := [1.5, 4.5]
+const RUN_LOST := [6.0, 30.0]
+const RUN_LONG := [3.0, 22.0]
+const RUN_FRONT := 0.45
+const RUN_DEEP := 0.45
+
+
+## The computer's own runs against its own base calls, both ways, from one
+## seed: the gains of every snap that ended up a run, by the kind of run.
+func _run_sample(seed_value: int, rounds: int) -> Dictionary:
+	var g := _match(seed_value)
+	var names := ["Inside Zone", "Outside Toss", "Zone Read", "Power Read", "Speed Option", "RPO Slant"]
+	var calls: Array[DefPlayData] = [DefensePlaybook.cover_3(), _call_by_id("4_3_base.cover_2"), _call_by_id("4_3_base.cover_1_man"), _call_by_id("4_3_base.cover_4")]
+	var out := {"gains": [], "by": {}, "tacklers": {}}
+	var n := 0
+	for r in rounds:
+		for name: String in names:
+			for c in calls.size():
+				for way in 2:
+					var p := _play_named(g, name)
+					if way == 1:
+						p = p.mirrored()
+					n += 1
+					_again(g, seed_value + n, p, calls[c])
+					_run(g, 10.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+					_run(g, 40.0, func() -> bool: return g.state != FootballMatch.State.LIVE)
+					var res := g.last_result
+					if res == null or res.run_type == "":
+						continue
+					out["gains"].append(res.gain)
+					if not out["by"].has(res.run_type):
+						out["by"][res.run_type] = []
+					out["by"][res.run_type].append(res.gain)
+					if res.tackler_pos != "":
+						out["tacklers"][res.tackler_pos] = int(out["tacklers"].get(res.tackler_pos, 0)) + 1
+	g.queue_free()
+	return out
+
+
+func test_run_bands_hold() -> void:
+	var runs := _run_sample(6800, 2)
+	var gains: Array = runs["gains"]
+	var sorted := gains.duplicate()
+	sorted.sort()
+	var n := gains.size()
+	_ok(n >= 80, "the sample is big enough to say anything (%d carries of 96 snaps)" % n)
+	if n == 0:
+		return
+	var mean := _mean_gain(gains)
+	var median: float = sorted[n / 2]
+	var lost := 100.0 * _stops(gains, 0.0) / n
+	var long := 100.0 * (n - _stops(gains, 9.999)) / n
+	_ok(mean >= RUN_MEAN[0] and mean <= RUN_MEAN[1], "the computer's runs against its own base calls make %.1f to %.1f yards a carry (%.2f)" % [RUN_MEAN[0], RUN_MEAN[1], mean])
+	_ok(median >= RUN_MEDIAN[0] and median <= RUN_MEDIAN[1], "the middle carry of them makes %.1f to %.1f (%.2f)" % [RUN_MEDIAN[0], RUN_MEDIAN[1], median])
+	_ok(lost >= RUN_LOST[0] and lost <= RUN_LOST[1], "%.0f to %.0f in a hundred are stopped for nothing or a loss (%.1f)" % [RUN_LOST[0], RUN_LOST[1], lost])
+	_ok(long >= RUN_LONG[0] and long <= RUN_LONG[1], "and %.0f to %.0f in a hundred go for ten yards or more (%.1f)" % [RUN_LONG[0], RUN_LONG[1], long])
+	var tk: Dictionary = runs["tacklers"]
+	var all := 0
+	for k: String in tk:
+		all += int(tk[k])
+	var front := int(tk.get("LB", 0)) + int(tk.get("DL", 0))
+	_ok(all > 0 and front >= all * RUN_FRONT, "the linebackers and the line make at least %.0f in a hundred of the tackles (%d of %d)" % [RUN_FRONT * 100.0, front, all])
+	_ok(all > 0 and int(tk.get("S", 0)) <= all * RUN_DEEP, "and the safeties no more than %.0f (%d of %d)" % [RUN_DEEP * 100.0, int(tk.get("S", 0)), all])

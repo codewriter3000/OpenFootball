@@ -53,7 +53,8 @@ const SLIDE_LAT := 0.3           # a lineman this far along the line, the way mo
 const SLIDE_BACK := 0.1          # and no further back from it than this, is stepping with a run that way
 const PULL_BACK := 0.25          # a puller has dropped this far off the line,
 const PULL_SPEED := 2.0          # and is going along it this fast,
-const PULL_FLAT := 0.7           # at least this much along it for each yard back
+const PULL_FLAT := 0.7           # at least this much along it for each yard back,
+const PULL_ALONG := 0.5          # having already come this far along it for each yard he has dropped
 const PULL_OVER := 0.2           # he is round and turning up once he is this far forward again
 const CLIMB_FWD := 2.0           # a lineman this far upfield with nobody on him is going for a linebacker
 const RELEASE_FWD := 0.5         # a lineman who set and is now this far upfield has let his man go
@@ -120,6 +121,7 @@ class Sample extends RefCounted:
 	var point_x := 0.0                   # and where across it he is heading
 	var mesh := false                    # the quarterback and another man are at an exchange
 	var mesh_end_t := -1.0               # when the last one broke up; -1 = none has
+	var mesh_man := -1                   # who went to him for it, by place in the offense, while nobody can tell who has it; -1 = nobody
 	var ball_hidden := false             # nobody can tell who has it
 	var ball_with: int = Held.NONE       # who was last seen with it
 	var ball_man := -1                   # and which man, by his place in the offense; -1 = nobody
@@ -148,7 +150,7 @@ class Sample extends RefCounted:
 		return [
 			t, hat, pull, climb, lat, fwd, line_x, hats_low, hats_high, hats_run, sliding, run_t, pass_t,
 			line_flow, pull_side, pull_n, releases, first_side, flow_side, flow, flow_shape,
-			back_x, back_z, point_x, mesh, mesh_end_t, ball_hidden, ball_with, ball_man, give_t,
+			back_x, back_z, point_x, mesh, mesh_end_t, mesh_man, ball_hidden, ball_with, ball_man, give_t,
 			qb_drop, qb_x, block, block_side, block_by, kick, looks,
 		]
 
@@ -507,7 +509,7 @@ func _see_line(s: Sample, t: float) -> void:
 		# setting to pass block goes straight back.
 		var away := -fwd
 		var quick := absf(v.x) > PULL_SPEED and absf(v.x) > absf(v.z) * PULL_FLAT
-		if not held and away > PULL_BACK and quick and _pulled[k] == 0:
+		if not held and away > PULL_BACK and quick and absf(lat) > away * PULL_ALONG and _pulled[k] == 0:
 			_pulled[k] = _sign(lat) if absf(lat) > 0.3 else _sign(v.x)
 			_has_set[k] = 0
 		# A hat is what a man shows by himself. Firing out, his momentum takes
@@ -620,6 +622,7 @@ func _see_ball(g: FootballMatch, s: Sample, t: float) -> void:
 			_give_t = t
 	s.mesh = _mesh
 	s.mesh_end_t = _mesh_end_t
+	s.mesh_man = _mesh_man
 	s.ball_hidden = hidden
 	s.ball_with = _ball_with
 	s.ball_man = _ball_man
