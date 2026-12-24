@@ -126,16 +126,18 @@ func setup(p_data: PlayerData, p_role: String, offense: bool, p_team: TeamData, 
 	if visual:
 		figure = PlayerFigure.new()
 		add_child(figure)
-		var bulk := 1.0
-		if role in FC.OL_ROLES or role in ["DT1", "DT2"]:
-			bulk = 1.22
-		elif role in ["DE1", "DE2", "Y", "WLB", "MLB", "SLB"]:
-			bulk = 1.1
-		figure.build(team, data.number, bulk, data.skin)
+		figure.build(team, data.number, bulk_of(role), data.skin)
+
+
+## How big a man is drawn, by the place he plays.
+static func bulk_of(p_role: String) -> float:
+	if p_role in FC.OL_ROLES or p_role in ["DT1", "DT2"]:
+		return 1.22
+	return 1.1 if p_role in ["DE1", "DE2", "Y", "WLB", "MLB", "SLB"] else 1.0
 
 
 ## Puts a different man in this spot (the kicker coming on for the quarterback).
-func redress(p_data: PlayerData) -> void:
+func redress(p_data: PlayerData, from_role: String = "QB") -> void:
 	if data == p_data:
 		return
 	data = p_data
@@ -144,7 +146,7 @@ func redress(p_data: PlayerData) -> void:
 		figure.queue_free()
 		figure = PlayerFigure.new()
 		add_child(figure)
-		figure.build(team, data.number, 1.0, data.skin)
+		figure.build(team, data.number, bulk_of(from_role), data.skin)
 
 
 func top_speed() -> float:

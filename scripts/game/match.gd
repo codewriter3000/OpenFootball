@@ -21,6 +21,7 @@ signal play_ended(title: String, sub: String)
 signal snapped
 signal possession_changed
 signal announced(title: String, sub: String)     # something between plays: a timeout, the two-minute warning
+signal kicked                  # the ball has left somebody's foot, or been knocked loose from a kick
 signal finished                # the game is over and the people playing have moved on (see `replay`)
 
 enum State { PLAY_CALL, PRE_SNAP, LIVE, POST_PLAY, DRIVE_OVER, BREAK, GAME_OVER }
@@ -64,6 +65,10 @@ const HOLE_REACH := 1.5        # and a gap was filled if its man was this close 
 const TEMPO_HOLD := 0.4        # seconds a no-huddle or a spike has to be asked for
 const DEFENSE_BY := 15.0       # with this much of the play clock left, a defense that has not called one has its last call again,
 const DEFENSE_HURRY := 3.0     # or this long after an offense that did not huddle has called its play
+const FAKE_SEEN := 0.75        # seconds a defender takes a fake for a kick, for the best there is at seeing it,
+const FAKE_FIELD := 0.55       # the same when they are setting up a punt return, with the field in front of them,
+const FAKE_WARY := 0.2         # and when they were told to look out for one,
+const FAKE_STEP := 0.012       # and more for each point he is short of that
 const SPIKE_AT := 0.12         # seconds the quarterback has the ball before he spikes it
 const NO_LUCK := 0.5           # what every one of them is before the ball is snapped
 
@@ -86,7 +91,8 @@ var plays: Array[PlayData] = []              # what a person may call on offense
 var cpu_plays: Array[PlayData] = []          # what the CPU calls on offense
 var def_plays: Array[DefPlayData] = []       # what the CPU calls on defense
 var user_def_plays: Array[DefPlayData] = []  # what a person may call on defense
-var specials := {}                           # kind -> PlayData for the kicking plays
+var specials := {}                           # the plays from a kicking formation, by short name
+var def_specials := {}                       # and the calls against them
 
 var state: int = State.PLAY_CALL
 var state_t := 0.0
@@ -132,7 +138,7 @@ var carrier: Player = null
 var returning := false         # a turnover is being run back toward +Z
 var pending_play: PlayData = null       # called, waiting for the other side
 var pending_def: DefPlayData = null
-var kick := {}                 # the kick in flight, from KickResolver
+var kicking: KickPlay = null   # the kick, on a play from a kicking formation; stays until the next play so it can be shown
 var kick_at := 0.0
 var tempo := ""                # how this down was reached: "no_huddle", "spike" or "" for a huddle
 var last_play: PlayData = null         # the last play called from the playbooks, and the defense's:
@@ -181,7 +187,8 @@ var _is_setup := false
 var _skip_frame := -1
 var _skip_hold := 0.0
 var _finished_sent := false
-var _kicker_in := false
+var _dressed := {}             # the men standing in somebody else's place for this play
+var user_manual := false       # running down under a kick: the person has taken hold of the stick
 var _int_yards := 0.0
 var _shed_cd := 0.0
 var _pocket_walk := false      # the passer is on the right stick: his feet are set
@@ -220,6 +227,7 @@ func setup() -> void:
 	def_plays = DefensePlaybook.all()
 	user_def_plays = DefensePlaybook.for_people()
 	specials = OffensePlaybook.special_teams()
+	def_specials = DefensePlaybook.special_teams()
 	if rules != null:
 		rules.teams = teams
 		for i in 2:
@@ -285,7 +293,7 @@ func _build_players() -> void:
 		def_by_role[role] = p
 	qb = off_by_role["QB"]
 	rb = off_by_role["RB"]
-	_kicker_in = false
+	_dressed.clear()
 
 
 func _physics_process(dt: float) -> void:
@@ -510,6 +518,7 @@ func start_game() -> void:
 func new_game() -> void:
 	var fresh := GameState.new(rules.quarter_len, rng.randi() % 2)
 	fresh.teams = teams
+	fresh.live_kickoffs = rules.live_kickoffs
 	rules = fresh
 	play_log.clear()
 	last_result = null
@@ -577,12 +586,68 @@ func offered_specials() -> Array[PlayData]:
 		return out
 	if drive.is_try:
 		out.append(specials["pat"])
+		out.append(specials["pat_drop"])
+	elif drive.is_kickoff:
+		for id: String in ["kick_deep", "squib", "onside"]:
+			out.append(specials[id])
 	elif tempo == "no_huddle":
 		pass                     # the kicker is not on the field
-	elif drive.down == 4 or rules.last_two():
-		out.append(specials["punt"])
-		out.append(specials["field_goal"])
+	else:
+		if drive.after_fair:
+			out.append(specials["free_place"])
+			out.append(specials["free_drop"])
+		if not drive.free_only and (drive.down == 4 or rules.last_two()):
+			for id: String in ["punt", "field_goal", "pooch", "rugby", "fake_punt_run", "fake_punt_pass", "drop_kick", "fake_fg_run", "fake_fg_pass"]:
+				out.append(specials[id])
 	return out
+
+
+## The calls against a kick that make sense right now.
+func offered_against() -> Array[DefPlayData]:
+	var out: Array[DefPlayData] = []
+	if rules == null or drive == null or tempo == "no_huddle":
+		return out
+	var ids: Array[String] = []
+	if drive.is_kickoff:
+		ids = ["kick_return", "hands"]
+	elif drive.is_try:
+		ids = ["fg_block", "fg_safe"]
+	elif drive.down == 4 or rules.last_two():
+		ids = ["punt_return", "punt_block", "punt_safe", "fg_block", "fg_safe"]
+		if KickResolver.kick_length(drive.ball_on) <= PlayCaller.FG_RANGE + 4.0:
+			ids = ["fg_block", "fg_safe", "punt_return", "punt_block", "punt_safe"]
+	for id: String in ids:
+		out.append(def_specials[id])
+	return out
+
+
+## True when nothing but a kick can be called: a kickoff, or a fair catch kick
+## with no time left.
+func only_kicks() -> bool:
+	return rules != null and drive != null and (drive.is_kickoff or drive.free_only)
+
+
+## Whoever plays for a team at all. Somebody who plays only one side of the
+## ball still has his team's kicks, whichever side of them it is on.
+func _person_of(team: int) -> InputProvider:
+	for c: InputProvider in [controllers[team], def_controllers[team]]:
+		if is_human(c):
+			return c
+	return null
+
+
+## Hands the kicking game to the people, or gives the two sides back to
+## whoever ordinarily runs them.
+func _take_sides(kicks: bool) -> void:
+	if rules == null:
+		return
+	input = controllers[poss]
+	def_input = defense_of(1 - poss)
+	if kicks:
+		var a := _person_of(poss)
+		var b := _person_of(1 - poss)
+		input = a if a != null else input
+		def_input = b if b != null else def_input
 
 
 func _give_ball_to(team: int) -> void:
@@ -616,7 +681,15 @@ func _apply_step(step: Dictionary) -> void:
 			_give_ball_to(step["team"])
 			drive = Drive.new(step["ball_on"])
 			drive.ball_x = step["ball_x"]
+			drive.after_fair = step.get("fair", false)
+			drive.free_only = step.get("free_only", false)
 			arrival = step.get("why", "")
+			_huddle()
+			_set_state(State.PLAY_CALL)
+		"kickoff":
+			_give_ball_to(step["team"])
+			drive = Drive.new_kickoff(step["ball_on"])
+			arrival = "kick_from_" + String(step["why"])
 			_huddle()
 			_set_state(State.PLAY_CALL)
 		_:
@@ -674,6 +747,8 @@ func step(dt: float) -> void:
 			_pre_snap_defense()
 			if input.flip_pressed():
 				flip_play()
+			if kicking != null:
+				_ready_kick(dt)
 			_make_line_calls()
 			if state_t > 0.6 and input.snap_pressed():
 				want_snap = true
@@ -753,24 +828,49 @@ func _line_up_if_ready() -> void:
 		drive.ball_on = FC.PAT_SPOT
 	play = GoalLine.adapt(pending_play, drive.ball_on, drive.ball_x)
 	def_called = pending_def
+	if play.unit == "" and def_called.unit != "":
+		def_called = _same_defense()     # the kicking team never came on, so neither do they
+	if play.unit != "":
+		_take_sides(true)
 	# A defense sets its strong side to the offense's, whichever way that is.
 	_def_turned = pending_play.flipped
 	def_overlay.clear()
 	_lay_defense()
 	if not pending_play.is_special():
 		last_play = pending_play
-	last_def = pending_def
+	if def_called.unit == "":
+		last_def = def_called
 	_setup_play()
 	if tempo != "":
 		_send_from(from, _where_they_are())
 	_set_state(State.PRE_SNAP)
 
 
-func _set_kicker(on: bool) -> void:
-	if on == _kicker_in or not off_team.roster.has(FC.KICKER):
-		return
-	_kicker_in = on
-	qb.redress(off_team.roster[FC.KICKER if on else "QB"])
+## Sends a kicking unit on for one play, or with "" for both sides puts
+## everybody back where he belongs.
+func _dress(unit: String, def_unit: String) -> void:
+	var want := {}
+	if unit != "" and off_team.roster.has(FC.KICKER):
+		var men := SpecialTeams.men(off_team, unit, FC.OFF_ROLES)
+		for role: String in men:
+			want[off_by_role[role]] = men[role]
+		if play.id == "special.fake_punt_pass":
+			want[qb] = SpecialTeams.who_can_throw(men["QB"])
+	if def_unit != "":
+		var men := SpecialTeams.men(def_team, def_unit, FC.DEF_ROLES)
+		for role: String in men:
+			want[def_by_role[role]] = men[role]
+	for p: Player in _dressed.keys():
+		if not want.has(p):
+			p.redress((off_team if p.is_offense else def_team).roster[p.home_role], p.home_role)
+			_dressed.erase(p)
+	for p: Player in want:
+		var home: PlayerData = (off_team if p.is_offense else def_team).roster[p.home_role]
+		p.redress(want[p], SpecialTeams.place_of(off_team if p.is_offense else def_team, want[p]))
+		if want[p] == home:
+			_dressed.erase(p)
+		else:
+			_dressed[p] = true
 
 
 func _huddle() -> void:
@@ -780,7 +880,9 @@ func _huddle() -> void:
 	returning = false
 	chaser = null
 	_restore_roles()
-	_set_kicker(false)
+	kicking = null
+	_dress("", "")
+	_take_sides(drive.is_kickoff or drive.free_only)
 	los_z = FieldGeo.z_from_yards(drive.ball_on)
 	ball_x = drive.ball_x
 	var centre := Vector3(ball_x, 0.0, minf(los_z + 7.0, FC.GOAL_Z + FC.END_DEPTH - 3.0))
@@ -857,7 +959,7 @@ func _setup_play() -> void:
 	kept = false
 	pitch_to = null
 	want_snap = false
-	_set_kicker(play.is_kick())
+	_dress(play.unit, def_play.unit)
 
 	for role: String in play.positions:
 		var pl: Player = off_by_role[role]
@@ -867,6 +969,11 @@ func _setup_play() -> void:
 			st = "stance3"
 		elif role == "QB":
 			st = "stance_qb" if wp.z < los_z + 3.0 else "stance2"
+		if play.unit != "":
+			# With the line backed up against his own goal the kicker cannot
+			# stand as far behind it as he would like.
+			wp = FieldGeo.clamp_to_field(wp, 0.8)
+			st = _kick_stance(role, st)
 		pl.reset_for_play(wp, 0.0, st)
 	for role: String in play.assign:
 		var pl: Player = off_by_role[role]
@@ -888,7 +995,9 @@ func _setup_play() -> void:
 	pre = PreSnap.new(self)
 	ball.place(Vector3(ball_x, 0.13, los_z))
 	user = null
-	if play.kind == "pass":
+	if play.unit != "":
+		pass                     # nobody has a ring under him: it would tell a fake from the kick
+	elif play.kind == "pass":
 		user = qb
 	elif play.kind == "run":
 		user = runner
@@ -896,11 +1005,14 @@ func _setup_play() -> void:
 		user = qb
 	carrier = null
 	returning = false
-	kick = {}
+	kicking = KickPlay.new(self) if play.unit != "" else null
+	user_manual = false
 	chaser = null
 	chaser_manual = false
 	if chase_provider() != null:
 		chaser = def_by_role.get(chase_role, def_by_role["MLB"])
+		if def_play.unit != "":
+			chaser = def_by_role[SpecialTeams.STARTS_AS.get(def_play.id, SpecialTeams.RETURNER)]
 	phase = Phase.DEAD
 	time = 0.0
 	events.clear()
@@ -924,7 +1036,7 @@ func _setup_play() -> void:
 
 func _def_spot(v: Vector2) -> Vector3:
 	var wp := FieldGeo.clamp_to_field(Vector3(ball_x + v.x, 0.0, los_z - v.y), 1.5)
-	wp.z = minf(wp.z, los_z - 0.8)
+	wp.z = minf(wp.z, los_z - (KickPlay.FREE_AT if play.free else 0.8))     # a fair catch kick is given ten yards
 	return wp
 
 
@@ -1179,7 +1291,7 @@ func _line_note(text: String) -> void:
 
 ## True while the quarterback may change the protection or a route.
 func can_call() -> bool:
-	return state == State.PRE_SNAP and play != null and play.kind == "pass"
+	return state == State.PRE_SNAP and play != null and play.kind == "pass" and play.unit == ""
 
 
 ## True while the person on offense is holding the ratings button at the line.
@@ -1343,7 +1455,7 @@ func _remake_brains() -> void:
 ## Two receivers trade jobs when that saves them running the width of the field,
 ## and so do two defenders. The throw button goes with the job.
 func flip_play() -> bool:
-	if state != State.PRE_SNAP or play == null or play.is_kick() or pre.started or pre.busy():
+	if state != State.PRE_SNAP or play == null or play.is_special() or pre.started or pre.busy():
 		return false
 	want_snap = false
 	called = called.mirrored()
@@ -1459,8 +1571,15 @@ func snap() -> void:
 	for p: Player in defense:
 		p.down = los_z - p.position.z <= RushFront.ON_LINE + 0.01
 	var c: Player = off_by_role["C"]
-	var d := FieldGeo.hdist(qb.position, c.position)
-	ball.home_to(qb, c.position + Vector3(0, 0.3, 0), 0.1 + d * 0.06)
+	if kicking != null and not play.is_kick():
+		kicking.stage = KickPlay.Stage.DONE      # it was never going to be one
+	if play.teed:
+		ball.place(kicking.spot())
+	elif play.free:
+		ball.give(qb)
+	else:
+		var to: Player = off_by_role[play.snap_to] if play.snap_to != "" else qb
+		ball.home_to(to, c.position + Vector3(0, 0.3, 0), 0.1 + FieldGeo.hdist(to.position, c.position) * 0.06)
 	if not play.is_kick():
 		_roll_snap()
 		_set_press()
@@ -1475,6 +1594,10 @@ func snap() -> void:
 	if def_input != null:
 		def_input.reset()
 	user = null
+	if play.is_kick():
+		kicking.begin()
+		if play.teed or play.free:
+			_kick_phase()
 	_felt.clear()
 	_start_tally()
 	keys.start(self)
@@ -1498,24 +1621,26 @@ func _pre_snap_defense() -> void:
 			return a.position.x < b.position.x
 		return a.position.z > b.position.z)
 	chaser = order[posmod(order.find(chaser) + by, order.size())]
-	chase_role = chaser.home_role
+	if def_play.unit == "":
+		chase_role = chaser.home_role
 
 
 # ---------------------------------------------------------------- live play
 
 func _step_live(dt: float) -> void:
 	time += dt
-	if rules != null:
-		rules.tick(dt, drive)
+	if rules != null and (not drive.is_kickoff or (kicking != null and kicking.touched)):
+		rules.tick(dt, drive)          # a kickoff takes no time until somebody has it
 	catch_grace = maxf(0.0, catch_grace - dt)
 
 	match phase:
 		Phase.SNAP:
 			if ball.t >= ball.T:
-				ball.give(qb)
+				ball.give(off_by_role[play.snap_to] if play.snap_to != "" else qb)
 				if play.is_kick():
-					phase = Phase.KICK
-					kick_at = time + (1.1 if play.kind == "punt" else 0.7)
+					_kick_phase()
+				elif play.snap_to != "":
+					_set_carrier(off_by_role[play.snap_to], false)
 				elif play.kind == "spike":
 					phase = Phase.SPIKE
 					kick_at = time + SPIKE_AT
@@ -1551,7 +1676,10 @@ func _step_live(dt: float) -> void:
 				_call_catch(input.catch_pressed())
 				_step_air()
 		Phase.KICK:
-			_step_kick()
+			kicking.step(dt)
+		Phase.RETURN:
+			if kicking != null:
+				kicking.watch_return()
 		Phase.SPIKE:
 			if time > kick_at:
 				_spike()
@@ -1562,10 +1690,17 @@ func _step_live(dt: float) -> void:
 	_control_chaser(dt)
 	keys.sample(self, dt)
 	for p: Player in players:
-		if p == user or (p == chaser and chaser_manual) or p.act != Player.Act.FREE:
+		if (p == user and p != ball_hawk()) or (p == chaser and chaser_manual) or p.act != Player.Act.FREE:
+			continue
+		if _sold(p):
 			continue
 		p.brain.tick(p, self, dt)
-	BlockSystem.update(self, dt)
+	if kicked_away():
+		ReturnBlocks.update(self, dt)
+	else:
+		BlockSystem.update(self, dt)
+		if phase == Phase.KICK:
+			ReturnBlocks.update(self, dt)      # only the men holding up the ones on the outside
 	_watch_rush()
 	_watch_fits()
 	for p: Player in players:
@@ -1857,10 +1992,30 @@ func _control_user(_dt: float) -> void:
 	var ip := ball_provider()
 	if ip == null or user == null or user.act != Player.Act.FREE:
 		return
-	var mv := ip.move_vector()
+	var mv := _stick(ip)
 	var dir := Vector3(mv.x, 0.0, -mv.y).limit_length(1.0)
 	var top := user.top_speed()
 	var sprint := ip.sprint_held()
+
+	if phase == Phase.KICK:
+		if kicking.stage == KickPlay.Stage.HELD:
+			# On the run with it, before he has kicked it: with no stick he
+			# rolls out by himself.
+			user.face_dir = Vector3.ZERO
+			if dir.length() >= 0.15:
+				user_manual = true
+			if user_manual:
+				user.want_vel = dir * top * (1.0 if sprint else 0.8)
+			elif kicking.how == "rugby":
+				user.want_vel = Vector3(1.0, 0.0, -0.25).normalized() * top * 0.72
+			else:
+				user.want_vel = Vector3.ZERO
+				user.face_dir = Vector3(0, 0, -1)
+		elif dir.length() >= 0.15 or user_manual:
+			user_manual = true
+			user.face_dir = Vector3.ZERO
+			user.want_vel = dir * top * (1.0 if sprint else 0.85)
+		return
 
 	if phase == Phase.QB:
 		# The right stick is the pocket: small steps with his eyes downfield,
@@ -1922,6 +2077,8 @@ func _control_user(_dt: float) -> void:
 			user.want_vel = user.vel
 		else:
 			user.want_vel = dir * top * (1.0 if sprint else 0.85)
+		if kicking != null and returning and ip.knee_pressed() and kicking.kneel():
+			return
 		if catch_grace <= 0.0:
 			var mvreq := ip.carrier_move()
 			if mvreq != Player.Move.NONE:
@@ -1955,9 +2112,24 @@ func _control_chaser(dt: float) -> void:
 		_ball_player = null
 	if chaser == null or chaser.act != Player.Act.FREE:
 		return
-	var mv := cp.move_vector()
+	var mv := _stick(cp)
 	var dir := Vector3(mv.x, 0.0, -mv.y).limit_length(1.0)
 	var moving := dir.length() >= 0.15
+	if phase == Phase.KICK and kicking.stage != KickPlay.Stage.HELD:
+		# A kick on its way down: he gets under it, or waves for a fair catch.
+		if chaser == kicking.returner and cp.fair_catch_pressed():
+			kicking.signal_fair()
+		if moving:
+			chaser_manual = true
+		if chaser_manual:
+			chaser.steps = ""
+			chaser.want_vel = dir * chaser.top_speed() * (1.0 if cp.sprint_held() else 0.85) if moving else Vector3.ZERO
+			chaser.face_dir = Vector3.ZERO if moving else Vector3(0, 0, 1)
+		return
+	if kicking != null and play.unit != "" and (phase == Phase.KICK or phase == Phase.SNAP) and cp.block_jump_pressed():
+		chaser_manual = true
+		chaser.start_jump("swat")
+		kicking.jumper = chaser
 	var air := ball.state == Ball.S.PASS
 	# The same buttons mean one thing with the ball in the air and another
 	# with a runner to bring down.
@@ -2061,27 +2233,158 @@ func _spike() -> void:
 	_end_play("incomplete", ball.position)
 
 
-## Punt, field goal or extra point: the kicker holds the snap for a beat, then
-## the ball is flown to wherever KickResolver says it goes.
-func _step_kick() -> void:
-	if ball.state == Ball.S.HELD:
-		if time < kick_at:
-			return
-		var from := qb.position + Vector3(0.0, 0.3, -0.6)
-		if play.kind == "punt":
-			kick = KickResolver.punt(qb.data, los_z, ball_x, rng)
-		else:
-			kick = KickResolver.place_kick(qb.data, drive.ball_on, from, rng)
-		ball.throw_pass(from, kick["target"], kick["time"], null, qb)
-		qb.play_timed("throw", 0.4)
-		_note("%s kicked: %s" % [play.kind, kick])
-	elif ball.state == Ball.S.PASS and ball.t >= ball.T:
-		var spot := ball.land_point
-		ball.go_loose()
-		if play.kind == "punt":
-			_end_play("punt", spot)
-		else:
-			_end_play("fg_good" if kick["good"] else "fg_miss", spot)
+# ------------------------------------------------------------------ kicks
+
+func _kick_stance(role: String, usual: String) -> String:
+	if play.unit in ["fg"] and role == "QB":
+		return "hold"
+	if play.teed and play.kind == "kickoff":
+		return "idle"
+	if role == "QB" or (play.unit == "fg" and role == "RB"):
+		return "idle"
+	return usual
+
+
+## Before the snap: aiming it, and changing it into the fake that starts out
+## looking just the same.
+func _ready_kick(dt: float) -> void:
+	if kicking.aiming():
+		kicking.turn(input.kick_aim(self), dt)
+	var to := input.fake_pressed()
+	if to != "" and not play.free:
+		fake_kick(to)
+
+
+## Switches a kick at the line to its fake, "run" or "pass", or back again if
+## that is what it already is. Nobody moves, and nothing says so on screen.
+func fake_kick(to: String) -> bool:
+	if state != State.PRE_SNAP or play.unit not in ["punt", "fg"] or want_snap:
+		return false
+	var set_of := "punt" if play.unit == "punt" else "fg"
+	var next: PlayData = specials["fake_%s_%s" % [set_of, to]]
+	if play.id == next.id:
+		next = pending_play if pending_play != null and pending_play.is_kick() else specials["punt" if set_of == "punt" else ("pat" if drive.is_try else "field_goal")]
+	var aimed := kicking.aim
+	play = next
+	called = play
+	_dress(play.unit, def_play.unit)
+	for role: String in play.assign:
+		var pl: Player = off_by_role[role]
+		pl.brain = null
+	_remake_brains()
+	for role: String in FC.OL_ROLES:
+		var pl: Player = off_by_role[role]
+		pl.brain = _make_off_brain(pl, play.assign[role])
+	run_aim_x = play.aim_x
+	kicking = KickPlay.new(self)
+	kicking.aim = aimed
+	return true
+
+
+## True for a defender who still takes a fake for the kick it looks like. A
+## rusher goes for where the ball would be kicked, and anybody else waits.
+func _sold(d: Player) -> bool:
+	if play.unit == "" or play.is_kick() or d.is_offense or returning:
+		return false
+	var seen: float = {"special.punt_safe": FAKE_WARY, "special.punt_return": FAKE_FIELD}.get(def_play.id, FAKE_SEEN)
+	if time > seen + (99 - d.data.play_recognition) * FAKE_STEP:
+		return false
+	var b := d.brain as DefenderBrain
+	d.face_dir = Vector3(0, 0, 1)
+	if b == null or b.kind != DefenderBrain.Kind.RUSH:
+		d.want_vel = Vector3.ZERO
+	else:
+		var spot := Vector3(ball_x, 0.0, los_z + (KickResolver.SPOT if play.unit == "fg" else 11.0))
+		d.want_vel = Steering.flat(spot - d.position).normalized() * d.top_speed() * 0.8
+	return true
+
+
+## The kicker has the ball, or is on his way to it.
+func _kick_phase() -> void:
+	phase = Phase.KICK
+	user = qb if play.moves else null
+	user_manual = false
+
+
+## True from the moment a kick is in the air until the play is over, however
+## it is being run.
+func kicked_away() -> bool:
+	return kicking != null and play.is_kick() and kicking.stage in [KickPlay.Stage.AWAY, KickPlay.Stage.LOOSE, KickPlay.Stage.RUN] and (returning or phase == Phase.KICK)
+
+
+## The man under a kick for the kicking side whom a person could take over, as
+## long as he has not: he runs by himself until then.
+func ball_hawk() -> Player:
+	return user if phase == Phase.KICK and kicking.stage != KickPlay.Stage.HELD and not user_manual else null
+
+
+## A person's stick, turned round when he is looking the other way.
+func _stick(who: InputProvider) -> Vector2:
+	return -who.move_vector() if turned() and is_human(who) else who.move_vector()
+
+
+## True when the camera is behind the receiving team instead: one person,
+## waiting for a kick.
+func turned() -> bool:
+	if kicking == null or play.unit in ["fg", "drop"] or state not in [State.PRE_SNAP, State.LIVE, State.POST_PLAY]:
+		return false
+	return is_human(def_input) and not is_human(input) and def_play.unit in ["punt_return", "kick_return", "hands"] and def_play.id != "special.punt_block"
+
+
+## A kick is in the air. A person on the receiving side has the man under it;
+## one on the kicking side has whoever will get there first.
+func under_kick(back: Player) -> void:
+	user = null
+	user_manual = false
+	if is_human(input):
+		for o: Player in offense:
+			if o != kicking.kicker and (user == null or FieldGeo.hdist(o.position, ball.land_point) < FieldGeo.hdist(user.position, ball.land_point)):
+				user = o
+	if chase_provider() != null:
+		chaser = back
+		chaser_manual = false
+
+
+## The kicker has run over the line with it instead of kicking it.
+func keep_kick() -> void:
+	_set_carrier(qb, false)
+
+
+## Somebody on the kicking side has picked up a kick that was blocked behind
+## the line. It is still his side's down.
+func pick_up(p: Player) -> void:
+	_set_carrier(p, true)
+
+
+## The receiving side has the ball and is off with it.
+func start_return(p: Player) -> void:
+	returning = true
+	phase = Phase.RETURN
+	carrier = p
+	run_declared_at = time
+	run_declared_fast = true
+	catch_grace = 0.2
+	last_broken_t = -10.0
+	var wall := kicking.blocked_by == null
+	for o: Player in offense:
+		o.steps = ""
+		if not (o.brain is KickBrains.Cover):
+			o.release_block()
+			o.brain = KickBrains.Cover.new() if wall else PursuitBrain.new()
+	for d: Player in defense:
+		d.steps = ""
+		if d != p and not (d.brain is KickBrains.Wall):
+			d.release_block()
+			d.brain = KickBrains.Wall.new() if wall else EscortBrain.new()
+	p.release_block()
+	chaser = null
+	chaser_manual = false
+	user = null
+	if ball_provider() != null:
+		user = p
+	else:
+		p.brain = ReturnerBrain.new()
+	_note("%s brings it back from the %.0f" % [p.role, FieldGeo.yards_from_z(p.position.z)])
 
 
 func is_pressured() -> bool:
@@ -2509,11 +2812,13 @@ func _check_score() -> void:
 
 func _check_tackles() -> void:
 	var c := ball.holder
-	if c == null or ball.state != Ball.S.HELD or phase == Phase.KICK:
+	if c == null or ball.state != Ball.S.HELD or (phase == Phase.KICK and kicking.stage != KickPlay.Stage.HELD):
 		return
 	if c.is_offense == returning:
 		return          # the ball is with the side that is not meant to have it
-	var in_pocket := c == qb and phase == Phase.QB
+	if phase == Phase.KICK and (kicking.swinging() or (kicking.placed() and time < KickPlay.TOO_LATE)):
+		return          # it is on its way down to the ground: they are after the ball, not him
+	var in_pocket := c == qb and (phase == Phase.QB or (phase == Phase.KICK and user != qb))
 	for d: Player in tacklers():
 		if d.act != Player.Act.FREE or d.tackle_cd > 0.0:
 			continue
@@ -2623,7 +2928,7 @@ func _spot_in_play(spot: Vector3, at: Vector3) -> Vector3:
 
 func _check_bounds() -> void:
 	var c := ball.holder
-	if c == null or ball.state != Ball.S.HELD or c.is_offense == returning or phase == Phase.KICK:
+	if c == null or ball.state != Ball.S.HELD or c.is_offense == returning or (phase == Phase.KICK and kicking.stage != KickPlay.Stage.HELD):
 		return
 	if absf(c.position.x) >= FC.HALF_WIDTH or absf(c.position.z) >= FC.GOAL_Z + FC.END_DEPTH:
 		_end_play("oob", c.position)
@@ -2935,7 +3240,10 @@ func _end_play(how: String, spot: Vector3) -> void:
 	res.play_name = play.name
 	res.play_kind = play.kind
 	res.how = how
-	if returning:
+	res.free_kick = play.free
+	if kicking != null and play.is_kick() and kicking.fill(res, how, spot):
+		pass
+	elif returning:
 		res.type = "interception"
 		res.returned = true
 		res.end_yards = drive.ball_on
@@ -2945,6 +3253,8 @@ func _end_play(how: String, spot: Vector3) -> void:
 	else:
 		_fill_result(res, how, spot)
 		_tally_run(res)
+	if kicking != null:
+		kicking.stage = KickPlay.Stage.DONE
 	phase = Phase.DEAD
 	user = null
 	chaser = null
@@ -2972,18 +3282,6 @@ func _fill_result(res: PlayResult, how: String, spot: Vector3) -> void:
 			res.end_yards = drive.ball_on
 			res.end_x = spot.x
 			res.return_end = FieldGeo.yards_from_z(spot.z)
-		"punt":
-			res.type = "punt"
-			res.how = "kick"
-			res.end_yards = FieldGeo.yards_from_z(spot.z)
-			res.end_x = spot.x
-			res.kick_dist = minf(res.end_yards, 100.0) - drive.ball_on
-		"fg_good", "fg_miss":
-			res.type = "pat" if play.kind == "pat" else "field_goal"
-			res.how = "kick"
-			res.good = how == "fg_good"
-			res.kick_dist = kick.get("dist", 0.0)
-			res.end_yards = drive.ball_on
 		_:
 			res.end_yards = FieldGeo.yards_from_z(spot.z)
 			res.end_x = spot.x
@@ -2997,12 +3295,22 @@ func _fill_result(res: PlayResult, how: String, spot: Vector3) -> void:
 				res.type = "run"
 
 
+## Whoever has just scored on a kick shows it.
+func _cheer(res: PlayResult, words: Array[String]) -> Array[String]:
+	if res.points > 0:
+		for p: Player in (defense if last_outcome == "return_td" else offense):
+			if p.act == Player.Act.FREE:
+				p.celebrate = true
+	return words
+
+
 ## The banner for a finished play, as [title, subtitle].
 func _describe(res: PlayResult) -> Array[String]:
 	var title := ""
 	var sub := ""
 	var g := int(floor(absf(res.gain) + 0.5))
-	var kd := int(floor(res.kick_dist + 0.5))
+	if kicking != null and play.is_kick() and (res.ending != "" or res.type in ["field_goal", "pat"]):
+		return _cheer(res, kicking.words(res))
 	match last_outcome:
 		"touchdown":
 			title = "TOUCHDOWN!"
@@ -3027,19 +3335,10 @@ func _describe(res: PlayResult) -> Array[String]:
 			title = "TURNOVER ON DOWNS"
 		"safety":
 			title = "SAFETY"
-		"punt":
-			title = "PUNT"
-			sub = "Touchback" if res.end_yards >= 100.0 else "%d yards" % kd
-		"field_goal":
-			title = "FIELD GOAL IS GOOD"
-			sub = "%d yards" % kd
-		"missed_fg":
-			title = "NO GOOD"
-			sub = "%d-yard field goal missed" % kd
 		"try_good":
-			title = "EXTRA POINT IS GOOD" if res.type == "pat" else "TWO-POINT TRY IS GOOD"
+			title = "TWO-POINT TRY IS GOOD"
 		"try_failed":
-			title = "NO GOOD" if res.type == "pat" else "TRY FAILED"
+			title = "TRY FAILED"
 		_:
 			match res.type:
 				"incomplete":

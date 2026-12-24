@@ -688,3 +688,110 @@ static func stand_in(spot: Vector2) -> String:
 static func _package_name(pkg: Dictionary) -> String:
 	var n := String(pkg.get("name", ""))
 	return "its stunt" if n == "" else n
+
+
+# ------------------------------------------------------------- against a kick
+
+## The calls that are only for kicks. They are offered when one is likely, and
+## kept out of `all()`.
+static func special_teams() -> Dictionary:
+	return {
+		"punt_return": punt_return(), "punt_block": punt_block(), "punt_safe": punt_safe(),
+		"fg_block": fg_block(), "fg_safe": fg_safe(),
+		"kick_return": kick_return(), "hands": hands_team(),
+	}
+
+
+static func _special(name: String, id: String, unit: String, blurb: String, positions: Dictionary) -> DefPlayData:
+	var p := DefPlayData.new()
+	p.id = id
+	p.name = name
+	p.formation = "Special teams"
+	p.unit = unit
+	p.blurb = blurb
+	p.positions = positions
+	for role: String in positions:
+		p.place[role] = DefPlayData.PLACE_SPOT
+		p.assign[role] = _zone(positions[role], (positions[role] as Vector2).y > 12.0, 8.0)
+	return p
+
+
+const DEEP := 43.0               # yards back the man waiting for a punt stands
+
+
+## A few men rush to keep the punter honest, two hold up the ones on the
+## outside, and the rest drop back to block.
+static func punt_return() -> DefPlayData:
+	var p := _special("Punt Return", "special.punt_return", "punt_return", "Hold them up and set up a wall for the return.", {
+		"DE1": Vector2(-4.9, 0.9), "DT1": Vector2(-1.4, 0.9), "DT2": Vector2(1.4, 0.9), "DE2": Vector2(5.0, 0.9),
+		"WLB": Vector2(-6.6, 3.0), "MLB": Vector2(0.0, 5.0), "SLB": Vector2(6.8, 3.0), "SS": Vector2(2.0, 11.0),
+		"CB1": Vector2(-17.5, 1.8), "CB2": Vector2(17.5, 2.4), "FS": Vector2(0.0, DEEP)})
+	_rush(p, FOUR_RUSH)
+	p.assign["CB1"] = _man("X")
+	p.assign["CB2"] = _man("Z")
+	return p
+
+
+## Eight men come, which leaves nobody to block for the return and nobody to
+## see a fake.
+static func punt_block() -> DefPlayData:
+	var p := _special("Punt Block", "special.punt_block", "punt_return", "Eight men after it. A fake will hurt.", {
+		"DE1": Vector2(-5.2, 0.9), "DT1": Vector2(-2.1, 0.9), "DT2": Vector2(2.1, 0.9), "DE2": Vector2(5.4, 0.9),
+		"WLB": Vector2(-6.8, 1.1), "MLB": Vector2(-0.7, 1.1), "SLB": Vector2(6.9, 1.1), "SS": Vector2(0.7, 1.1),
+		"CB1": Vector2(-17.5, 3.0), "CB2": Vector2(17.5, 3.0), "FS": Vector2(0.0, DEEP)})
+	_rush(p, {"DE1": -3, "DT1": -2, "DT2": 2, "DE2": 3, "WLB": -4, "MLB": -1, "SLB": 4, "SS": 1})
+	p.assign["CB1"] = _man("X")
+	p.assign["CB2"] = _man("Z")
+	return p
+
+
+static func punt_safe() -> DefPlayData:
+	var p := _special("Punt Safe", "special.punt_safe", "punt_return", "Play it as if they will run or throw, with one man back.", {
+		"DE1": Vector2(-4.9, 0.9), "DT1": Vector2(-1.4, 0.9), "DT2": Vector2(1.4, 0.9), "DE2": Vector2(5.0, 0.9),
+		"WLB": Vector2(-4.5, 4.5), "MLB": Vector2(0.0, 5.0), "SLB": Vector2(4.8, 4.5), "SS": Vector2(0.0, 12.0),
+		"CB1": Vector2(-17.5, 6.0), "CB2": Vector2(17.5, 6.0), "FS": Vector2(0.0, DEEP)})
+	_rush(p, FOUR_RUSH)
+	p.assign["CB1"] = _man("X")
+	p.assign["CB2"] = _man("Z")
+	p.assign["SLB"] = _man("Y")
+	p.assign["WLB"] = _man("H")
+	p.assign["SS"] = _zone(Vector2(0.0, 13.0), true, 12.0)
+	return p
+
+
+static func fg_block() -> DefPlayData:
+	var p := _special("Kick Block", "special.fg_block", "fg_block", "Everybody up the middle and off the ends. A fake will hurt.", {
+		"DE1": Vector2(-3.5, 0.9), "DT1": Vector2(-0.7, 0.9), "DT2": Vector2(0.7, 0.9), "DE2": Vector2(3.5, 0.9),
+		"WLB": Vector2(-5.0, 0.9), "MLB": Vector2(0.0, 3.5), "SLB": Vector2(5.0, 0.9), "SS": Vector2(-2.1, 0.9),
+		"CB1": Vector2(-7.0, 0.9), "CB2": Vector2(7.0, 0.9), "FS": Vector2(0.0, 8.0)})
+	_rush(p, {"DE1": -3, "DT1": -1, "DT2": 1, "DE2": 3, "WLB": -4, "SLB": 4, "SS": -2, "CB1": -5, "CB2": 5})
+	return p
+
+
+static func fg_safe() -> DefPlayData:
+	var p := _special("Kick Safe", "special.fg_safe", "fg_block", "Rush with five and watch for a fake.", {
+		"DE1": Vector2(-4.9, 0.9), "DT1": Vector2(-1.4, 0.9), "DT2": Vector2(1.4, 0.9), "DE2": Vector2(4.9, 0.9),
+		"WLB": Vector2(-6.0, 3.5), "MLB": Vector2(0.0, 1.0), "SLB": Vector2(6.0, 3.5), "SS": Vector2(5.0, 7.0),
+		"CB1": Vector2(-8.0, 3.0), "CB2": Vector2(8.0, 3.0), "FS": Vector2(-3.0, 10.0)})
+	_rush(p, {"DE1": -3, "DT1": -2, "DT2": 2, "DE2": 3, "MLB": 1})
+	p.assign["CB1"] = _man("H")
+	p.assign["CB2"] = _man("Z")
+	p.assign["WLB"] = _man("X")
+	p.assign["SLB"] = _man("Y")
+	p.assign["SS"] = _zone(Vector2(7.0, 6.0), false, 8.0)
+	p.assign["FS"] = _zone(Vector2(0.0, 13.0), true, 14.0)
+	return p
+
+
+static func kick_return() -> DefPlayData:
+	return _special("Kick Return", "special.kick_return", "kick_return", "One man back to run it out behind the rest.", {
+		"DE1": Vector2(-16.0, 13.0), "DT1": Vector2(-8.0, 12.0), "DT2": Vector2(8.0, 12.0), "DE2": Vector2(16.0, 13.0), "MLB": Vector2(0.0, 12.0),
+		"WLB": Vector2(-13.0, 28.0), "SLB": Vector2(13.0, 28.0), "CB1": Vector2(-5.0, 31.0), "CB2": Vector2(5.0, 31.0),
+		"SS": Vector2(7.0, 52.0), "FS": Vector2(-1.0, 63.0)})
+
+
+static func hands_team() -> DefPlayData:
+	return _special("Hands Team", "special.hands", "hands", "The surest hands up close, for an onside kick.", {
+		"DE1": Vector2(-18.0, 11.5), "DT1": Vector2(-9.0, 10.6), "DT2": Vector2(3.0, 10.6), "DE2": Vector2(18.0, 11.5), "MLB": Vector2(8.0, 10.6),
+		"WLB": Vector2(12.5, 10.8), "SLB": Vector2(-2.0, 14.0), "CB1": Vector2(6.0, 15.5), "CB2": Vector2(12.0, 16.0),
+		"SS": Vector2(19.0, 17.0), "FS": Vector2(0.0, 46.0)})

@@ -80,6 +80,12 @@ func _ready() -> void:
 	_tempo = TempoPrompt.new()
 	_tempo.game = game
 	root.add_child(_tempo)
+	var meter := KickView.new()
+	meter.game = game
+	root.add_child(meter)
+	var aim := KickAim.new()
+	aim.game = game
+	game.get_parent().add_child.call_deferred(aim)
 
 	var people := humans()
 	if people.size() >= 2:
@@ -396,9 +402,9 @@ func _on_play_ended(title: String, sub: String) -> void:
 	_banner_t = 2.4
 	var col := Color.WHITE
 	match game.last_outcome:
-		"touchdown", "field_goal", "try_good":
+		"touchdown", "field_goal", "try_good", "kick_td", "return_td", "recovered":
 			col = Color(1.0, 0.86, 0.25)
-		"interception", "turnover_downs", "safety", "missed_fg", "try_failed":
+		"interception", "turnover_downs", "safety", "missed_fg", "try_failed", "blocked_kick", "return_safety":
 			col = Color(1.0, 0.42, 0.38)
 		"first_down":
 			col = Color(0.55, 0.95, 0.60)
@@ -480,8 +486,18 @@ func _announce_arrival() -> void:
 			text = "KICKOFF: touchback"
 		"free_kick":
 			text = "Free kick after the safety"
-		"downs", "interception", "punt", "missed_fg", "touchback":
+		"kick_from_kickoff":
+			text = "%s kick off" % game.off_team.nickname
+		"kick_from_free_kick":
+			text = "%s kick off from their 20 after the safety" % game.off_team.nickname
+		"kick_out":
+			text = "Out of bounds: %s ball at the %s" % [game.off_team.nickname, FieldGeo.yard_line_text(game.drive.ball_on)]
+		"downs", "interception", "punt", "missed_fg", "touchback", "kick_return", "recovered", "blocked_kick":
 			text = "%s ball" % game.off_team.nickname
+			if game.drive.free_only:
+				text = "No time left, but %s may still kick from the spot of the fair catch" % game.off_team.nickname
+			elif game.drive.after_fair:
+				text += ". They may kick for three from here"
 		"try":
 			text = "%s: kick for one or play for two" % game.off_team.nickname
 	if text == "":
@@ -494,6 +510,8 @@ func _announce_arrival() -> void:
 
 
 func _down_short(r: PlayResult) -> String:
+	if r.type == "kickoff":
+		return "Kickoff"
 	var ord: String = ["1st", "2nd", "3rd", "4th"][clampi(r.down, 1, 4) - 1]
 	return "%s & %d at %s" % [ord, maxi(1, int(floor(r.to_go + 0.5))), FieldGeo.yard_line_text(r.start_yards)]
 
@@ -538,6 +556,30 @@ func _process(dt: float) -> void:
 		_hints[i].text = text
 
 
+## At the line in a kicking formation. A fake says exactly what the kick does.
+func _kick_hint(human: HumanInput) -> String:
+	var k := game.kicking
+	var snap := "Start the kick" if k.seems.teed or k.how == "place" else "Snap"
+	var line := "%s: Aim   ·   %s: %s" % [_g(human, "move"), _g(human, "snap"), snap]
+	if game.play.unit in ["punt", "fg"] and not k.seems.free:
+		line += "   ·   %s: Fake run   ·   %s: Fake pass" % [_g(human, "lb"), _g(human, "rb_line")]
+	return line + "   ·   %s: Pause" % _g(human, "pause")
+
+
+## With the kicker on the ball, or a kick on its way down.
+func _live_kick_hint(who: InputProvider, human: HumanInput) -> String:
+	var k := game.kicking
+	if k.stage == KickPlay.Stage.HELD:
+		if game.input == who:
+			var next: String = {KickMeter.Stage.WAIT: "Start the kick", KickMeter.Stage.POWER: "Set the power", KickMeter.Stage.ACCURACY: "Set the accuracy"}.get(k.meter.stage, "")
+			var line := "%s: %s" % [_g(human, "snap"), next] if next != "" else ""
+			return line + "   ·   %s: Run with it" % _g(human, "move") if k.seems.moves and next != "" else line
+		return "%s: Jump to block it   ·   %s: Switch" % [_g(human, "north"), _g(human, "east")]
+	if game.def_input == who and k.stage == KickPlay.Stage.AWAY and not k.at_goal():
+		return "%s: Fair catch   ·   %s: Move under it   ·   %s: Switch" % [_g(human, "north"), _g(human, "move"), _g(human, "east")]
+	return ""
+
+
 func _g(who: HumanInput, control: String) -> String:
 	return Glyphs.label(control, who.style())
 
@@ -565,12 +607,17 @@ func _hint_text(who: InputProvider) -> String:
 				if game.can_call():
 					return "%s%s: Snap   ·   %s: Protection   ·   %s: Hot route   ·   %s: Joker   ·   %s: Flip   ·   %s: Play art   ·   %s: Ratings" % [
 						tag, _g(human, "snap"), _g(human, "lb"), _g(human, "rb_line"), _g(human, "away"), _g(human, "flip"), _g(human, "art"), _g(human, "ratings")]
-				var kick := game.play != null and game.play.is_kick()
-				return "%s%s: Snap%s   ·   %s: Play art   ·   %s: Ratings   ·   %s: Pause" % [
-					tag, _g(human, "snap"), "" if kick else "   ·   %s: Flip" % _g(human, "flip"), _g(human, "art"), _g(human, "ratings"), _g(human, "pause")]
+				if game.kicking != null:
+					return tag + _kick_hint(human)
+				return "%s%s: Snap   ·   %s: Flip   ·   %s: Play art   ·   %s: Ratings   ·   %s: Pause" % [
+					tag, _g(human, "snap"), _g(human, "flip"), _g(human, "art"), _g(human, "ratings"), _g(human, "pause")]
 			if chasing:
 				return "%s%s: Pick your defender   ·   %s: Pause" % [tag, _g(human, "bumpers"), _g(human, "pause")]
 		FootballMatch.State.LIVE:
+			if game.phase == FootballMatch.Phase.KICK:
+				return tag + _live_kick_hint(who, human)
+			if on_ball and game.kicking != null and game.returning and game.carrier != null and game.carrier.position.z < -FC.GOAL_Z:
+				return "%s%s: Take a knee   ·   %s: Sprint out of it" % [tag, _g(human, "west"), _g(human, "sprint")]
 			if game.input == who and game.option_open() and not game.play.option.is_empty():
 				match game.play.option["kind"]:
 					"handoff":

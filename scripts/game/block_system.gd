@@ -9,6 +9,9 @@ const BREAK_DIST := 2.3
 const PASS_HOLD := 2.0           # seconds an even match lasts on a pass, and how
 const PASS_DRIVE := 1.3          # fast the rusher walks his blocker back meanwhile
 const CLEAN_WIN := 0.16           # how often a rusher simply beats his man at once
+const KICK_LEAST := 0.55          # in front of a kick a block lasts this much of that,
+const KICK_MOST := 2.6           # up to this much,
+const PUNT_HOLD := 0.6           # and less in front of a punter, with more room to get round in
 const JOIN_DIST := 1.5           # a double team: how close the second man has to be
 const DOUBLE_HELP := 16.0        # and what an ordinary one is worth, in rating points
 const SLIP := 0.10               # how often an even match gets by a lineman who comes to him
@@ -370,6 +373,9 @@ static func _roll_shed(o: Player, d: Player, run_ctx: bool, g: FootballMatch) ->
 			held = clampf(SPACE_HOLD + adv * SPACE_STEP, 0.6, 3.4)
 		held *= rng.randf_range(0.55, 1.5)
 		return held * RPO_HOLD if g.play.kind == "rpo" else held
+	if g.play.is_kick():
+		# Shoulder to shoulder, with nothing to do but not be moved.
+		return even_hold(o.data.pass_block - pass_skill(d)) * rng.randf_range(KICK_LEAST, KICK_MOST) * (PUNT_HOLD if g.play.kind == "punt" else 1.0)
 	var t := even_hold(o.data.pass_block - pass_skill(d)) * rng.randf_range(0.5, 1.5)
 	if rng.randf() < CLEAN_WIN:
 		t *= 0.35            # beaten off the ball

@@ -11,9 +11,14 @@ var line_to_gain := FC.DRIVE_START + 10.0
 var plays := 0
 var over := false
 # "touchdown", "turnover_downs", "interception", "safety", "punt", "field_goal",
-# "missed_fg", and for a try "try_good" or "try_failed"
+# "missed_fg", "kickoff", "blocked_kick", "recovered" (the kicking side has the
+# ball back), "kick_td", "return_td", "return_safety", and for a try "try_good"
+# or "try_failed"
 var outcome := ""
 var is_try := false               # the one play after a touchdown
+var is_kickoff := false           # one kick, from a tee
+var after_fair := false           # it began with a fair catch: until the next play they may kick for three from here
+var free_only := false            # time had run out when it was made, so that kick is all there is
 var log: Array[PlayResult] = []
 
 
@@ -27,6 +32,14 @@ func _init(start: float = FC.DRIVE_START) -> void:
 static func new_try() -> Drive:
 	var d := Drive.new(FC.TRY_SPOT)
 	d.is_try = true
+	d.line_to_gain = 100.0
+	return d
+
+
+## A kickoff, or the free kick after a safety.
+static func new_kickoff(from: float) -> Drive:
+	var d := Drive.new(from)
+	d.is_kickoff = true
 	d.line_to_gain = 100.0
 	return d
 
@@ -46,6 +59,8 @@ func yards_gained() -> float:
 func down_text() -> String:
 	if is_try:
 		return "Try"
+	if is_kickoff:
+		return "Kickoff"
 	var ord: String = ["1st", "2nd", "3rd", "4th"][clampi(down, 1, 4) - 1]
 	if goal_to_go():
 		return "%s & Goal" % ord
@@ -77,15 +92,13 @@ func apply(res: PlayResult) -> String:
 		out = _finish("try_good" if made else "try_failed")
 		res.outcome = out
 		return out
+	after_fair = false
 	match res.type:
 		"interception":
 			out = _finish("interception")
-		"punt":
+		"punt", "kickoff", "field_goal":
 			res.gain = 0.0
-			out = _finish("punt")
-		"field_goal":
-			res.gain = 0.0
-			out = _finish("field_goal" if res.good else "missed_fg")
+			out = _finish(_kicked(res))
 		"incomplete":
 			res.gain = 0.0
 			out = _next_down()
@@ -109,6 +122,22 @@ func apply(res: PlayResult) -> String:
 					out = _next_down()
 	res.outcome = out
 	return out
+
+
+## What a kick comes to.
+func _kicked(res: PlayResult) -> String:
+	match res.ending:
+		"return_td", "return_safety":
+			return res.ending
+		"own_safety":
+			return "safety"
+		"recovered":
+			return "kick_td" if res.end_yards >= 100.0 else "recovered"
+	if res.type == "field_goal":
+		if res.good:
+			return "field_goal"
+		return "blocked_kick" if res.blocked and res.ending not in ["", "no_good"] else "missed_fg"
+	return "blocked_kick" if res.blocked else res.type
 
 
 func _next_down() -> String:

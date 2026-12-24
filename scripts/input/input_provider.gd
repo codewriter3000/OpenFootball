@@ -119,6 +119,33 @@ func huddle_time(_g: FootballMatch) -> float:
 	return GameState.HUDDLE
 
 
+# ------------------------------------------------------------------ kicks
+
+## Turning the aim of a kick: -1 left to 1 right.
+func kick_aim(_g: FootballMatch) -> float:
+	return 0.0
+
+## The meter's button, on the tick it is pressed: start, power, accuracy.
+func kick_pressed(_g: FootballMatch) -> bool:
+	return false
+
+## At the line in a kicking formation: "run" or "pass" to make it a fake, else "".
+func fake_pressed() -> String:
+	return ""
+
+## Waiting for a kick: wave for a fair catch.
+func fair_catch_pressed() -> bool:
+	return false
+
+## With a kick in his own end zone: down on one knee.
+func knee_pressed() -> bool:
+	return false
+
+## Rushing a kick: jump with his hands up.
+func block_jump_pressed() -> bool:
+	return false
+
+
 # ------------------------------------------------------------------ defense
 
 ## True if this provider steers one defender itself. When false the whole

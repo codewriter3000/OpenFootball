@@ -13,9 +13,13 @@ const PLAY_CLOCK_STOPPED := 25.0 # and after anything else that has stopped the 
 const WARNING := 120.0           # the two-minute warning
 const TIMEOUTS := 3              # for each half,
 const OVERTIME_TIMEOUTS := 2     # and for each overtime period
-const KICKOFF_SPOT := 25.0
-const TOUCHBACK := 20.0
-const FREE_KICK_SPOT := 35.0     # where the ball comes out to after a safety
+const KICKOFF_SPOT := 25.0       # where the ball comes out to after a touchback on one,
+const TOUCHBACK := 20.0          # and after any other
+const KICK_FROM := 35.0          # a kickoff is made from here,
+const SAFETY_KICK_FROM := 20.0   # or from here after a safety
+const KICK_OUT := 25.0           # one that goes out of bounds comes back to this far past where it was made
+const FREE_KICK_RANGE := 72.0    # with no time left, a fair catch kick longer than this is not worth lining up for
+const FREE_KICK_SPOT := 35.0     # where the ball comes out to after a safety when kickoffs are not played
 const MISSED_FG_BACK := 7.0      # a missed kick is spotted where it was kicked
 const LAST_QUARTER := 4
 const OVERTIME := 5
@@ -30,6 +34,7 @@ var opening_receiver := 0
 var over := false
 var overtime := true             # level after four quarters: play an extra period
 var must_have_winner := false    # a playoff game: keep adding periods until someone scores
+var live_kickoffs := true        # false = every drive starts at the 25, with no kickoff to play
 var scoring: Array[String] = []  # one line per score, for the summaries
 
 var running := false             # between plays: the clock keeps going until the next snap
@@ -52,7 +57,9 @@ func _init(p_quarter_len: float = 300.0, receiver: int = 0) -> void:
 
 ## The first step of the game: the opening kickoff.
 func start() -> Dictionary:
-	return _kickoff_to(opening_receiver)
+	var step := _kickoff_to(opening_receiver)
+	poss = step["team"]
+	return step
 
 
 func margin(team: int) -> int:
@@ -174,7 +181,11 @@ func delay_of_game() -> void:
 	since_whistle = maxf(since_whistle, HUDDLE)
 
 
-func _kickoff_to(team: int) -> Dictionary:
+func _kickoff_to(team: int, from: float = KICK_FROM) -> Dictionary:
+	if live_kickoffs:
+		return {"kind": "kickoff", "team": 1 - team, "ball_on": from, "why": "kickoff" if from == KICK_FROM else "free_kick"}
+	if from != KICK_FROM:
+		return _takeover(team, FREE_KICK_SPOT, 0.0, "free_kick")
 	return {"kind": "drive", "team": team, "ball_on": KICKOFF_SPOT, "ball_x": 0.0, "why": "kickoff"}
 
 
@@ -214,13 +225,38 @@ func record(res: PlayResult, drive: Drive) -> String:
 			_add(o, 3, res, "%d-yard field goal" % int(floor(res.kick_dist + 0.5)))
 			_pending = _kickoff_to(d)
 		"missed_fg":
-			var spot := 100.0 - (res.start_yards - MISSED_FG_BACK)
+			var spot := 100.0 - (res.start_yards - (0.0 if drive.free_only or res.free_kick else MISSED_FG_BACK))
 			_pending = _takeover(d, maxf(spot, TOUCHBACK), -drive.ball_x, "missed_fg")
 		"punt":
-			if res.end_yards >= 100.0:
+			if res.end_yards >= 100.0 or res.ending == "touchback":
 				_pending = _takeover(d, TOUCHBACK, 0.0, "touchback")
 			else:
 				_pending = _takeover(d, 100.0 - res.end_yards, -res.end_x, "punt")
+			_pending["fair"] = res.fair
+		"kickoff":
+			if res.end_yards >= 100.0 or res.ending == "touchback":
+				_pending = _takeover(d, KICKOFF_SPOT, 0.0, "kickoff")
+			elif res.ending == "oob" and not res.muffed:
+				_pending = _takeover(d, 100.0 - (res.start_yards + KICK_OUT), 0.0, "kick_out")
+			else:
+				_pending = _takeover(d, 100.0 - res.end_yards, -res.end_x, "kick_return")
+			_pending["fair"] = res.fair
+		"recovered":
+			_pending = _takeover(o, res.end_yards, res.end_x, "recovered")
+		"blocked_kick":
+			if res.end_yards >= 100.0 or res.ending == "touchback":
+				_pending = _takeover(d, TOUCHBACK, 0.0, "touchback")
+			else:
+				_pending = _takeover(d, 100.0 - res.end_yards, -res.end_x, "blocked_kick")
+		"kick_td":
+			_add(o, 6, res, "recovery in the end zone")
+			_pending = {"kind": "try", "team": o}
+		"return_td":
+			_add(d, 6, res, "%s return" % ("blocked kick" if res.blocked else res.type.replace("_", " ")))
+			_pending = {"kind": "try", "team": d}
+		"return_safety":
+			_add(o, 2, res, "safety")
+			_pending = _kickoff_to(o, SAFETY_KICK_FROM)
 		"turnover_downs":
 			_pending = _takeover(d, 100.0 - drive.ball_on, -drive.ball_x, "downs")
 		"interception":
@@ -233,7 +269,7 @@ func record(res: PlayResult, drive: Drive) -> String:
 				_pending = _takeover(d, 100.0 - res.return_end, -res.end_x, "interception")
 		"safety":
 			_add(d, 2, res, "safety")
-			_pending = _takeover(d, FREE_KICK_SPOT, 0.0, "free_kick")
+			_pending = _kickoff_to(d, SAFETY_KICK_FROM)
 		_:
 			# Same team, next down. An incompletion always stops the clock; a
 			# runner going out of bounds only late in a half.
@@ -261,12 +297,16 @@ func next_step() -> Dictionary:
 		_pending = {}
 		poss = t["team"]
 		return t
+	if _period_done and _pending.get("fair", false) and ends_a_half() and 110.0 - float(_pending["ball_on"]) <= FREE_KICK_RANGE:
+		# Whoever makes a fair catch as time runs out may still kick for three.
+		_period_done = false
+		_pending["free_only"] = true
 	if _period_done:
 		_period_done = false
 		return _end_period()
 	var step := _pending
 	_pending = {}
-	if step.get("kind", "") == "drive":
+	if step.get("kind", "") in ["drive", "kickoff"]:
 		poss = step["team"]
 	return step if not step.is_empty() else {"kind": "down"}
 

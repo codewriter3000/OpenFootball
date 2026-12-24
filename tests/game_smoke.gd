@@ -47,6 +47,9 @@ var _release_keys: Array[Key] = []
 var _release_pad: Array[JoyButton] = []
 var _plays_before := 0
 var unplug := 0                # 0 not yet, 1 signalled, 2 resuming, 3 done
+var _kicked_off := false
+var _received := false
+var _metered := false
 var sub := 0                   # how far through a stage that takes several presses
 var off_pick: PlayData = null  # the cards the two players called
 var def_pick: DefPlayData = null
@@ -317,7 +320,11 @@ func _process(dt: float) -> bool:
 				_tap(KEY_ENTER)
 				_next("both players are in; pressed Enter on Start game")
 		5:
-			if game != null and _calling():
+			if game != null and not _kicked_off:
+				_kick_off()
+			elif game != null and _calling() and (game.drive.is_kickoff or game.drive.is_try):
+				_first_and_ten()
+			elif game != null and _calling():
 				_expect(game.rules != null, "a two-player game has no clock or score")
 				_expect(not menu.is_visible_in_tree(), "the menu is still showing over the game")
 				var a := game.controllers[0] as HumanInput
@@ -330,7 +337,7 @@ func _process(dt: float) -> bool:
 					_inside_half(n, "choosing a formation")
 				_expect(_on_card(_panel(off)) == "Singleback" and _on_card(_panel(def)) == "4-3 Base", "the first cards should be the first formations, are %s and %s" % [_on_card(_panel(off)), _on_card(_panel(def))])
 				_press(2, "right")
-				_next("kickoff; player %d has the ball. Gamepad pressed right" % off)
+				_next("after the kickoff player %d has the ball. Gamepad pressed right" % off)
 		6:
 			if stage_t > 0.3:
 				_expect(_panel(2).selected == 1, "the gamepad did not move its own cursor (at %d)" % _panel(2).selected)
@@ -441,7 +448,7 @@ func _process(dt: float) -> bool:
 				_next("defender is %s" % (game.chaser.role if game.chaser != null else "nobody (the play is over)"))
 		14:
 			if game.state != FootballMatch.State.LIVE:
-				_expect(game.play_log.size() == 1, "one play should be on the books, there are %d" % game.play_log.size())
+				_expect(game.play_log.size() == 2, "the kickoff and one play should be on the books, there are %d" % game.play_log.size())
 				_expect(game.rules.clock < game.rules.quarter_len, "the clock did not run during the play")
 				_next("play over: %s. Clock %s" % [game.last_result.summary(), game.rules.clock_text()])
 			elif stage_t > 40.0:
@@ -493,8 +500,12 @@ func _process(dt: float) -> bool:
 						_fail("the kick and the defense's call never lined up")
 						_next("gave up")
 		16:
+			_work_meter(off)
+			if game.kicking != null and game.kicking.meter.done():
+				_metered = true
 			if stage_t > 1.0 and (_calling() or game.state == FootballMatch.State.GAME_OVER):
 				_expect(game.play_log.size() > _plays_before, "the kick is not on the books")
+				_expect(_metered, "the meter was never finished")
 				_next("kick over: %s" % game.last_result.summary())
 			elif stage_t > 60.0:
 				_fail("the kick never ended")
@@ -616,7 +627,11 @@ func _process(dt: float) -> bool:
 				main.call("start", {"mode": "1p", "team": 0, "quarter": 120.0})
 				_next("menu is back; started 1 Player vs CPU")
 		29:
-			if game != null and _calling():
+			if game != null and not _received:
+				_receive()
+			elif game != null and _calling() and (game.drive.is_kickoff or game.drive.is_try):
+				_first_and_ten()
+			elif game != null and _calling():
 				var mine := game.controllers[0] as HumanInput
 				_expect(mine != null and mine.prefix == "", "the single player should use the shared controls")
 				_expect(game.controllers[1] is BotInput, "the other team should be the computer")
@@ -653,6 +668,98 @@ func _process(dt: float) -> bool:
 		_fail("timed out in stage %d" % stage)
 		return _finish()
 	return false
+
+
+## Works the kicking meter for whoever has the ball, as somebody watching it
+## would: start it, stop the power near the top and the marker in the middle.
+func _work_meter(player: int) -> void:
+	var k := game.kicking
+	if k == null or game.state != FootballMatch.State.LIVE or k.stage != KickPlay.Stage.HELD:
+		return
+	if not _release_keys.is_empty() or not _release_pad.is_empty() or not (k.placed() or game.ball.state == Ball.S.HELD):
+		return
+	var due: bool = {KickMeter.Stage.WAIT: true, KickMeter.Stage.POWER: k.meter.at >= 0.8, KickMeter.Stage.ACCURACY: k.meter.at >= -0.06}.get(k.meter.stage, false)
+	if due:
+		stage_t = 0.0
+		_press(player, "snap")
+
+
+## The kickoff that opens a game, with both of them pressing buttons.
+func _kick_off() -> void:
+	match sub:
+		0:
+			if _calling():
+				_who_has_the_ball()
+				_expect(_on_card(_panel(off)) == "Kick Deep" and _on_card(_panel(def)) == "Kick Return", "a game should open on a kickoff, the panels are on %s and %s" % [_on_card(_panel(off)), _on_card(_panel(def))])
+				_press(1, "confirm")
+				_step()
+		1:
+			if stage_t > 0.3:
+				_press(2, "confirm")
+				_step()
+		2:
+			if game.state == FootballMatch.State.PRE_SNAP and game.state_t > 0.7:
+				_expect(KickView.showing(game), "the kicking meter is not on the screen")
+				_expect(not game.turned(), "with two players the camera should stay where it is")
+				_press(off, "snap")
+				_step()
+			elif stage_t > 8.0:
+				_fail("the kickoff never lined up")
+				_next("gave up")
+		3:
+			_work_meter(off)
+			if game.state != FootballMatch.State.LIVE and not game.play_log.is_empty():
+				var m := game.kicking.meter
+				_expect(m.done() and m.power > 0.6 and m.verdict() in ["PERFECT", "GOOD"], "the presses did not set the meter: power %.2f, %s" % [m.power, m.verdict()])
+				notes.append("%.1fs  player %d kicked off, power %.2f, %s: %s" % [t, off, m.power, m.verdict().to_lower(), game.last_result.ending])
+				_kicked_off = true
+				sub = 0
+			elif game.time > 40.0:
+				_fail("the kickoff never ended")
+				_next("gave up")
+
+
+## One player waiting for the computer's kickoff: the camera is behind the man
+## who is to return it.
+func _receive() -> void:
+	match sub:
+		0:
+			if _calling() and game.is_human(game.input):
+				# The toss went the other way.
+				game.rules.poss = 1
+				game._apply_step({"kind": "kickoff", "team": 1, "ball_on": GameState.KICK_FROM, "why": "kickoff"})
+			elif _calling():
+				_expect(not game.is_human(game.input) and _on_card(_find(main, "pcs")[0]) == "Kick Return", "the person's team should be receiving")
+				_tap(KEY_ENTER)
+				_step()
+		1:
+			if game.state == FootballMatch.State.LIVE:
+				var cam: Node3D = main.get("camera")
+				_expect(game.turned() and game.chaser == game.kicking.returner, "the person should be the returner")
+				_expect(cam.position.z < game.kicking.returner.position.z, "and see it from behind him")
+				_expect(not KickView.showing(game), "the computer's meter is not for the person to see")
+				_step()
+			elif stage_t > 15.0:
+				_fail("the computer never kicked off")
+				_next("gave up")
+		2:
+			if game.returning and not held_keys.has(KEY_W):
+				_key(KEY_W, true)
+			if game.state != FootballMatch.State.LIVE:
+				_key(KEY_W, false)
+				notes.append("%.1fs  the computer kicked off: %s, returned %.0f yards" % [t, game.last_result.ending, game.last_result.return_yards])
+				_received = true
+				sub = 0
+			elif stage_t > 45.0:
+				_fail("the return never ended")
+				_next("gave up")
+
+
+## Wherever the kickoff left things, first and ten for whoever is to have it.
+func _first_and_ten() -> void:
+	if game.drive.is_kickoff or game.drive.is_try:
+		game.rules.poss = 0
+		game._apply_step({"kind": "drive", "team": 0, "ball_on": 25.0, "ball_x": 0.0, "why": "kickoff"})
 
 
 func _mid_field() -> void:

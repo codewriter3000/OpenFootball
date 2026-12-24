@@ -58,7 +58,7 @@ var arts: Array[PlayArt] = []
 var _items: Array = []
 var _pictures: Array = []        # a formation card's alignment as a play with no jobs, else null
 var _groups: Array[Dictionary] = []
-var _kicks: Array[PlayData] = []
+var _kicks: Array = []           # PlayData, or DefPlayData for the defense
 var _defense := false
 var flipped := false             # the plays are shown, and called, the other way round
 ## Where this person is on each side of the ball: [offense, defense].
@@ -260,9 +260,13 @@ func on_defense() -> bool:
 ## The kicks that can be called from this panel at the moment. They go first
 ## when they are on offer: on a try the extra point is the usual choice, and
 ## on fourth down they should not be hidden.
-func _offered() -> Array[PlayData]:
-	var none: Array[PlayData] = []
-	return none if on_defense() else game.offered_specials()
+func _offered() -> Array:
+	var out: Array = []
+	if on_defense():
+		out.append_array(game.offered_against())
+	else:
+		out.append_array(game.offered_specials())
+	return out
 
 
 ## The formations that come with the game, for one side of the ball.
@@ -280,6 +284,8 @@ func _grouped() -> Array[Dictionary]:
 	if book != null:
 		own = book.def_formations if defense else book.formations
 	var plays: Array = []
+	if game.only_kicks():
+		return []
 	if defense:
 		plays.append_array(game.allowed_calls(game.user_def_plays))
 	else:
@@ -295,7 +301,7 @@ func _situation() -> String:
 		parts.append("try")
 	if game.tempo == "no_huddle":
 		parts.append("no huddle")
-	for p: PlayData in _offered():
+	for p: Variant in _offered():
 		parts.append(p.id)
 	return ",".join(parts)
 
@@ -373,7 +379,7 @@ func go_to(it: Variant) -> bool:
 ## Moves this side's place to the card with that id. False when there is none.
 func _point_at(id: String) -> bool:
 	var side := int(_defense)
-	for p: PlayData in _kicks:
+	for p: Variant in _kicks:
 		if p.id == id:
 			_level[side] = Level.FORMATIONS
 			_card[side] = id
@@ -505,15 +511,17 @@ func _tag(it: Variant) -> String:
 	if it is Dictionary:
 		return count_text((it["plays"] as Array).size())
 	if it is DefPlayData:
-		return DefAssign.summary(it.assign)
+		return "Special teams" if it.unit != "" else DefAssign.summary(it.assign)
 	var p: PlayData = it
 	match p.kind:
 		"field_goal":
-			return "%d yards" % int(floor(KickResolver.kick_length(game.drive.ball_on) + 0.5))
+			return "%d yards" % int(floor(KickResolver.kick_length(game.drive.ball_on, p.free) + 0.5))
 		"pat":
 			return "1 point"
-		"punt":
+		"punt", "kickoff":
 			return "Special teams"
+	if p.unit != "":
+		return "Fake"
 	if game.drive != null and game.drive.is_try:
 		return "2 points"
 	return kind_label(p)
@@ -536,7 +544,7 @@ func flip() -> void:
 
 ## A play as it is shown and will be called.
 func _as_shown(p: PlayData) -> PlayData:
-	return p.mirrored() if flipped and not p.is_kick() else p
+	return p.mirrored() if flipped and not p.is_special() else p
 
 
 func _scroll_to_selected() -> void:
@@ -599,7 +607,7 @@ func _refresh() -> void:
 	if at_plays and open >= 0:
 		_trail.text = "%s   ·   %d of %d" % [_groups[open]["label"], open + 1, _groups.size()]
 	else:
-		_trail.text = "Pick a formation, then a play from it"
+		_trail.text = "Pick one" if game.only_kicks() else "Pick a formation, then a play from it"
 	if selected < _items.size():
 		var it: Variant = _items[selected]
 		# Where the cursor is, for the next time this side is here.
@@ -806,6 +814,8 @@ func _process(dt: float) -> void:
 		what = "NO HUDDLE: %s" % what
 	if game.drive.is_try and not _defense:
 		what = "EXTRA POINT OR GO FOR TWO"
+	if game.drive.is_kickoff:
+		what = "RECEIVE THE KICK" if _defense else "KICK OFF"
 	var tag := ""
 	if who is HumanInput and (who as HumanInput).label != "":
 		var team := game.def_team if _defense else game.off_team
@@ -813,7 +823,7 @@ func _process(dt: float) -> void:
 	if game.drive.is_try:
 		title.text = "%s%s" % [tag, what if not _defense else "DEFEND THE TRY"]
 	else:
-		title.text = "%s%s     %s at %s" % [tag, what, game.drive.down_text(), FieldGeo.yard_line_text(game.drive.ball_on)]
+		title.text = "%s%s     %s %s" % [tag, what, "from the" if game.drive.is_kickoff else game.drive.down_text() + " at", FieldGeo.yard_line_text(game.drive.ball_on)]
 
 	var locked := _locked()
 	_scroll.visible = not locked

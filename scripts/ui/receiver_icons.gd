@@ -45,7 +45,7 @@ func _showing() -> bool:
 	if not game.is_human(game.input) and game.is_human(game.def_input):
 		return false
 	if game.state == FootballMatch.State.PRE_SNAP:
-		return true
+		return game.play.unit == ""      # a fake gives nothing away at the line
 	if game.state != FootballMatch.State.LIVE:
 		return false
 	return game.phase in [FootballMatch.Phase.SNAP, FootballMatch.Phase.MESH, FootballMatch.Phase.OPTION, FootballMatch.Phase.QB]

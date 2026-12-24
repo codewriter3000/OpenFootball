@@ -49,6 +49,7 @@ var _press_at := -1.0           # seconds before the ball arrives that he will c
 var _line_called := false
 var _option := false        # keep it at the handoff, or pitch it now
 var _read := false          # it has made its read on this play
+var kicks: KickCaller = null    # his mind on a kick
 var _lane := 0              # the gap its runner is heading for (0 = he has not picked one)
 var _lane_t := 0.0          # and how long until he looks again
 
@@ -76,6 +77,8 @@ func tick(g: FootballMatch, dt: float) -> void:
 	_catch = FC.CATCH_NONE
 	match g.state:
 		FootballMatch.State.PRE_SNAP:
+			if g.input == self and g.kicking != null:
+				_kicks().plan(g)
 			_snap = g.input == self and g.state_t > 0.7 + think
 		FootballMatch.State.LIVE:
 			if g.phase == FootballMatch.Phase.AIR and g.input == self:
@@ -85,6 +88,10 @@ func tick(g: FootballMatch, dt: float) -> void:
 				return
 			if g.user == null or g.ball_provider() != self:
 				return
+			if g.phase == FootballMatch.Phase.KICK:
+				_mv = _kicks().run(g)
+				_sprint = _kicks().keep
+				return
 			if g.phase == FootballMatch.Phase.QB and g.kept:
 				_keeper(g)
 			elif g.phase == FootballMatch.Phase.QB:
@@ -92,6 +99,18 @@ func tick(g: FootballMatch, dt: float) -> void:
 			elif g.phase == FootballMatch.Phase.CARRIER:
 				_carrier(g, dt)
 
+
+func _kicks() -> KickCaller:
+	if kicks == null:
+		kicks = KickCaller.new(rng)
+	return kicks
+
+
+func kick_aim(g: FootballMatch) -> float:
+	return _kicks().turning(g) if g.input == self else 0.0
+
+func kick_pressed(g: FootballMatch) -> bool:
+	return _kicks().presses(g)
 
 func move_vector() -> Vector2:
 	return _mv
@@ -161,15 +180,23 @@ func pick_play(g: FootballMatch) -> PlayData:
 		return null
 	var p: PlayData = null
 	if g.rules != null:
+		if g.drive.is_kickoff:
+			return PlayCaller.pick_kickoff(g.specials, g.rules, rng)
+		if g.drive.after_fair and PlayCaller.wants_free_kick(g.drive, g.rules):
+			return g.specials["free_place"]
 		p = PlayCaller.pick_offense(g.allowed_plays(g.cpu_plays), g.specials, g.drive, g.rules, rng)
 	else:
 		p = g.plays[rng.randi() % g.plays.size()]
-	return p.mirrored() if not p.is_kick() and rng.randf() < FLIPS else p
+	return p.mirrored() if not p.is_special() and rng.randf() < FLIPS else p
 
 
 func pick_defense(g: FootballMatch) -> DefPlayData:
 	if g.state_t < think:
 		return null
+	if g.rules != null:
+		var against := PlayCaller.pick_against_kick(g.offered_against(), g.drive, g.rules, rng)
+		if against != null:
+			return against
 	return PlayCaller.pick_defense(g.allowed_calls(g.def_plays), g.def_team.scheme, g.drive, rng)
 
 

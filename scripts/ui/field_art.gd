@@ -29,7 +29,7 @@ func _ready() -> void:
 
 func _process(_dt: float) -> void:
 	var show := false
-	if game != null and game.state == FootballMatch.State.PRE_SNAP and game.play != null:
+	if game != null and game.state == FootballMatch.State.PRE_SNAP and game.play != null and game.play.unit == "":
 		show = game.input.show_art_held()
 		# The offense sees its own play for a moment as it comes to the line.
 		# Not when the computer has the ball and a person is defending: that

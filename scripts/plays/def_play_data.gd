@@ -39,6 +39,7 @@ var tech := {}        # role -> the technique he lines up in: "R3", "L2i", "5", 
 var fits := {}        # role -> {"kind", "gap", "take"}: a run fit chosen for him; a man not in it gets the usual one
 var place := {}       # role -> PLACE_SPOT or PLACE_MAN; a man not in it lines up by the rules in resolve()
 var stunt := {}       # the package laid over the call (see StuntPackage), or empty
+var unit := ""        # the men who come on for a kick (SpecialTeams.UNITS); "" = the defense
 var to_strength := false      # the front is set to the offense's strong side, not to the way its play was drawn
 
 
@@ -61,6 +62,7 @@ func copy() -> DefPlayData:
 	p.place = place.duplicate(true)
 	p.stunt = stunt.duplicate(true)
 	p.to_strength = to_strength
+	p.unit = unit
 	return p
 
 

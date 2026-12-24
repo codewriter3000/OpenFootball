@@ -1039,7 +1039,7 @@ func _game(seed_value: int, a: InputProvider = null, b: InputProvider = null) ->
 	g.post_time = 0.0
 	g.break_time = 0.0
 	g.rng.seed = seed_value
-	g.rules = GameState.new(300.0, 0)
+	g.rules = _rules(300.0, 0)
 	g.controllers[0] = a
 	g.controllers[1] = b
 	root.add_child(g)
@@ -1056,6 +1056,14 @@ func _spot(g: FootballMatch, ball_on: float, down: int, to_go: float = 10.0) -> 
 
 func _until_next_call(g: FootballMatch, plays: int) -> void:
 	_run(g, 40.0, func() -> bool: return g.play_log.size() >= plays and g.state != FootballMatch.State.LIVE and g.state != FootballMatch.State.POST_PLAY)
+
+
+## The rules without kickoffs to play: every drive starts at the 25. Kickoffs
+## have tests of their own in special_tests.gd.
+func _rules(quarter: float = 300.0, receiver: int = 0) -> GameState:
+	var gs := GameState.new(quarter, receiver)
+	gs.live_kickoffs = false
+	return gs
 
 
 func _kicker(power: int, acc: int) -> PlayerData:
@@ -1075,37 +1083,31 @@ func test_kick_odds() -> void:
 	_ok(KickResolver.max_range(_kicker(95, 85)) > KickResolver.max_range(k), "a stronger leg reaches further")
 	_ok(KickResolver.chance(_kicker(85, 95), 45.0) > KickResolver.chance(_kicker(85, 70), 45.0), "a more accurate kicker makes more")
 
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 4
-	var from := Vector3(0, 0.3, 0)
-	var made := 0
-	var sane := true
-	for i in 300:
-		var r := KickResolver.place_kick(k, 70.0, from, rng)       # 47 yards
-		var t: Vector3 = r["target"]
-		var through := absf(t.x) < KickResolver.POST_HALF and t.y > KickResolver.BAR_HEIGHT and t.z <= -(FC.GOAL_Z + FC.END_DEPTH) + 0.01
-		if r["good"]:
-			made += 1
-		if through != r["good"]:
-			sane = false
-	_ok(sane, "the ball goes through the posts exactly when the kick is good")
-	_ok(made > 150 and made < 280, "a 47-yarder is made most of the time (%d of 300)" % made)
-	var none := true
-	for i in 50:
-		if KickResolver.place_kick(k, 30.0, from, rng)["good"]:
-			none = false
-	_ok(none, "an 87-yard try is never good")
+	# Hit cleanly with the power it asks for, a place kick just clears the bar.
+	for far: float in [25.0, 40.0, 52.0]:
+		var from := Vector3(3.0, 0.13, KickPlay.POSTS_Z + far)
+		var yaw := atan2(-from.x, far)
+		var need := KickResolver.power_for(k, Vector2(from.x, far).length())
+		_ok(need < 1.0 and _at_posts(KickResolver.place_kick(k, from, yaw, minf(need + 0.03, 1.0), 0.0), from) == "good", "%d yards is good with enough behind it (%.2f)" % [int(far), need])
+		_ok(_at_posts(KickResolver.place_kick(k, from, yaw, need - 0.15, 0.0), from) == "short", "and short with too little")
+		_ok(_at_posts(KickResolver.place_kick(k, from, yaw, minf(need + 0.03, 1.0), 0.9), from) in ["wide", "short"], "and no good hit badly")
+	_ok(KickResolver.power_for(k, KickResolver.max_range(k) + 2.0) > 1.0, "past his range no power is enough")
+	_ok(KickResolver.power_for(k, 45.0, true) > KickResolver.power_for(k, 45.0), "a drop kick needs more")
 
-	var total := 0.0
-	var in_play := true
-	for i in 300:
-		var pn := KickResolver.punt(k, 20.0, 0.0, rng)
-		total += pn["dist"]
-		var t: Vector3 = pn["target"]
-		if pn["dist"] < 22.0 or pn["dist"] > 62.0 or absf(t.x) > FC.HALF_WIDTH or t.z < -(FC.GOAL_Z + FC.END_DEPTH):
-			in_play = false
-	_ok(in_play, "punts come down inside the stadium")
-	_ok(total / 300.0 > 38.0 and total / 300.0 < 50.0, "and average about 45 yards (%.1f)" % (total / 300.0))
+	for how: String in KickResolver.PUNTS:
+		var from := Vector3(0, 0.6, 0)
+		var full := KickResolver.long_kick(k, how, from, 0.0, 1.0, 0.0)
+		var soft := KickResolver.long_kick(k, how, from, 0.0, 0.3, 0.0)
+		var shank := KickResolver.long_kick(k, how, from, 0.0, 1.0, 1.0)
+		_ok(full["land"].z < soft["land"].z and full["time"] > soft["time"], "%s: more power is further and higher" % how)
+		_ok(shank["land"].z > full["land"].z + 5.0 and shank["land"].x > 5.0, "%s: a late shank is short and to the right" % how)
+		_ok(absf(KickResolver.long_kick(k, how, from, 0.3, 1.0, 0.0)["land"].x) > 8.0, "%s: and it goes where it is aimed" % how)
+
+
+## Where a kick crosses the line of the posts.
+func _at_posts(v: Vector3, from: Vector3) -> String:
+	var t := (KickPlay.POSTS_Z - from.z) / v.z
+	return KickResolver.at_the_posts(from.x + v.x * t, from.y + v.y * t - 0.5 * FC.GRAVITY * t * t)
 
 
 func test_try() -> void:
@@ -1121,7 +1123,7 @@ func test_try() -> void:
 	_ok(Drive.new_try().apply(_result("pat", 85.0)) == "try_failed", "a missed kick fails")
 
 	# Touchdown, kick, kickoff.
-	var gs := GameState.new(300.0, 0)
+	var gs := _rules(300.0, 0)
 	_ok(gs.start() == {"kind": "drive", "team": 0, "ball_on": 25.0, "ball_x": 0.0, "why": "kickoff"}, "the game opens with a kickoff to the 25")
 	var dr := Drive.new(25.0)
 	var td := _result("complete", 100.0)
@@ -1143,7 +1145,7 @@ func test_try() -> void:
 	_ok(step["kind"] == "drive" and step["team"] == 1 and step["ball_on"] == 25.0 and gs.poss == 1, "then the other team gets a kickoff")
 	_ok(gs.scoring.size() == 2, "both scores are written down")
 
-	gs = GameState.new(300.0, 0)
+	gs = _rules(300.0, 0)
 	t = Drive.new_try()
 	var two := _result("run", 100.0)
 	t.apply(two)
@@ -1160,7 +1162,7 @@ func _play_out(gs: GameState, dr: Drive, res: PlayResult, seconds: float = 0.0) 
 
 
 func test_game_clock() -> void:
-	var gs := GameState.new(300.0, 1)
+	var gs := _rules(300.0, 1)
 	gs.start()
 	_ok(gs.poss == 1 and gs.clock_text() == "5:00" and gs.quarter_text() == "1st", "starts at 5:00 of the 1st with the receiver on offense")
 	var dr := Drive.new(25.0)
@@ -1202,7 +1204,7 @@ func test_game_clock() -> void:
 
 
 func test_periods_and_overtime() -> void:
-	var gs := GameState.new(120.0, 0)
+	var gs := _rules(120.0, 0)
 	gs.start()
 	var dr := Drive.new(25.0)
 	gs.clock = 3.0
@@ -1241,7 +1243,7 @@ func test_periods_and_overtime() -> void:
 	_ok(gs.next_step()["kind"] == "over", "and stays ended")
 
 	# Level after four: overtime, first score wins.
-	gs = GameState.new(120.0, 1)
+	gs = _rules(120.0, 1)
 	gs.start()
 	gs.quarter = 4
 	gs.clock = 1.0
@@ -1258,21 +1260,21 @@ func test_periods_and_overtime() -> void:
 	step = _play_out(gs, dr, fg, 5.0)
 	_ok(step["kind"] == "over" and gs.score == [0, 3] and gs.winner() == 1, "any score ends it")
 
-	gs = GameState.new(120.0, 0)
+	gs = _rules(120.0, 0)
 	gs.quarter = GameState.OVERTIME
 	gs.clock = 1.0
 	step = _play_out(gs, Drive.new(40.0), _result("run", 44.0), 3.0)
 	_ok(step["kind"] == "over" and gs.winner() == -1, "nobody scoring in overtime is a tie")
 
 	# A touchdown in overtime ends it without a try.
-	gs = GameState.new(120.0, 0)
+	gs = _rules(120.0, 0)
 	gs.quarter = GameState.OVERTIME
 	step = _play_out(gs, Drive.new(80.0), _result("run", 100.0), 3.0)
 	_ok(step["kind"] == "over" and gs.score == [6, 0], "an overtime touchdown ends the game there")
 
 
 func test_scores_and_takeovers() -> void:
-	var gs := GameState.new(300.0, 0)
+	var gs := _rules(300.0, 0)
 	gs.start()
 
 	# Punt from the 30 that comes down at the other 30.
@@ -1351,7 +1353,7 @@ func test_scores_and_takeovers() -> void:
 
 
 func test_fourth_down_choice() -> void:
-	var gs := GameState.new(300.0, 0)
+	var gs := _rules(300.0, 0)
 	var d := Drive.new(20.0)
 	d.down = 4
 	_ok(PlayCaller.fourth_down(d, gs).kind == "punt", "deep in its own end the CPU punts")
@@ -1392,7 +1394,7 @@ func test_fourth_down_choice() -> void:
 	rng.seed = 2
 	var plays := OffensePlaybook.all()
 	var specials := OffensePlaybook.special_teams()
-	gs = GameState.new(300.0, 0)
+	gs = _rules(300.0, 0)
 	_ok(PlayCaller.pick_offense(plays, specials, Drive.new_try(), gs, rng).kind == "pat", "normally it kicks the extra point")
 	gs.quarter = 4
 	gs.clock = 60.0
@@ -1400,7 +1402,7 @@ func test_fourth_down_choice() -> void:
 	_ok(PlayCaller.pick_offense(plays, specials, Drive.new_try(), gs, rng).kind != "pat", "two down late it goes for two")
 	d = Drive.new(20.0)
 	d.down = 4
-	gs = GameState.new(300.0, 0)
+	gs = _rules(300.0, 0)
 	_ok(PlayCaller.pick_offense(plays, specials, d, gs, rng) == specials["punt"], "and the punt it calls is the real play")
 	d.down = 2
 	var kicks := 0
@@ -1419,7 +1421,8 @@ func test_punt_changes_possession() -> void:
 	var home := g.teams[0]
 	var away := g.teams[1]
 	_spot(g, 30.0, 4)
-	_ok(g.offered_specials() == [g.specials["punt"], g.specials["field_goal"]], "punt and field goal are offered on fourth down")
+	var offered := g.offered_specials()
+	_ok(g.specials["punt"] in offered and offered.all(func(p: PlayData) -> bool: return p.unit in ["punt", "fg", "drop"]), "the kicks are offered on fourth down")
 	g.call_play(g.specials["punt"])
 	_run(g, 2.0, func() -> bool: return g.state == FootballMatch.State.PRE_SNAP)
 	_ok(g.state == FootballMatch.State.PRE_SNAP and g.qb.data == home.roster[FC.KICKER], "the kicker comes on to punt")
@@ -1463,7 +1466,7 @@ func test_field_goals_and_extra_point() -> void:
 	g = _game(6)
 	g.off_team.roster[FC.KICKER].kick_acc = 99
 	g._apply_step({"kind": "try", "team": 0})
-	_ok(g.drive.is_try and g.offered_specials() == [g.specials["pat"]], "on a try the extra point is offered")
+	_ok(g.drive.is_try and g.specials["pat"] in g.offered_specials() and not g.specials["punt"] in g.offered_specials(), "on a try the extra point is offered")
 	g.call_play(g.specials["pat"])
 	_run(g, 2.0, func() -> bool: return g.state == FootballMatch.State.PRE_SNAP)
 	_near(g.drive.ball_on, FC.PAT_SPOT, "the kick is snapped from the 15")
@@ -3393,7 +3396,7 @@ func test_uniform_pattern() -> void:
 
 func test_overtime_options() -> void:
 	# Overtime switched off: level after four is a tie.
-	var gs := GameState.new(120.0, 0)
+	var gs := _rules(120.0, 0)
 	gs.overtime = false
 	gs.start()
 	gs.quarter = 4
@@ -3402,7 +3405,7 @@ func test_overtime_options() -> void:
 	_ok(step["kind"] == "over" and gs.over and gs.winner() == -1, "with overtime off a level game ends as a tie")
 
 	# A playoff game goes to overtime even so, and keeps going.
-	gs = GameState.new(120.0, 0)
+	gs = _rules(120.0, 0)
 	gs.overtime = false
 	gs.must_have_winner = true
 	gs.start()
@@ -3425,7 +3428,7 @@ func test_overtime_options() -> void:
 	_ok(step["kind"] == "over" and gs.winner() == 1, "the first score still wins")
 
 	# Without the flag one overtime period is all there is.
-	gs = GameState.new(120.0, 0)
+	gs = _rules(120.0, 0)
 	gs.start()
 	gs.quarter = GameState.OVERTIME
 	gs.clock = 1.0
@@ -4514,7 +4517,7 @@ func test_one_side_of_the_ball() -> void:
 		g.break_time = 0.0
 		g.replay = false
 		g.rng.seed = 17
-		g.rules = GameState.new(60.0, 0)
+		g.rules = _rules(60.0, 0)
 		if side == "offense":
 			g.controllers[0] = me
 			g.def_controllers[0] = BotInput.new()
@@ -4529,6 +4532,7 @@ func test_one_side_of_the_ball() -> void:
 		var wrong := 0
 		var mine := 0
 		var skipped := 0
+		var kicks := 0
 		me.confirm = true
 		for i in 60 * 60 * 30:
 			if g.state == FootballMatch.State.GAME_OVER:
@@ -4536,11 +4540,16 @@ func test_one_side_of_the_ball() -> void:
 			g.step(1.0 / 60.0)
 			var on: bool = g.input == me if side == "offense" else g.def_input == me
 			var should := g.poss == (0 if side == "offense" else 1)
+			if g.kicking != null and g.state != FootballMatch.State.GAME_OVER:
+				on = g.input == me or g.def_input == me      # his team's kicks are his, whichever side of them it is on
+				should = true
+				kicks += 1
 			wrong += int(on != should or (g.state != FootballMatch.State.GAME_OVER and g.skipping() == should))
 			mine += int(on)
 			skipped += int(g.skipping())
 		_ok(g.state == FootballMatch.State.GAME_OVER and g.stuck_plays == 0, "%s only: the game is played to the end" % side)
-		_ok(wrong == 0 and mine > 0 and skipped > 0, "%s only: they are on the field for that and nothing else (%d wrong)" % [side, wrong])
+		_ok(wrong == 0 and mine > 0 and skipped > 0, "%s only: they are on the field for that and the kicks and nothing else (%d wrong)" % [side, wrong])
+		_ok(kicks > 0, "and there were some")
 		_ok(g.people().size() == 1, "one person is playing")
 		me.confirm = false
 		_run(g, 3.0)
@@ -4922,8 +4931,7 @@ func test_ratings_shown() -> void:
 			_ok(c["ovr"] == Ratings.overall(p.data, Ratings.ROLE_POS[role]) and c["ovr"] > 50, "%s has an overall" % role)
 	var x: Player = g.off_by_role["X"]
 	_ok(RatingsOverlay.content(x, OffensePlaybook.slants())["lines"][1][1] == x.data.route_running, "and the number is his own")
-	var punt := PlayData.new()
-	punt.kind = "punt"
+	var punt := OffensePlaybook.punt()
 	_ok(RatingsOverlay.content(x, punt)["lines"].is_empty(), "a kick shows overalls only")
 
 	# Only while a person on offense holds the button before the snap.
@@ -9150,9 +9158,9 @@ func test_call_screen_levels() -> void:
 
 	# The kicks are called straight from the formations.
 	_spot(g, 60.0, 4)
-	_ok(off._sign() != off._signature and def._sign() == def._signature, "fourth down changes what the offense is offered, not the defense")
+	_ok(off._sign() != off._signature and def._sign() != def._signature, "fourth down changes what both sides are offered")
 	off.rebuild()
-	_ok(off.level() == forms and _card_names(off) == ["Punt", "Field Goal", "Singleback", "Shotgun", "Trips"] and off.selected == 0, "fourth down goes back to the formations, with the kicks in front of them %s" % [_card_names(off)])
+	_ok(off.level() == forms and _card_names(off).slice(0, 2) == ["Punt", "Field Goal"] and _card_names(off).slice(-3) == ["Singleback", "Shotgun", "Trips"] and off.selected == 0, "fourth down goes back to the formations, with the kicks in front of them %s" % [_card_names(off)])
 	_ok(off._items[0] is PlayData and off._tag(off._items[0]) == "Special teams" and off._tag(off._items[1]).ends_with("yards"), "as cards that say what they are")
 	_tap_panel(off, "designer_next")
 	_tap_panel(off, "confirm")
@@ -9168,7 +9176,7 @@ func test_call_screen_levels() -> void:
 	off.rebuild()
 	def.rebuild()
 	_ok(off.level() == forms and off._items[0] is PlayData and off._items[0].kind == "pat" and off.selected == 0 and off._tag(off._items[0]) == "1 point", "a try opens on the extra point")
-	_ok(def.level() == forms and _card_names(def)[def.selected] == "Big Nickel", "and takes the defense back to its fronts")
+	_ok(def.level() == forms and _card_names(def).slice(0, 2) == ["Kick Block", "Kick Safe"] and _card_names(def).has("Big Nickel"), "and the defense on its calls against a kick, in front of its fronts %s" % [_card_names(def)])
 	_ok(off.go_to(trips_mesh) and off._tag(off._items[off.selected]) == "2 points", "any other play is for two")
 	g.drive.is_try = false
 	off.rebuild()

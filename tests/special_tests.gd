@@ -75,6 +75,34 @@ class Hand extends InputProvider:
 	var timeout := false
 	var play: PlayData = null
 	var def: DefPlayData = null
+	var aim := 0.0
+	var kick := false
+	var fake := ""
+	var wave := false
+	var knee := false
+	var jump := false
+
+	func block_jump_pressed() -> bool:
+		return jump
+
+	func kick_aim(_g: FootballMatch) -> float:
+		return aim
+
+	func kick_pressed(_g: FootballMatch) -> bool:
+		var was := kick
+		kick = false
+		return was
+
+	func fake_pressed() -> String:
+		var was := fake
+		fake = ""
+		return was
+
+	func fair_catch_pressed() -> bool:
+		return wave
+
+	func knee_pressed() -> bool:
+		return knee
 
 	func manual_defense() -> bool:
 		return person
@@ -107,8 +135,9 @@ class Hand extends InputProvider:
 		return d
 
 
-## A full game with no window. Whoever is left out is the computer.
-func _game(seed_value: int, a: InputProvider = null, b: InputProvider = null, quarter: float = 300.0) -> FootballMatch:
+## A full game with no window. Whoever is left out is the computer. It opens
+## with a drive at the 25 unless it is to have `kickoffs`.
+func _game(seed_value: int, a: InputProvider = null, b: InputProvider = null, quarter: float = 300.0, kickoffs: bool = false) -> FootballMatch:
 	var g := FootballMatch.new()
 	g.visual = false
 	g.manual_step = true
@@ -116,6 +145,7 @@ func _game(seed_value: int, a: InputProvider = null, b: InputProvider = null, qu
 	g.break_time = 0.0
 	g.rng.seed = seed_value
 	g.rules = GameState.new(quarter, 0)
+	g.rules.live_kickoffs = kickoffs
 	g.controllers[0] = a
 	g.controllers[1] = b
 	root.add_child(g)
@@ -436,7 +466,7 @@ func test_kicks_late_in_a_half() -> void:
 	_ok(g.offered_specials().is_empty(), "no kicks on first down")
 	g.rules.quarter = 2
 	g.rules.clock = 110.0
-	_ok(g.offered_specials().size() == 2, "but in the last two minutes of a half they are there on any down")
+	_ok(g.offered_specials().size() > 2, "but in the last two minutes of a half they are there on any down")
 	g.rules.quarter = 3
 	_ok(g.offered_specials().is_empty(), "not of the third quarter")
 	_done(g)
@@ -473,3 +503,536 @@ func test_computer_and_the_clock() -> void:
 	_ok(PlayCaller.last_kick(d, gs), "before halftime they always are")
 	gs.quarter = 3
 	_ok(not PlayCaller.last_kick(d, gs) and PlayCaller.tempo(d, gs) == "", "and in the third quarter there is no hurry")
+
+
+# ---------------------------------------------------------------- the meter
+
+func test_kick_meter() -> void:
+	var m := KickMeter.new(85)
+	m.tick(1.0)
+	_ok(m.stage == KickMeter.Stage.WAIT and m.at == 0.0, "nothing moves before the first press")
+	m.press()
+	for i in 18:
+		m.tick(DT)
+	_near(m.at, 0.5, "the power bar takes 0.6 seconds to fill", 0.01)
+	m.press()
+	_ok(m.stage == KickMeter.Stage.ACCURACY and absf(m.power - 0.5) < 0.01 and m.at == -1.0, "the second press sets the power and starts the marker")
+	while m.at < 0.0:
+		m.tick(DT)
+	m.press()
+	_ok(m.done() and m.verdict() == "PERFECT" and m.miss() == 0.0, "the third, in the middle, is a perfect kick")
+
+	for side: float in [-1.0, 1.0]:
+		m = KickMeter.new(85)
+		m.stage = KickMeter.Stage.ACCURACY
+		m.at = 0.7 * side
+		m.press()
+		_ok(m.verdict() == ("EARLY" if side < 0.0 else "LATE") and signf(m.miss()) == side, "one stopped too %s misses to that side" % ("early" if side < 0.0 else "late"))
+	m = KickMeter.new(85)
+	m.press()
+	for i in 200:
+		m.tick(DT)
+	_ok(m.done() and m.power <= 0.3 and m.verdict() == "LATE", "left alone it takes itself, badly")
+
+	var best := KickMeter.new(99)
+	var worst := KickMeter.new(55)
+	_ok(best.perfect > worst.perfect * 1.5 and best.sweep > worst.sweep, "a more accurate kicker has a wider band and a slower marker")
+	_ok(KickMeter.new(85, 2.0).perfect < KickMeter.new(85).perfect, "and a harder kick a narrower one")
+	m = KickMeter.new(85)
+	var wide := m.perfect
+	m.stage = KickMeter.Stage.POWER
+	m.at = 0.98
+	m.press()
+	_ok(m.perfect < wide, "swinging too hard makes it narrower still")
+
+
+func test_uprights() -> void:
+	var bar := KickResolver.BAR_HEIGHT
+	for c: Array in [[0.0, 5.0, "good"], [2.8, 5.0, "good"], [-2.8, 5.0, "good"], [3.4, 5.0, "wide"], [-3.4, 9.0, "wide"], [0.0, 2.0, "short"], [3.08, 6.0, "post"], [-3.0, 6.0, "post"], [0.5, bar, "bar"]]:
+		_ok(KickResolver.at_the_posts(c[0], c[1]) == c[2], "%.2f across and %.2f up is %s" % [c[0], c[1], c[2]])
+
+
+# ------------------------------------------------------------------- kicks
+
+## Lines both teams up for a kick from `on`, ready for the snap.
+func _kick(g: FootballMatch, off: String, def: String, on: float, down: int = 4) -> KickPlay:
+	if g.specials[off].kind == "kickoff":
+		g.drive = Drive.new_kickoff(on)
+	else:
+		_spot(g, on, down)
+	g._huddle()
+	g._set_state(FootballMatch.State.PLAY_CALL)
+	g.call_play(g.specials[off])
+	g.call_defense(g.def_specials[def])
+	_run(g, 5.0, func() -> bool: return g.state == FootballMatch.State.PRE_SNAP)
+	return g.kicking
+
+
+## Kicks it with the meter stopped where the test wants it, and stops as soon
+## as the ball is in the air.
+func _hit(g: FootballMatch, power: float, err: float = 0.0, aim: float = 0.0) -> bool:
+	var k := g.kicking
+	if g.state == FootballMatch.State.PRE_SNAP:
+		g.snap()
+	k.aim = aim
+	k.meter.power = power
+	k.meter.err = err
+	k.meter.stage = KickMeter.Stage.DONE
+	if k.placed():
+		k._coming = true
+		k.kicker.brain = KickBrains.RunUp.new()
+	return _run(g, 5.0, func() -> bool: return k.stage != KickPlay.Stage.HELD)
+
+
+func _whistle(g: FootballMatch) -> PlayResult:
+	_run(g, 40.0, func() -> bool: return g.state != FootballMatch.State.LIVE)
+	return g.last_result
+
+
+## Everybody but these goes and stands where he is in nobody's way.
+func _clear(g: FootballMatch, but: Array[Player]) -> void:
+	var i := 0
+	for p: Player in g.players:
+		if p not in but:
+			p.release_block()
+			p.position = Vector3(-24.0 + (i % 11) * 1.5, 0.0, 44.0 + (i / 11) * 2.0)
+			p.vel = Vector3.ZERO
+			i += 1
+
+
+func test_a_person_kicks_a_field_goal() -> void:
+	var a := Hand.new()
+	var g := _game(3, a, Hand.new())
+	var k := _kick(g, "field_goal", "fg_safe", 75.0)
+	_ok(g.offered_specials().has(g.specials["drop_kick"]) and k.at_goal() and k.shows_meter(), "a field goal is lined up, with its meter")
+	_ok(k.kicker.data == g.off_team.roster[FC.KICKER] and g.qb.data == g.off_team.roster["QB"], "the kicker kicks and the quarterback holds")
+	a.snap = true
+	_run(g, 3.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+	a.snap = false
+	_ok(k.meter.stage == KickMeter.Stage.POWER, "the press that snaps it starts the meter")
+	var need := k.power_needed()
+	_run(g, 2.0, func() -> bool: return k.meter.at >= need + 0.04 or k.meter.stage != KickMeter.Stage.POWER)
+	a.kick = true
+	g.step(DT)
+	_run(g, 2.0, func() -> bool: return k.meter.at >= -0.02)
+	a.kick = true
+	g.step(DT)
+	_ok(k.meter.verdict() == "PERFECT", "stopped in the green")
+	var res := _whistle(g)
+	_ok(res.good and res.points == 3 and g.rules.score == [3, 0], "and it is good for three")
+	_near(res.kick_dist, 42.0, "from 42 yards", 0.6)
+	_done(g)
+
+
+func test_misses() -> void:
+	for c: Array in [[1.0, 0.0, 0.25, "wide"], [1.0, 0.5, 0.0, "wide"], [0.0, 0.0, 0.0, "short"]]:
+		var g := _game(3, Hand.new(), Hand.new())
+		var k := _kick(g, "field_goal", "fg_safe", 65.0)
+		_hit(g, c[0], c[1], c[2])
+		var res := _whistle(g)
+		if res.blocked:
+			_ok(false, "the kick in this test should not be blocked")
+		_ok(not res.good and res.outcome == "missed_fg" and k.verdict == c[3], "power %.1f, off %.1f, aimed %.2f: %s (%s)" % [c[0], c[1], c[2], c[3], k.verdict])
+		_ok(g.rules.next_step()["ball_on"] == 42.0, "and the other team has it where it was kicked")
+		_done(g)
+
+
+func test_off_the_upright() -> void:
+	for c: Array in [[3.0, true], [3.2, false]]:
+		var g := _game(3, Hand.new(), Hand.new())
+		var k := _kick(g, "field_goal", "fg_safe", 75.0)
+		_hit(g, 0.8)
+		g.ball.kick(Vector3(c[0], 6.0, KickPlay.POSTS_Z + 0.4), Vector3(0.0, 0.0, -20.0))
+		k._was = g.ball.position
+		var res := _whistle(g)
+		_ok(k.doink and res.good == c[1], "off the %s of the post is %s" % ["inside" if c[1] else "outside", "good" if c[1] else "no good"])
+		_done(g)
+
+
+func test_fakes_look_like_kicks() -> void:
+	for c: Array in [["punt", "fake_punt_run", "punt_safe", 45.0], ["punt", "fake_punt_pass", "punt_safe", 45.0], ["field_goal", "fake_fg_run", "fg_safe", 72.0], ["field_goal", "fake_fg_pass", "fg_safe", 72.0]]:
+		var g := _game(3, Hand.new(), Hand.new())
+		var real := _kick(g, c[0], c[2], c[3])
+		var spots := {}
+		for role: String in g.off_by_role:
+			spots[role] = (g.off_by_role[role] as Player).position
+		var looks := [real.at_goal(), real.is_punt(), real.yaw(), real.power_needed(), real.meter.perfect, real.shows_meter(), g.user, g.chaser]
+		var fake := _kick(g, c[1], c[2], c[3])
+		_ok(fake.fake and looks == [fake.at_goal(), fake.is_punt(), fake.yaw(), fake.power_needed(), fake.meter.perfect, fake.shows_meter(), g.user, g.chaser], "%s: the meter says what it says for the kick" % c[1])
+		var same := true
+		for role: String in spots:
+			same = same and FieldGeo.hdist(spots[role], (g.off_by_role[role] as Player).position) < 0.01
+		_ok(same, "%s: and everybody stands where he would" % c[1])
+		g.input.snap = true
+		_run(g, 3.0, func() -> bool: return g.state == FootballMatch.State.LIVE)
+		_run(g, 1.6, func() -> bool: return g.state != FootballMatch.State.LIVE)
+		_ok(g.state != FootballMatch.State.LIVE or g.phase != FootballMatch.Phase.KICK, "%s: but nothing is kicked" % c[1])
+		_done(g)
+
+
+func test_fake_at_the_line() -> void:
+	var a := Hand.new()
+	var g := _game(3, a, Hand.new())
+	for c: Array in [["punt", 40.0, "punt_return"], ["field_goal", 72.0, "fg_safe"]]:
+		_kick(g, c[0], c[2], c[1])
+		var where: Array = g.players.map(func(p: Player) -> Vector3: return p.position)
+		for to: String in ["run", "pass"]:
+			a.fake = to
+			g.step(DT)
+			_ok(g.play.id.ends_with("_" + to) and not g.play.is_kick() and g.kicking.fake, "%s: one button makes it a fake %s" % [c[0], to])
+		a.fake = "pass"
+		g.step(DT)
+		_ok(g.play.id == g.specials[c[0]].id and not g.kicking.fake, "and the same one again puts it back")
+		var still := true
+		for i in g.players.size():
+			still = still and FieldGeo.hdist(where[i], g.players[i].position) < 0.3
+		_ok(still, "nobody moves for it")
+	_done(g)
+
+
+func test_blocked_kicks() -> void:
+	# A hand in front of it.
+	var hits := [0, 0]
+	for i in 24:
+		var b := Hand.new()
+		var g := _game(20 + i, Hand.new(), b)
+		var k := _kick(g, "punt", "punt_return", 40.0)
+		g.snap()
+		_run(g, 3.0, func() -> bool: return g.ball.state == Ball.S.HELD)
+		var d: Player = g.def_by_role["DE1"]
+		d.release_block()
+		d.position = k.kicker.position + Vector3(0.0, 0.0, -1.2)
+		d.brain = Brain.new()
+		g.chaser = d
+		k.meter.power = 0.8
+		k.meter.stage = KickMeter.Stage.DONE
+		_run(g, 1.0, func() -> bool: return k.swinging())
+		b.jump = i % 2 == 1
+		_run(g, 2.0, func() -> bool: return k.stage != KickPlay.Stage.HELD or g.state != FootballMatch.State.LIVE)
+		_run(g, 0.4, func() -> bool: return k.stage != KickPlay.Stage.AWAY)
+		hits[i % 2] += int(k.blocked_by != null)
+		_done(g)
+	_ok(hits[0] >= 1 and hits[0] <= 8, "a man right in front of the kicker sometimes blocks it (%d of 12)" % hits[0])
+	_ok(hits[1] >= 9 and hits[1] > hits[0], "and a person who jumps as it is kicked usually does (%d of 12)" % hits[1])
+
+	# What becomes of it, by who gets it and where.
+	for c: Array in [[true, 6.0, "dead_behind", false], [true, -8.0, "downed", true], [false, 6.0, "down", true]]:
+		var g := _game(5, Hand.new(), Hand.new())
+		var k := _kick(g, "punt", "punt_return", 40.0)
+		_hit(g, 0.8)
+		var by: Player = g.off_by_role["C"] if c[0] else g.def_by_role["DE1"]
+		var foe: Player = g.def_by_role["DE1"] if c[0] else g.off_by_role["C"]
+		_clear(g, [by, foe])
+		k.blocked_by = g.def_by_role["DE1"]
+		k.stage = KickPlay.Stage.LOOSE
+		by.position = Vector3(0.0, 0.0, g.los_z + c[1])
+		foe.position = by.position + Vector3(1.5, 0.0, 0.0)
+		k._recover(by)
+		_ok(k.ending == c[2] and g.last_result.blocked == true, "blocked, and the %s has it %d yards %s the line: %s" % ["offense" if c[0] else "defense", absi(int(c[1])), "behind" if c[1] > 0.0 else "past", k.ending])
+		_ok((g.last_result.outcome == "blocked_kick") == c[3] and (c[3] or g.last_result.outcome == "turnover_downs"), "which gives it to the other team (%s)" % g.last_result.outcome)
+		_done(g)
+
+	# Picked up with nobody near, it is run in.
+	var g := _game(5, Hand.new(), Hand.new())
+	var k := _kick(g, "punt", "punt_return", 40.0)
+	_hit(g, 0.8)
+	var d: Player = g.def_by_role["DE1"]
+	_clear(g, [d])
+	k.blocked_by = d
+	k.stage = KickPlay.Stage.LOOSE
+	d.position = Vector3(20.0, 0.0, g.los_z + 5.0)
+	k._recover(d)
+	_ok(g.returning and g.carrier == d and k.stage == KickPlay.Stage.RUN, "with nobody near him he picks it up and runs")
+	d.position.z = FC.GOAL_Z + 0.5
+	var res := _whistle(g)
+	_ok(res.outcome == "return_td" and res.points == 6 and g.rules.score == [0, 6], "all the way")
+	_done(g)
+
+
+func test_kickoff_opens_the_game() -> void:
+	var g := _game(9, null, null, 300.0, true)
+	_ok(g.drive.is_kickoff and g.poss == 1 and g.only_kicks() and g.drive.ball_on == 35.0, "the team that does not receive kicks off from its 35")
+	_ok(g.offered_specials().size() == 3 and g.offered_against().size() == 2, "with three ways to do it, and two to be ready for it")
+	_run(g, 40.0, func() -> bool: return g.play_log.size() == 1 and g.state == FootballMatch.State.PLAY_CALL)
+	_ok(g.play_log[0].type == "kickoff" and g.players.size() == 22, "it is kicked")
+	_ok(not g.drive.is_kickoff and (g.poss == 0 or g.play_log[0].outcome == "recovered"), "and the other team has the ball")
+	_done(g)
+
+
+func test_where_kickoffs_end() -> void:
+	# Out of the back, and out of the side.
+	for c: Array in [[1.0, 0.0, 95, "touchback", 25.0], [1.0, 0.45, 85, "oob", 40.0]]:
+		var g := _game(4, Hand.new(), Hand.new(), 300.0, true)
+		g.off_team.roster[FC.KICKER].kick_power = c[2]
+		_kick(g, "kick_deep", "kick_return", 35.0)
+		_hit(g, c[0], 0.0, c[1])
+		if c[3] == "touchback":
+			_clear(g, [])
+		var res := _whistle(g)
+		_ok(res.ending == c[3], "aimed %.2f: %s (%s)" % [c[1], c[3], res.ending])
+		var step := g.rules.next_step()
+		_ok(step["kind"] == "drive" and step["ball_on"] == c[4] and step["team"] == 1 - g.poss or step["ball_on"] == c[4], "and they start at the %d" % int(c[4]))
+		_done(g)
+
+
+func test_safety_is_followed_by_a_kick() -> void:
+	var gs := GameState.new(300.0, 0)
+	var d := Drive.new(3.0)
+	var res := _result("run", -1.0)
+	_ok(_play_out(gs, d, res) == "" and gs.score == [0, 2], "two points")
+	var step := gs.next_step()
+	_ok(step["kind"] == "kickoff" and step["team"] == 0 and step["ball_on"] == 20.0, "and the team that gave them up kicks from its 20")
+
+
+func test_onside_kicks() -> void:
+	for c: Array in [[5.0, false, false], [11.0, false, true], [5.0, true, true]]:
+		var g := _game(4, Hand.new(), Hand.new(), 300.0, true)
+		var k := _kick(g, "onside", "hands", 35.0)
+		_hit(g, 0.6)
+		k.touched = c[1]
+		g.ball.position = Vector3(0.0, 0.3, k.from.z - c[0])
+		_ok(k._may_recover() == c[2], "%d yards, %s: the kicking side %s have it" % [int(c[0]), "touched" if c[1] else "untouched", "may" if c[2] else "may not"])
+		if c[2]:
+			var p: Player = g.off_by_role["X"]
+			_clear(g, [p])
+			p.position = Vector3(0.0, 0.0, g.ball.position.z)
+			k._recover(p)
+			_ok(g.last_result.outcome == "recovered", "and keeps it")
+			var step := g.rules.next_step()
+			_ok(step["kind"] == "drive" and step["team"] == 1 and g.poss == 1 and absf(step["ball_on"] - (35.0 + c[0])) < 0.6, "first and ten where he fell on it")
+		_done(g)
+
+
+func test_muffed_punt() -> void:
+	var g := _game(4, Hand.new(), Hand.new())
+	var k := _kick(g, "punt", "punt_return", 40.0)
+	_hit(g, 0.8)
+	var p: Player = g.off_by_role["X"]
+	p.release_block()
+	_clear(g, [p])
+	k.touched = true
+	k.muffed = true
+	k.stage = KickPlay.Stage.LOOSE
+	p.position = Vector3(2.0, 0.0, -30.0)
+	k._recover(p)
+	_ok(g.last_result.outcome == "recovered" and g.last_result.muffed, "a dropped punt belongs to whoever falls on it")
+	_near(g.rules.next_step()["ball_on"], 80.0, "where he does", 0.1)
+	_done(g)
+
+
+func test_punt_touchback_and_downed() -> void:
+	var g := _game(4, Hand.new(), Hand.new())
+	var k := _kick(g, "punt", "punt_return", 60.0)
+	_hit(g, 1.0)
+	_clear(g, [])
+	var res := _whistle(g)
+	_ok(res.ending == "touchback" and g.rules.next_step()["ball_on"] == 20.0, "over the goal line it comes out to the 20 (%s)" % res.ending)
+	_done(g)
+	g = _game(4, Hand.new(), Hand.new())
+	k = _kick(g, "punt", "punt_return", 60.0)
+	_hit(g, 0.5)
+	var o: Player = g.off_by_role["X"]
+	o.release_block()
+	_clear(g, [o])
+	g.ball.kick(Vector3(0.0, 0.3, -46.0), Vector3.ZERO)
+	g.ball.landed = 1
+	k._bounces = 1
+	o.position = Vector3(0.5, 0.0, -46.0)
+	res = _whistle(g)
+	_ok(res.ending == "downed", "one of his own men downs it (%s)" % res.ending)
+	_near(g.rules.next_step()["ball_on"], 4.0, "and they start there", 1.0)
+	_done(g)
+
+
+func test_fair_catch() -> void:
+	var b := Hand.new()
+	var g := _game(4, null, b)
+	var k := _kick(g, "punt", "punt_return", 30.0)
+	_hit(g, 0.7)
+	b.wave = true
+	g.step(DT)
+	b.wave = false
+	_ok(k.fair and k.returner == g.chaser, "the man under it waves")
+	var res := _whistle(g)
+	_ok(k.muffed or (res.fair and not res.returned and res.ending == "fair"), "and it is dead where he catches it (%s)" % res.ending)
+	_run(g, 5.0, func() -> bool: return g.state == FootballMatch.State.PLAY_CALL)
+	_ok(g.drive.after_fair and g.poss == 1, "his team has it")
+	_ok(g.offered_specials().slice(0, 2) == [g.specials["free_place"], g.specials["free_drop"]], "and may kick for three from there, on first down")
+	_spot(g, 70.0, 1)
+	g.call_play(g.specials["free_place"])
+	g.call_defense(g.def_specials["fg_safe"])
+	_run(g, 5.0, func() -> bool: return g.state == FootballMatch.State.PRE_SNAP)
+	var near := INF
+	for d: Player in g.defense:
+		near = minf(near, g.los_z - d.position.z)
+	_ok(near >= 9.5, "with everybody ten yards off (%.1f)" % near)
+	_near(g.kicking.spot().z, g.los_z, "from the spot itself", 0.1)
+	_hit(g, 0.9)
+	res = _whistle(g)
+	_ok(res.good and res.free_kick and res.points == 3, "it is good for three")
+	_near(res.kick_dist, 40.0, "from forty yards", 0.6)
+	_done(g)
+
+	# He may not be hit, and he may not run.
+	g = _game(4, null, Hand.new())
+	k = _kick(g, "kick_deep", "kick_return", 35.0)
+	_hit(g, 0.3)
+	_ok(not k.fair, "nobody has waved")
+	k.signal_fair()
+	_ok(k.fair, "a kickoff may be fair caught as well")
+	_done(g)
+
+
+func test_fair_catch_with_no_time_left() -> void:
+	for c: Array in [[2, 55.0, true], [4, 55.0, true], [2, 25.0, false], [1, 55.0, false]]:
+		var gs := GameState.new(300.0, 0)
+		gs.quarter = c[0]
+		gs.clock = 3.0
+		var d := Drive.new(20.0)
+		d.down = 4
+		var res := _result("punt", 100.0 - c[1], "kick")
+		res.fair = true
+		res.ending = "fair"
+		_play_out(gs, d, res, 5.0)
+		var step := gs.next_step()
+		_ok(step.get("free_only", false) == c[2], "quarter %d, caught at the %d with no time left: %s" % [c[0], int(c[1]), "one kick" if c[2] else "that is all"])
+		if c[2]:
+			var kick := Drive.new(c[1])
+			kick.free_only = true
+			_play_out(gs, kick, _result("field_goal", c[1], "kick"))
+			_ok(gs.next_step()["kind"] in ["break", "over"], "and then the period is over")
+
+
+func test_returns() -> void:
+	# A person's stick turns round with the camera, and he can take a knee.
+	var b := Hand.new()
+	var g := _game(4, b, null, 300.0, true)
+	var k := _kick(g, "kick_deep", "kick_return", 35.0)
+	_ok(g.turned(), "one person waiting for a kick sees it from behind his returner")
+	b.mv = Vector2(1.0, 0.5)
+	_ok(g._stick(b) == Vector2(-1.0, -0.5), "and his stick is turned round with it")
+	b.mv = Vector2.ZERO
+	_hit(g, 0.9)
+	_ok(g.chaser == k.returner, "he has the man under it")
+	k.returner.position = Vector3(0.0, 0.0, -FC.GOAL_Z - 5.0)
+	k.fielded = 105.0
+	g.ball.give(k.returner)
+	k.stage = KickPlay.Stage.RUN
+	k._came_out = false
+	g.start_return(k.returner)
+	_ok(g.user == k.returner and g.carrier == g.user, "and runs it back himself")
+	b.knee = true
+	g.step(DT)
+	_ok(g.state != FootballMatch.State.LIVE and g.last_result.ending == "touchback", "down on a knee in the end zone: a touchback")
+	_done(g)
+
+	# Two people share one screen, so it stays as it is.
+	g = _game(4, Hand.new(), Hand.new())
+	_kick(g, "punt", "punt_return", 35.0)
+	_ok(not g.turned(), "with two people it does not turn")
+	_done(g)
+
+	# Brought out and then carried back in, it is a safety.
+	b = Hand.new()
+	g = _game(4, b, null, 300.0, true)
+	k = _kick(g, "kick_deep", "kick_return", 35.0)
+	_hit(g, 0.9)
+	k.fielded = 97.0
+	k.returner.position = Vector3(0.0, 0.0, -FC.GOAL_Z + 2.0)
+	g.ball.give(k.returner)
+	k.stage = KickPlay.Stage.RUN
+	g.start_return(k.returner)
+	g.step(DT)
+	k.returner.position.z = -FC.GOAL_Z - 3.0
+	b.knee = true
+	g.step(DT)
+	_ok(g.state == FootballMatch.State.LIVE, "having come out he cannot take a knee")
+	g._end_play("tackle", k.returner.position)
+	_ok(g.last_result.outcome == "return_safety" and g.last_result.points == 2, "and going down in there is a safety")
+	_done(g)
+
+
+func test_rugby_punt() -> void:
+	var a := Hand.new()
+	var g := _game(4, a, Hand.new())
+	var k := _kick(g, "rugby", "punt_return", 40.0)
+	a.snap = true
+	_run(g, 3.0, func() -> bool: return g.state == FootballMatch.State.LIVE and g.ball.state == Ball.S.HELD)
+	a.snap = false
+	_ok(g.user == g.qb and g.qb.data == g.off_team.roster[FC.KICKER], "the punter has it and can run")
+	var x := g.qb.position.x
+	a.mv = Vector2(1.0, 0.0)
+	_run(g, 0.8, func() -> bool: return false)
+	_ok(g.qb.position.x > x + 2.0 and k.stage == KickPlay.Stage.HELD, "along the line, with the ball still his to kick")
+	k.meter.power = 0.7
+	k.meter.stage = KickMeter.Stage.DONE
+	_run(g, 1.0, func() -> bool: return k.stage != KickPlay.Stage.HELD)
+	_ok(k.stage == KickPlay.Stage.AWAY and k.from.x > x + 2.0, "kicked on the run, from where he had got to")
+	_done(g)
+
+	a = Hand.new()
+	g = _game(4, a, Hand.new())
+	k = _kick(g, "rugby", "punt_return", 40.0)
+	g.snap()
+	_run(g, 3.0, func() -> bool: return g.ball.state == Ball.S.HELD)
+	_clear(g, [g.qb])
+	a.mv = Vector2(0.0, 1.0)
+	_ok(_run(g, 6.0, func() -> bool: return g.phase == FootballMatch.Phase.CARRIER) and g.carrier == g.qb, "or he keeps it and runs over the line")
+	a.kick = true
+	g.step(DT)
+	_ok(k.stage == KickPlay.Stage.DONE, "after which he cannot kick it")
+	g.qb.position = Vector3(0.0, 0.0, g.los_z - 14.0)
+	g._end_play("tackle", g.qb.position)
+	_ok(g.last_result.type == "run" and g.last_result.outcome == "first_down", "and it is a run like any other")
+	_done(g)
+
+
+func test_drop_kick() -> void:
+	var g := _game(4, Hand.new(), Hand.new())
+	var k := _kick(g, "drop_kick", "fg_safe", 78.0)
+	_ok(k.how == "drop" and k.kicker == g.qb and k.at_goal(), "the kicker takes the snap himself")
+	_hit(g, clampf(k.power_needed() + 0.15, 0.0, 1.0))
+	var res := _whistle(g)
+	_ok(res.good and res.type == "field_goal" and res.points == 3, "a drop kick is worth three (%s)" % k.verdict)
+	_done(g)
+
+
+func test_who_is_on_the_field() -> void:
+	var g := _game(4, Hand.new(), Hand.new(), 300.0, true)
+	for c: Array in [["kick_deep", "kick_return", 35.0], ["onside", "hands", 35.0], ["punt", "punt_return", 40.0], ["field_goal", "fg_block", 70.0]]:
+		_kick(g, c[0], c[1], c[2])
+		for side: Array[Player] in [g.offense, g.defense]:
+			var who := {}
+			for p: Player in side:
+				who[p.data] = true
+			_ok(who.size() == 11, "%s against %s: nobody is on the field twice" % [c[0], c[1]])
+	var best := SpecialTeams.returner(g.def_team)
+	_kick(g, "punt", "punt_return", 40.0)
+	_ok(g.kicking.returner.data == g.def_team.roster[best], "the best returner is back for it")
+	_spot(g, 40.0, 1)
+	g._huddle()
+	g._set_state(FootballMatch.State.PLAY_CALL)
+	g.call_play(_named(g, "singleback.inside_zone"))
+	g.call_defense(DefensePlaybook.cover_3())
+	var home := true
+	for role: String in g.off_by_role:
+		home = home and (g.off_by_role[role] as Player).data == g.off_team.roster[role]
+	for role: String in g.def_by_role:
+		home = home and (g.def_by_role[role] as Player).data == g.def_team.roster[role]
+	_ok(home, "and afterwards everybody is back in his own place")
+	_done(g)
+
+
+func test_kicks_belong_to_the_person() -> void:
+	# In a franchise he may play only one side of the ball.
+	var me := Hand.new()
+	var g := _game(4)
+	g.def_controllers[0] = me
+	_spot(g, 40.0, 4)
+	g._huddle()
+	g._set_state(FootballMatch.State.PLAY_CALL)
+	g._take_sides(true)
+	_ok(g.input == me and not g.is_human(g.def_input), "a defender's team has its kicks run by him")
+	g._take_sides(false)
+	_ok(g.input != me, "and nothing else on offense")
+	_done(g)

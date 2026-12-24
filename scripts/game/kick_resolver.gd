@@ -1,16 +1,27 @@
 class_name KickResolver
 extends RefCounted
-## Punts and place kicks. There is no rush to beat and no return: the kicker's
-## ratings and the distance decide what happens, and the ball is then flown
-## there so it can be watched.
+## Where a kicked ball goes. The meter says how hard and how cleanly it was
+## hit, the kicker aims it, and his ratings say how far his best is. What comes
+## out is a flight; whether it is good, caught or run back is up to what
+## happens to the ball after that (see KickPlay).
 
 const POST_HALF := 3.08          # half the gap between the uprights
 const BAR_HEIGHT := 3.33
-
+const POST_THICK := 0.16         # a ball whose middle comes this close to a post or the bar hits it
+const SPOT := 7.0                # a place kick is made this far behind the line
+const FREE_EXTRA := 10.0         # a fair catch kick is made from the line itself: only the end zone is added
+const SHORT := 0.45              # a place kick with no power behind it still has this much of his range
+const LOW := 33.0                # degrees: a place kick hit with everything he has comes out this low,
+const HIGH := 40.0               # and one with little behind it this high
+const PLACE_WIDE := 15.0         # degrees off line for a place kick hit as badly as can be,
+const PUNT_WIDE := 24.0          # a punt
+const OFF_WIDE := 16.0           # and a kickoff
+const SHANK := 0.55              # the share of its length the worst hit loses
+const DROP_RANGE := 0.86         # a drop kick goes this much as far as a place kick
 
 ## Yards from the line of scrimmage a place kick has to travel.
-static func kick_length(ball_on: float) -> float:
-	return 100.0 - ball_on + FC.KICK_EXTRA
+static func kick_length(ball_on: float, free: bool = false) -> float:
+	return 100.0 - ball_on + (FREE_EXTRA if free else FC.KICK_EXTRA)
 
 
 ## The longest kick this kicker can make at all.
@@ -18,7 +29,8 @@ static func max_range(k: PlayerData) -> float:
 	return 40.0 + k.kick_power * 0.24
 
 
-## Probability that a place kick of `dist` yards is good.
+## About how often a place kick of `dist` yards is good. The computer goes by
+## it to decide whether to try one, and its kicks are tuned to come out like it.
 static func chance(k: PlayerData, dist: float) -> float:
 	var limit := max_range(k)
 	if dist > limit:
@@ -32,32 +44,67 @@ static func chance(k: PlayerData, dist: float) -> float:
 	return clampf(p, 0.0, 0.995)
 
 
-## {"good": bool, "dist": float, "target": Vector3, "time": float}
-static func place_kick(k: PlayerData, ball_on: float, from: Vector3, rng: RandomNumberGenerator) -> Dictionary:
-	var dist := kick_length(ball_on)
-	var good := rng.randf() < chance(k, dist)
-	var posts_z := -(FC.GOAL_Z + FC.END_DEPTH)
-	var target := Vector3(0.0, 0.0, posts_z)
-	if good:
-		target.x = rng.randf_range(-POST_HALF * 0.7, POST_HALF * 0.7)
-		target.y = BAR_HEIGHT + rng.randf_range(1.5, 5.0)
-	elif dist > max_range(k) or rng.randf() < 0.25:
-		# Short: it comes down in front of the posts.
-		target.x = rng.randf_range(-4.0, 4.0)
-		target.y = 0.2
-		target.z = posts_z + rng.randf_range(2.0, 7.0)
-	else:
-		var side := 1.0 if rng.randf() < 0.5 else -1.0
-		target.x = side * (POST_HALF + rng.randf_range(0.6, 3.5))
-		target.y = BAR_HEIGHT + rng.randf_range(1.0, 4.0)
-	var flat := Vector2(target.x - from.x, target.z - from.z).length()
-	return {"good": good, "dist": dist, "target": target, "time": clampf(flat / 24.0, 1.1, 2.9)}
+## How hard the meter has to be hit for a place kick to clear the bar from
+## `dist` yards, 0 to 1; over 1 is out of his range.
+static func power_for(k: PlayerData, dist: float, drop: bool = false) -> float:
+	return (dist / (max_range(k) * (DROP_RANGE if drop else 1.0)) - SHORT) / (1.0 - SHORT)
 
 
-## {"dist": float, "target": Vector3, "time": float}. `dist` is measured from
-## the line of scrimmage. A punt that would reach the end zone is a touchback.
-static func punt(k: PlayerData, los_z: float, ball_x: float, rng: RandomNumberGenerator) -> Dictionary:
-	var dist := clampf(rng.randfn(31.0 + k.kick_power * 0.16, 5.0), 22.0, 62.0)
-	var x := clampf(ball_x + rng.randfn(0.0, 7.0), -FC.HALF_WIDTH + 2.0, FC.HALF_WIDTH - 2.0)
-	var target := Vector3(x, 0.2, maxf(los_z - dist, -(FC.GOAL_Z + FC.END_DEPTH) + 1.0))
-	return {"dist": dist, "target": target, "time": 3.3 + dist * 0.022}
+## The way a man faces to kick at `yaw`: 0 is straight upfield, and a positive
+## one is to the right.
+static func line_of(yaw: float) -> Vector3:
+	return Vector3(sin(yaw), 0.0, -cos(yaw))
+
+
+## A place kick or a drop kick, as the ball's velocity off the foot. With the
+## power it is hit with it just clears the bar from its full distance.
+static func place_kick(k: PlayerData, from: Vector3, yaw: float, power: float, miss: float, drop: bool = false) -> Vector3:
+	var reach := max_range(k) * lerpf(SHORT, 1.0, power) * (DROP_RANGE if drop else 1.0)
+	reach *= 1.0 - SHANK * maxf(absf(miss) - 0.35, 0.0)
+	var up := deg_to_rad(lerpf(HIGH, LOW, power))
+	var rise := reach * tan(up) - (BAR_HEIGHT + POST_THICK - from.y)
+	var speed := sqrt(FC.GRAVITY * reach * reach / (2.0 * cos(up) * cos(up) * maxf(rise, 1.0)))
+	var way := line_of(yaw + deg_to_rad(miss * PLACE_WIDE))
+	return way * speed * cos(up) + Vector3(0.0, speed * sin(up), 0.0)
+
+
+## What each way of punting is worth: yards from the foot with nothing behind
+## it and with everything, for a leg of 85 (and more for each point); seconds
+## in the air at each; and how much of its pace it keeps when it lands.
+const PUNTS := {
+	"punt": {"far": [30.0, 62.0], "leg": 0.24, "hang": [3.3, 4.5], "keep": [0.05, 0.6]},
+	"pooch": {"far": [24.0, 50.0], "leg": 0.12, "hang": [3.6, 4.6], "keep": [-0.12, 0.22]},
+	"rugby": {"far": [28.0, 55.0], "leg": 0.20, "hang": [2.6, 3.5], "keep": [0.35, 0.75]},
+}
+const KICKOFFS := {
+	"deep": {"far": [44.0, 73.0], "leg": 0.36, "hang": [3.2, 4.1], "keep": [0.1, 0.55]},
+	"squib": {"far": [30.0, 46.0], "leg": 0.1, "hang": [1.1, 1.6], "keep": [0.5, 0.75]},
+	"onside": {"far": [3.5, 6.5], "leg": 0.0, "hang": [0.42, 0.55], "keep": [0.6, 0.85]},
+}
+
+
+## A punt or a kickoff: {"vel", "land", "time", "keep"}. `how` is one of PUNTS
+## or KICKOFFS. A bad hit goes wide and comes up short.
+static func long_kick(k: PlayerData, how: String, from: Vector3, yaw: float, power: float, miss: float) -> Dictionary:
+	var off := KICKOFFS.has(how)
+	var t: Dictionary = KICKOFFS[how] if off else PUNTS[how]
+	var far: Array = t["far"]
+	var dist := lerpf(far[0], float(far[1]) + (k.kick_power - 85) * float(t["leg"]), power)
+	dist *= 1.0 - SHANK * maxf(absf(miss) - 0.25, 0.0)
+	var hang := lerpf(t["hang"][0], t["hang"][1], power) * (1.0 - 0.35 * maxf(absf(miss) - 0.25, 0.0))
+	var way := line_of(yaw + deg_to_rad(miss * (OFF_WIDE if off else PUNT_WIDE)))
+	var land := Vector3(from.x, 0.13, from.z) + way * dist
+	return {"land": land, "time": hang, "keep": t["keep"], "vel": Vector3(
+		(land.x - from.x) / hang, (land.y - from.y) / hang + 0.5 * FC.GRAVITY * hang, (land.z - from.z) / hang)}
+
+
+## A ball crossing the plane of the posts at `x`, `y`: "good", "wide", "short",
+## or "post" or "bar" when it hits one.
+static func at_the_posts(x: float, y: float) -> String:
+	if absf(absf(x) - POST_HALF) <= POST_THICK and y > BAR_HEIGHT - POST_THICK:
+		return "post"
+	if absf(x) < POST_HALF and absf(y - BAR_HEIGHT) <= POST_THICK:
+		return "bar"
+	if absf(x) >= POST_HALF:
+		return "wide"
+	return "good" if y > BAR_HEIGHT else "short"

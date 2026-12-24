@@ -209,20 +209,30 @@ static func pa_boot() -> PlayData:
 	return p
 
 
-## Kicking plays. They are offered only when they make sense (fourth down, or
-## the try after a touchdown), so they are kept out of `all()`.
+## Kicking plays, and the fakes that look like them. They are offered only when
+## they make sense (fourth down, a try, a kickoff), so they are kept out of
+## `all()`.
 static func special_teams() -> Dictionary:
-	return {"punt": punt(), "field_goal": field_goal(), "pat": extra_point(), "spike": spike()}
+	return {
+		"punt": punt(), "pooch": pooch(), "rugby": rugby(), "fake_punt_run": fake_punt_run(), "fake_punt_pass": fake_punt_pass(),
+		"field_goal": field_goal(), "drop_kick": drop_kick(), "fake_fg_run": fake_fg_run(), "fake_fg_pass": fake_fg_pass(),
+		"pat": extra_point(), "pat_drop": extra_point_drop(),
+		"free_place": free_place(), "free_drop": free_drop(),
+		"kick_deep": kick_deep(), "squib": squib(), "onside": onside(),
+		"spike": spike(),
+	}
 
 
-static func _kick(name: String, kind: String, blurb: String, kicker_y: float) -> PlayData:
+static func _kick(name: String, id: String, kind: String, how: String, unit: String, blurb: String) -> PlayData:
 	var p := PlayData.new()
+	p.id = id
 	p.name = name
 	p.formation = "Special teams"
 	p.kind = kind
+	p.how = how
+	p.unit = unit
 	p.blurb = blurb
 	p.positions = Formations._line()
-	p.positions["QB"] = Vector2(0.0, kicker_y)       # the kicker takes the snap
 	for role: String in FC.OFF_ROLES:
 		p.assign[role] = {"type": "pass_block"}
 	p.assign["QB"] = {"type": "kick"}
@@ -244,9 +254,14 @@ static func spike() -> PlayData:
 	return p
 
 
-static func punt() -> PlayData:
-	var p := _kick("Punt", "punt", "Kick it away and make them go the long way.", -13.0)
-	p.id = "special.punt"
+# ------------------------------------------------------------------- punts
+
+const PUNTER_Y := -13.0
+
+
+static func _punt(name: String, id: String, kind: String, how: String, blurb: String) -> PlayData:
+	var p := _kick(name, id, kind, how, "punt", blurb)
+	p.positions["QB"] = Vector2(0.0, PUNTER_Y)       # the kicker stands where the quarterback would
 	p.positions["Y"] = Vector2(4.3, Formations.LINE_Y)
 	p.positions["X"] = Vector2(-18.0, Formations.LINE_Y)
 	p.positions["Z"] = Vector2(18.0, Formations.OFF_Y)
@@ -258,26 +273,176 @@ static func punt() -> PlayData:
 	return p
 
 
-static func field_goal() -> PlayData:
-	var p := _kick("Field Goal", "field_goal", "Three points if it is good.", -7.5)
-	p.id = "special.field_goal"
-	_kick_wall(p)
+static func punt() -> PlayData:
+	return _punt("Punt", "special.punt", "punt", "punt", "Kick it away and make them go the long way.")
+
+
+static func pooch() -> PlayData:
+	return _punt("Pooch Punt", "special.pooch", "punt", "pooch", "High and short, to die near the goal line.")
+
+
+## The punter runs to his right with it and may kick it whenever he likes, or
+## keep it and go.
+static func rugby() -> PlayData:
+	var p := _punt("Rugby Punt", "special.rugby", "punt", "rugby", "Roll out with it: kick it on the run, or keep it.")
+	p.moves = true
+	p.aim = 0.12
 	return p
 
 
-static func extra_point() -> PlayData:
-	var p := _kick("Extra Point", "pat", "Kick for one point.", -7.5)
-	p.id = "special.extra_point"
-	_kick_wall(p)
+static func fake_punt_run() -> PlayData:
+	var p := _punt("Fake Punt Run", "special.fake_punt_run", "run", "punt", "Snap it to the up man and go.")
+	p.snap_to = "RB"
+	p.carrier = "RB"
+	p.guided = true
+	p.aim_x = 1.4
+	for role: String in FC.OFF_ROLES:
+		p.assign[role] = {"type": "run_block"}
+	p.assign["QB"] = {"type": "fake", "path": [Vector2(-0.4, PUNTER_Y - 0.6)] as Array[Vector2]}
+	p.assign["RB"] = {"type": "run", "path": [Vector2(1.5, -2.5), Vector2(1.9, 2.0), Vector2(3.0, 9.0)] as Array[Vector2]}
+	for role: String in ["X", "Z"]:
+		p.assign[role] = {"type": "stalk"}
 	return p
 
 
-static func _kick_wall(p: PlayData) -> void:
+static func fake_punt_pass() -> PlayData:
+	var p := _punt("Fake Punt Pass", "special.fake_punt_pass", "pass", "punt", "The punter throws it.")
+	p.qb_drop = PUNTER_Y + 0.4
+	p.assign["QB"] = {"type": "qb_pass"}
+	p.assign["X"] = Routes.assign(p.positions["X"], Routes.curl(11.0), true, 0)
+	p.assign["Y"] = Routes.absolute([Vector2(5.0, 1.5), Vector2(12.0, 5.0)], true, 1)
+	p.assign["Z"] = Routes.assign(p.positions["Z"], Routes.go(), false, 2)
+	p.assign["H"] = Routes.absolute([Vector2(-5.0, 1.5), Vector2(-11.0, 6.0)], true, 3)
+	return p
+
+
+# ------------------------------------------------------------- tries at goal
+
+const HOLDER_Y := -KickResolver.SPOT
+
+
+## Nine men shoulder to shoulder. The quarterback holds, and the kicker is two
+## steps behind him where the back would be.
+static func _place(name: String, id: String, kind: String, how: String, blurb: String) -> PlayData:
+	var p := _kick(name, id, kind, how, "fg", blurb)
 	p.positions["Y"] = Vector2(4.2, Formations.LINE_Y)
 	p.positions["X"] = Vector2(-4.2, Formations.LINE_Y)
 	p.positions["Z"] = Vector2(5.5, Formations.OFF_Y)
 	p.positions["H"] = Vector2(-5.5, Formations.OFF_Y)
-	p.positions["RB"] = Vector2(1.4, -6.6)
+	p.positions["QB"] = Vector2(0.35, HOLDER_Y)
+	p.positions["RB"] = Vector2(-1.6, HOLDER_Y - 2.3)
+	p.assign["RB"] = {"type": "kick"}
+	return p
+
+
+static func field_goal() -> PlayData:
+	return _place("Field Goal", "special.field_goal", "field_goal", "place", "Three points if it is good.")
+
+
+static func extra_point() -> PlayData:
+	return _place("Extra Point", "special.extra_point", "pat", "place", "Kick for one point.")
+
+
+## No holder: the kicker takes the snap himself, drops it and hits it off the
+## ground. He can move first, but it is harder to hit and does not go as far.
+static func _drop(name: String, id: String, kind: String, blurb: String) -> PlayData:
+	var p := _place(name, id, kind, "drop", blurb)
+	p.unit = "drop"
+	p.moves = true
+	p.positions["QB"] = Vector2(0.0, -8.0)
+	p.positions["RB"] = Vector2(1.7, -4.2)
+	p.assign["QB"] = {"type": "kick"}
+	p.assign["RB"] = {"type": "pass_block"}
+	return p
+
+
+static func drop_kick() -> PlayData:
+	return _drop("Drop Kick", "special.drop_kick", "field_goal", "Three points off the bounce, and he can run with it first.")
+
+
+static func extra_point_drop() -> PlayData:
+	return _drop("Drop Kick Point", "special.pat_drop", "pat", "One point off the bounce.")
+
+
+static func fake_fg_run() -> PlayData:
+	var p := _place("Fake FG Run", "special.fake_fg_run", "run", "place", "The holder gets up and runs.")
+	p.snap_to = "QB"
+	p.carrier = "QB"
+	p.guided = true
+	p.aim_x = 7.0
+	for role: String in FC.OFF_ROLES:
+		p.assign[role] = {"type": "run_block"}
+	p.assign["QB"] = {"type": "run", "path": [Vector2(5.5, -6.0), Vector2(9.5, -1.0), Vector2(11.5, 7.0)] as Array[Vector2]}
+	p.assign["RB"] = {"type": "fake", "path": [Vector2(-0.2, HOLDER_Y - 0.4)] as Array[Vector2]}
+	return p
+
+
+static func fake_fg_pass() -> PlayData:
+	var p := _place("Fake FG Pass", "special.fake_fg_pass", "pass", "place", "The holder gets up and throws.")
+	p.qb_drop = HOLDER_Y - 0.6
+	p.assign["QB"] = {"type": "qb_pass"}
+	p.assign["RB"] = {"type": "pass_block"}
+	p.assign["Y"] = Routes.absolute([Vector2(4.8, 2.0), Vector2(10.0, 11.0)], false, 2)
+	p.assign["Z"] = Routes.absolute([Vector2(7.5, -0.5), Vector2(15.0, 3.0)], true, 1)
+	p.assign["X"] = Routes.absolute([Vector2(-4.0, 3.0), Vector2(3.0, 7.0)], false, 3)
+	p.assign["H"] = Routes.absolute([Vector2(-7.5, 0.0), Vector2(-14.0, 4.0)], true, 0)
+	return p
+
+
+## After a fair catch the side that made it may kick for three from right
+## there: no snap, and the other side has to stay ten yards away.
+static func _free(p: PlayData, id: String, name: String, blurb: String) -> PlayData:
+	p.id = id
+	p.name = name
+	p.blurb = blurb
+	p.free = true
+	p.teed = true
+	p.moves = false
+	p.positions["QB"] = Vector2(0.35, -0.3)
+	p.positions["RB"] = Vector2(-1.8, -3.0)
+	return p
+
+
+static func free_place() -> PlayData:
+	return _free(field_goal(), "special.free_place", "Fair Catch Kick", "Three points, held on the spot of the catch. Nobody may rush.")
+
+
+static func free_drop() -> PlayData:
+	var p := _free(drop_kick(), "special.free_drop", "Fair Catch Drop Kick", "Three points off the bounce. Nobody may rush.")
+	p.teed = false
+	p.positions["QB"] = Vector2(0.0, -1.2)
+	p.positions["RB"] = Vector2(1.8, -1.6)
+	return p
+
+
+# ---------------------------------------------------------------- kickoffs
+
+static func _off(name: String, id: String, how: String, blurb: String) -> PlayData:
+	var p := _kick(name, id, "kickoff", how, "kickoff", blurb)
+	p.teed = true
+	var x := {"X": -22.0, "H": -17.0, "LT": -12.5, "LG": -8.0, "C": -4.0, "RG": 4.0, "RT": 8.0, "RB": 12.5, "Y": 17.0, "Z": 22.0}
+	for role: String in x:
+		p.positions[role] = Vector2(x[role], -1.2)
+	p.positions["QB"] = Vector2(-1.4, -6.5)
+	return p
+
+
+static func kick_deep() -> PlayData:
+	return _off("Kick Deep", "special.kick_deep", "deep", "As far as he can hit it. In the end zone it comes out to the 25.")
+
+
+static func squib() -> PlayData:
+	return _off("Squib Kick", "special.squib", "squib", "Low and bouncing: hard to field, and no time to set up a return.")
+
+
+static func onside() -> PlayData:
+	var p := _off("Onside Kick", "special.onside", "onside", "Go and get it back. It has to travel ten yards first.")
+	p.unit = "onside"
+	p.aim = 0.55
+	var x := {"RB": -11.0, "LT": -5.0, "LG": 2.5, "C": 5.0, "RG": 7.5, "RT": 10.0, "H": 12.5, "Y": 15.0, "X": 17.5, "Z": 20.5}
+	for role: String in x:
+		p.positions[role] = Vector2(x[role], -1.2)
+	return p
 
 
 ## A dropback pass made in the designer. `routes` maps each eligible role to a

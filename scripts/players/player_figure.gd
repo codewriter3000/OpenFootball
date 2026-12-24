@@ -532,6 +532,53 @@ func tick(dt: float, p: Player) -> void:
 				t["rs"] = 1.3
 				t["re"] = 0.1
 				t["torso"] = -0.3
+		"kick", "punt":
+			# The plant foot goes down, the leg comes back and then through it,
+			# as high as his head on a punt.
+			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
+			var back := FigureIK.bump(clampf(u / 0.32, 0.0, 1.0))
+			var through := FigureIK.ease(0.2, 0.5, u) * (1.0 - FigureIK.ease(0.75, 1.0, u))
+			var high := 2.2 if p.anim == "punt" else 1.5
+			rate = 32.0
+			t["hips_y"] = HIP_Y - 0.06
+			t["lh"] = 0.25 * back
+			t["lk"] = -0.35
+			t["rh"] = -0.95 * back + high * through
+			t["rk"] = -1.7 * back - 0.15 * through
+			t["torso"] = -0.25 * back + 0.25 * through
+			t["torso_y"] = -0.35 * back + 0.3 * through
+			t["ls"] = 0.9 + 0.8 * through
+			t["lsz"] = 0.9
+			t["rs"] = -0.5 * through
+			t["rsz"] = 0.6
+		"hold":
+			# The holder: one knee down, arms out for the snap.
+			t["hips_y"] = 0.52
+			t["torso"] = -0.45
+			t["lh"] = 1.45
+			t["lk"] = -1.6
+			t["rh"] = 0.0
+			t["rk"] = -1.65
+			t["ls"] = 1.1
+			t["rs"] = 1.1
+			t["le"] = 0.3
+			t["re"] = 0.3
+		"fair_catch":
+			_run_cycle(t, p, dt, 0.8)
+			t["rs"] = 3.05
+			t["rsz"] = 0.45 * sin(clock * 13.0)
+			t["re"] = 0.1
+			t["ls"] = 0.5
+			t["le"] = 1.0
+		"spike":
+			# Straight down at his feet.
+			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
+			rate = 34.0
+			t["rs"] = lerpf(2.9, 0.4, FigureIK.ease(0.1, 0.5, u))
+			t["re"] = 0.4
+			t["torso"] = -0.45 * FigureIK.ease(0.1, 0.5, u)
+			t["ls"] = 0.6
+			t["le"] = 0.8
 		"catch":
 			_run_cycle(t, p, dt, 1.0)
 			t["ls"] = 2.3

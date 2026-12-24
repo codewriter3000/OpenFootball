@@ -3,8 +3,8 @@ extends RefCounted
 ## What happened on one play.
 
 var play_name := ""
-var play_kind := "pass"   # what was called: "run", "pass", "punt", "field_goal" or "pat"
-# "run", "complete", "incomplete", "sack", "interception", "punt", "field_goal", "pat"
+var play_kind := "pass"   # what was called: "run", "pass", "punt", "field_goal", "pat" or "kickoff"
+# "run", "complete", "incomplete", "sack", "interception", "punt", "field_goal", "pat", "kickoff"
 var type := "run"
 var how := "tackle"       # "tackle", "oob", "td", "incomplete", "interception", "kick"
 var end_yards := 0.0      # yards from own goal where the ball is next spotted
@@ -15,11 +15,22 @@ var to_go := 10.0
 var start_yards := 0.0
 var outcome := ""         # filled in by Drive.apply
 var good := false         # kicks: through the uprights
+var free_kick := false     # a try at goal after a fair catch
 var kick_dist := 0.0      # kicks: yards the ball had to travel (or did, for a punt)
 var spiked := false       # thrown straight into the ground to stop the clock
+var hang := 0.0           # kicks: seconds in the air
+var blocked := false      # kicks: somebody got a hand on it
+var muffed := false       # and the man it was kicked to dropped it
+var fair := false         # it was caught after a signal, so nobody ran it back
+## How a kick ended. A punt or a kickoff: "touchback", "fair", "downed", "oob",
+## "down" (fallen on), "return", "return_td", "return_safety", "recovered" (by
+## the kicking side) or "own_safety" (blocked out of its own end zone). A try
+## at goal: "good" or "no_good", or one of the others if it was blocked and
+## picked up. "" for a result nobody has looked at that closely.
+var ending := ""
 var points := 0           # points this play put on the board, filled in by GameState
-var returned := false     # interception: the defender got to run with it
-var return_yards := 0.0   # interception: yards gained on the return
+var returned := false     # interception or kick: somebody got to run with it
+var return_yards := 0.0   # yards gained on the return
 var return_end := 0.0     # interception: where the return ended, in the offense's yards
 
 # ---- How the play went, for the simulations and the play tracer. Nothing in
@@ -123,6 +134,29 @@ static func group_of(role: String) -> String:
 	return "OFF"
 
 
+func _kick_words() -> String:
+	var yards := "%d yards" % int(floor(kick_dist + 0.5))
+	var back := int(floor(return_yards + 0.5))
+	if blocked:
+		return "blocked" + (", returned for a touchdown" if ending == "return_td" else "")
+	match ending:
+		"touchback":
+			return "touchback"
+		"fair":
+			return yards + ", fair catch"
+		"oob":
+			return yards + ", out of bounds"
+		"downed":
+			return yards + ", downed"
+		"recovered":
+			return "recovered by the kicking team"
+		"return":
+			return "%s, returned %d" % [yards, back]
+		"return_td":
+			return "%s, returned %d for a touchdown" % [yards, back]
+	return yards
+
+
 func summary() -> String:
 	var g := int(floor(absf(gain) + 0.5))
 	match type:
@@ -134,12 +168,12 @@ func summary() -> String:
 			if how == "td":
 				return "%s: intercepted, returned for a touchdown" % play_name
 			return "%s: intercepted" % play_name
-		"punt":
-			return "Punt: %d yards" % int(floor(kick_dist + 0.5))
+		"punt", "kickoff":
+			return "%s: %s" % ["Punt" if type == "punt" else "Kickoff", _kick_words()]
 		"field_goal":
-			return "%d-yard field goal: %s" % [int(floor(kick_dist + 0.5)), "good" if good else "no good"]
+			return "%d-yard field goal: %s" % [int(floor(kick_dist + 0.5)), "good" if good else ("blocked" if blocked else "no good")]
 		"pat":
-			return "Extra point: %s" % ("good" if good else "no good")
+			return "Extra point: %s" % ("good" if good else ("blocked" if blocked else "no good"))
 		"sack":
 			return "%s: sacked, loss of %d" % [play_name, g]
 	var what := "pass" if type == "complete" else "run"

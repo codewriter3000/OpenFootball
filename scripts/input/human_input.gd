@@ -301,6 +301,34 @@ func timeout_pressed(_g: FootballMatch) -> bool:
 	return _pressed("timeout")
 
 
+# ------------------------------------------------------------------ kicks
+
+func kick_aim(_g: FootballMatch) -> float:
+	return move_vector().x
+
+
+func kick_pressed(_g: FootballMatch) -> bool:
+	return _pressed("snap")
+
+
+func fake_pressed() -> String:
+	if _pressed("designer_prev"):
+		return "run"
+	return "pass" if _pressed("designer_next") else ""
+
+
+func fair_catch_pressed() -> bool:
+	return _pressed("btn_north")
+
+
+func knee_pressed() -> bool:
+	return _pressed("btn_west")
+
+
+func block_jump_pressed() -> bool:
+	return _pressed("btn_north")
+
+
 # ------------------------------------------------------------------ defense
 
 func manual_defense() -> bool:

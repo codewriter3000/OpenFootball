@@ -75,7 +75,7 @@ static func position_of(p: Player) -> String:
 static func content(p: Player, play: PlayData) -> Dictionary:
 	var pos := position_of(p)
 	var lines: Array = []
-	if not play.is_kick():
+	if play.unit == "":
 		var table: Dictionary = PASS if play.can_throw() else RUN
 		if play.kind == "rpo" and GROUP[pos] in ["OL", "DL"]:
 			table = RUN              # the lines are playing a run whatever happens
