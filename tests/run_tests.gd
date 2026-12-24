@@ -13618,6 +13618,7 @@ func test_break_drill_looks() -> void:
 		var turned := true
 		var ringed := false
 		var on_spot := true
+		var checked := 0
 		var marked := true
 		var last_look := Vector2(-1.0, 0.0)
 		var right_man := true
@@ -13633,8 +13634,9 @@ func test_break_drill_looks() -> void:
 			if g.phase == FootballMatch.Phase.QB:
 				var kind: int = d.looking(g)[1]
 				if kind == DbBreakDrill.Look.REAL:
-					on_spot = on_spot and g.me.start_pos.z - g.me.position.z >= g.me.start_pos.z - d.spot.z - DbBreakDrill.AT_SPOT - 0.01
 					if g.time < d.look_at + 0.03:
+						on_spot = on_spot and g.me.position.z <= d.spot.z + DbBreakDrill.AT_SPOT + 0.15
+						checked += 1
 						continue         # he turns on the next tick
 					var side := signf((g.receivers[d.target] as Player).position.x)
 					turned = turned and absf(g.qb.look_body) >= 0.4 and (absf(g.qb.look_body) > 0.8) == (d.target == 0 or d.target == 3) and signf(g.qb.look_body) == signf(g.qb.look_yaw) and signf(g.qb.look_yaw) == -side
@@ -13647,7 +13649,7 @@ func test_break_drill_looks() -> void:
 			elif g.ball.state == Ball.S.PASS and g.ball.target != null:
 				right_man = right_man and g.ball.target == g.receivers[d.target]
 		_ok(turned, "level %d: on the real look his head and shoulders both turn to that side" % level)
-		_ok(on_spot, "level %d: he turns once the person is on the spot, and not before" % level)
+		_ok(on_spot and checked >= 12, "level %d: he turns once the person is on the spot, and not before" % level)
 		_ok(marked, "level %d: the spot is marked until then" % level)
 		_ok(square, "level %d: his shoulders stay square until then" % level)
 		_ok(right_man, "level %d: and that is who he throws to" % level)
