@@ -23,6 +23,7 @@ const PLACE_MAN := "man"        # he lines up across from the man he covers
 const OVER_MIN_DEPTH := 1.8     # a man lined up over his man is never nearer the line than this,
 const OVER_MAX_DEPTH := 9.0     # or further off it than this,
 const OVER_SHADE := 0.5         # and stands this far inside him
+const STRENGTH_MIN_X := 2.8     # a receiver counts toward a side only outside the tackles
 
 var id := ""          # what the call is known by, whatever it is called: the same from one game to the next
 var name := ""
@@ -145,9 +146,10 @@ static func over_man(target: String, spot: Vector2) -> Dictionary:
 ## Final alignment against a given offensive play. Anything about it that the
 ## player should be told is added to `notes`.
 ##
-## A man with a technique, or one the play pins to his spot, is not moved by
-## anything the offense does; when two men would stand on one spot it is the
-## other who backs off.
+## A man with a technique lines up in it (see RushFront.spot): where that is
+## depends only on which side the offense has a tight end. He, and a man the
+## play pins to his spot, is not moved by anything else the offense does; when
+## somebody else would stand on the same spot it is the other who backs off.
 func resolve(off: PlayData, notes: Array[String] = []) -> Dictionary:
 	var out := {}
 	for role: String in positions:
@@ -193,13 +195,68 @@ func _stays(role: String) -> bool:
 	return String(tech.get(role, "")) != "" or place.get(role, "") == PLACE_SPOT
 
 
-## The men with a technique of their own are seated here, in the order of
-## FC.DEF_ROLES, and anything the player should hear about it goes in `notes`.
-## A technique names no spot on the line as things stand: such a man lines up
-## where the play has him.
-func _seat_techniques(_spots: Dictionary, _off: PlayData, _notes: Array[String]) -> void:
+## The men with a technique of their own are seated in it, in the order of
+## FC.DEF_ROLES, and anything the player should hear about it goes in `notes`:
+## a technique that needs a tight end who is not there, or two men sent to one
+## spot, when it leaves a man somewhere other than where the play drew him.
+## Whoever is seated first keeps the spot; so does a man the play pins.
+func _seat_techniques(spots: Dictionary, off: PlayData, notes: Array[String]) -> void:
 	if tech.is_empty():
 		return
+	var taken := {}
+	for role: String in FC.DEF_ROLES:
+		if spots.has(role) and place.get(role, "") == PLACE_SPOT and String(tech.get(role, "")) == "":
+			taken[role] = spots[role]
+	for role: String in FC.DEF_ROLES:
+		var t := String(tech.get(role, ""))
+		if t == "" or not spots.has(role):
+			continue
+		if not RushFront.is_technique(t):
+			taken[role] = spots[role]
+			continue
+		var at: Vector2 = spots[role]
+		var seat := RushFront.spot(t, RushFront.side_of(t, at), at, off.positions, role, taken)
+		spots[role] = seat["at"]
+		taken[role] = seat["at"]
+		# Nothing is said about a man who ends up where the play drew him:
+		# that is where the player expects him to be.
+		if seat["note"] != "" and not (seat["at"] as Vector2).is_equal_approx(at):
+			notes.append(seat["note"])
+
+
+## The offense's strong side: 1 for its right, -1 for its left, 0 when neither
+## is. It is the side with a tight end on the line; with one on both sides or
+## on neither, the side with more receivers outside the tackles.
+static func strength(off_positions: Dictionary) -> int:
+	var left := RushFront.has_tight_end(-1.0, off_positions)
+	var right := RushFront.has_tight_end(1.0, off_positions)
+	if left != right:
+		return 1 if right else -1
+	var lean := 0
+	for role: String in Formations.ELIGIBLE:
+		if off_positions.has(role):
+			var x: float = (off_positions[role] as Vector2).x
+			if absf(x) > STRENGTH_MIN_X:
+				lean += 1 if x > 0.0 else -1
+	return signi(lean)
+
+
+## Whether the call is set to the other side against this play. One whose
+## front goes to the strong side (`to_strength`) turns when that is the
+## offense's left; with no strong side to go by, and for every other call, it
+## turns when the offense has flipped its play.
+func turns_for(off: PlayData) -> bool:
+	if to_strength:
+		var strong := strength(off.positions)
+		if strong != 0:
+			return strong < 0
+	return off.flipped
+
+
+## The call as it lines up against this play: set to the other side if it is
+## to be (see `turns_for`), otherwise itself.
+func set_for(off: PlayData) -> DefPlayData:
+	return mirrored() if turns_for(off) else self
 
 
 ## x of the widest player on one side, never closer than the edge of the box.

@@ -47,6 +47,17 @@ const CONTACT_GAP := 0.4        # seconds apart before two men meeting again is 
 const DEAD_BALL := 0.9         # seconds, at most, a pass that got away is watched before the whistle
 const BOX_DEPTH := DefFormations.BOX_DEPTH    # a defender this close to the line at the snap,
 const BOX_HALF := DefFormations.BOX_HALF      # and this close to the ball, is counted in the box
+## What is left to chance at the snap is rolled once, there and nowhere else:
+## always this many numbers in this order, whatever the two calls are and
+## whoever ends up using them (see _roll_snap).
+const MOVE_ROLLS := 4          # for each defender: one for each pass-rush move
+const PROTECT_ROLLS := 5       # for the protection: four pairs of linemen side by side, and the back
+const READ_ROLLS := 2          # for each defender: how quick his read is, and how likely to be wrong
+const ROLL_MOVES := 0          # where each lot starts
+const ROLL_PROTECT := 44
+const ROLL_READS := 49
+const SNAP_ROLLS := 71
+const NO_LUCK := 0.5           # what every one of them is before the ball is snapped
 
 var visual := true
 var manual_step := false       # true = the owner calls step() itself
@@ -129,6 +140,7 @@ var pass_caught := false
 var catch_grace := 0.0
 var last_broken_t := -10.0
 var pass_assign_t := 0.0
+var snap_rolls := PackedFloat32Array()     # this snap's numbers, each from 0 to 1 (see SNAP_ROLLS)
 var protection := PassProtection.new()
 var called: PlayData           # the play as it was called, before any change at the line
 var line_calls := {}           # role -> the assignment the quarterback has given him instead
@@ -643,6 +655,8 @@ func _setup_play() -> void:
 	for role: String in dpos:
 		var pl: Player = def_by_role[role]
 		pl.reset_for_play(_def_spot(dpos[role]), PI, "stance3" if role in FC.DL_ROLES else "stance2")
+	snap_rolls.resize(SNAP_ROLLS)
+	snap_rolls.fill(NO_LUCK)
 	_brief_defense(dpos)
 	pre = PreSnap.new(self)
 	ball.place(Vector3(ball_x, 0.13, los_z))
@@ -687,19 +701,76 @@ func _def_spot(v: Vector2) -> Vector3:
 	return wp
 
 
-## Tells every defender what he is doing on this play.
+## Tells every defender what he is doing on this play. Nothing is rolled
+## here, so it can be done again whenever the call changes at the line.
 func _brief_defense(dpos: Dictionary) -> void:
 	var front := RushFront.assign(dpos, def_play.assign, play.positions)
 	for role: String in def_play.assign:
 		var pl: Player = def_by_role[role]
 		pl.brain = _make_def_brain(pl, def_play.assign[role])
+		if dpos.has(role):
+			pl.down = (dpos[role] as Vector2).y <= RushFront.ON_LINE
 		if front.has(role):
 			var db := pl.brain as DefenderBrain
 			db.gap = front[role]["gap"]
 			db.tech = front[role]["tech"]
-			db.choose_rush(pl, rng)
-			if def_play.assign[role].has("move"):
-				db.rush = def_play.assign[role]["move"]
+	_hand_out_rolls()
+
+
+## Rolls this snap's numbers and gives them out. This is the only thing
+## rolled between the huddle and the snap, and it is always SNAP_ROLLS
+## numbers: a flip, a motion or a change of call at the line never moves what
+## comes after it.
+func _roll_snap() -> void:
+	snap_rolls.resize(SNAP_ROLLS)
+	for i in SNAP_ROLLS:
+		snap_rolls[i] = rng.randf()
+	_hand_out_rolls()
+
+
+## Gives each defender his share of the snap's numbers: the two his reads go
+## by, the one a jam at the line goes by, and for a rusher the move he starts
+## with. A man in coverage has no use for his pass-rush numbers, so the first
+## of them is the one for his jam.
+func _hand_out_rolls() -> void:
+	if snap_rolls.size() < SNAP_ROLLS:
+		snap_rolls.resize(SNAP_ROLLS)
+		snap_rolls.fill(NO_LUCK)
+	for i in defense.size():
+		var pl := defense[i]
+		var db := pl.brain as DefenderBrain
+		if db == null:
+			continue
+		var at := ROLL_MOVES + i * MOVE_ROLLS
+		db.u_read = snap_rolls[ROLL_READS + i * READ_ROLLS]
+		db.u_err = snap_rolls[ROLL_READS + i * READ_ROLLS + 1]
+		db.jam_roll = snap_rolls[at]
+		if db.kind != DefenderBrain.Kind.RUSH:
+			continue
+		var job: Dictionary = def_play.assign.get(pl.role, {})
+		if job.has("move"):
+			db.rush = job["move"]
+		else:
+			db.choose_rush(pl, Array(snap_rolls.slice(at, at + MOVE_ROLLS)), _across_from(pl))
+
+
+## The offensive lineman nearest along the line to where a defender stands.
+func _across_from(d: Player) -> Player:
+	var best: Player = null
+	for role: String in FC.OL_ROLES:
+		var o: Player = off_by_role[role]
+		if best == null or absf(o.position.x - d.position.x) < absf(best.position.x - d.position.x):
+			best = o
+	return best
+
+
+## A man-to-man defender who is up on a receiver at the snap is there to jam
+## him as he comes off the line.
+func _set_press() -> void:
+	for d: Player in defense:
+		var db := d.brain as DefenderBrain
+		if db != null and db.kind == DefenderBrain.Kind.MAN and db.man != null:
+			db.pressing = db.man.brain is RouteRunner and DefenderBrain.in_press(d, db.man, los_z)
 
 
 func _route_point(v: Vector2) -> Vector3:
@@ -813,7 +884,9 @@ func _path_brain(path: Array) -> PathBrain:
 
 func _make_def_brain(pl: Player, a: Dictionary) -> Brain:
 	var b := DefenderBrain.new()
-	var awr := pl.data.awareness
+	# How long he takes to see a run, a fake or a loose quarterback for what it
+	# is goes by how well he reads plays.
+	var rec := pl.data.play_recognition
 	match a["type"]:
 		"rush":
 			b.kind = DefenderBrain.Kind.RUSH
@@ -821,11 +894,11 @@ func _make_def_brain(pl: Player, a: Dictionary) -> Brain:
 		"man":
 			b.kind = DefenderBrain.Kind.MAN
 			b.man = off_by_role[a["target"]]
-			b.read_delay = 0.95 + (99 - awr) * 0.01
+			b.read_delay = 0.95 + (99 - rec) * 0.01
 			if a["target"] == "RB":
 				b.read_delay = 0.3
 				if play.play_action:
-					b.bite_until = 0.45 + (99 - awr) * 0.025
+					b.bite_until = 0.45 + (99 - rec) * 0.025
 				elif play.kind == "rpo":
 					b.bite_until = _rpo_bite(pl)
 		"zone":
@@ -836,15 +909,15 @@ func _make_def_brain(pl: Player, a: Dictionary) -> Brain:
 			b.radius = a["radius"]
 			b.max_depth = a.get("max_depth", 0.0)
 			b.carry = a.get("carry", false)
-			b.contain_delay = 0.25 + (99 - awr) * 0.008
+			b.contain_delay = 0.25 + (99 - rec) * 0.008
 			# A deep zone with a floor is a linebacker running back from the
 			# line: he reads it sooner than a safety, and a run fake holds him.
 			var from_line := not b.deep or b.max_depth > 0.0
-			b.read_delay = (0.75 if b.deep else 0.32) + (99 - awr) * 0.008
+			b.read_delay = (0.75 if b.deep else 0.32) + (99 - rec) * 0.008
 			if b.deep and b.max_depth > 0.0:
-				b.read_delay = 0.5 + (99 - awr) * 0.008
+				b.read_delay = 0.5 + (99 - rec) * 0.008
 			if play.play_action and from_line:
-				b.bite_until = 0.45 + (99 - awr) * 0.025
+				b.bite_until = 0.45 + (99 - rec) * 0.025
 			elif play.kind == "rpo" and from_line and pl.role not in ["CB1", "CB2"]:
 				b.bite_until = _rpo_bite(pl)
 	if b.kind != DefenderBrain.Kind.RUSH:
@@ -854,7 +927,7 @@ func _make_def_brain(pl: Player, a: Dictionary) -> Brain:
 
 ## An RPO: the line fires out, so everybody behind it steps up for a moment.
 static func _rpo_bite(pl: Player) -> float:
-	return 0.30 + (99 - pl.data.awareness) * 0.010
+	return 0.30 + (99 - pl.data.play_recognition) * 0.010
 
 
 # ---------------------------------------------------------------- calls at the line
@@ -1121,15 +1194,17 @@ func _set_line() -> void:
 		protection.puller = off_by_role["RG" if protection.roll < 0.0 else "LG"]
 		(protection.puller.brain as Blocker).pulling = true
 	# Nobody on the edge can leave until he has seen who has the ball. The one
-	# a naked or boot comes at may believe the fake altogether.
+	# a naked or boot comes at may believe the fake altogether: whether he
+	# does, and for how long, go by his two numbers from the snap.
 	for way: float in [-1.0, 1.0]:
 		var e := PassProtection.edge(self, way)
 		if e == null:
 			continue
 		var b := e.brain as DefenderBrain
-		b.bite_until = play.fake_time + (99 - e.data.awareness) * 0.008
-		if way == protection.roll and rng.randf() < 0.5 + (99 - e.data.awareness) * 0.015:
-			b.bite_until += rng.randf_range(0.3, 0.8)
+		var slow := 99 - e.data.play_recognition
+		b.bite_until = play.fake_time + slow * 0.008
+		if way == protection.roll and b.u_err < 0.5 + slow * 0.015:
+			b.bite_until += lerpf(0.3, 0.8, b.u_read)
 			_note("%s bites on the fake" % e.role)
 
 
@@ -1144,9 +1219,14 @@ func snap() -> void:
 	for p: Player in players:
 		p.act = Player.Act.FREE
 		p.start_pos = p.position
+	for p: Player in defense:
+		p.down = los_z - p.position.z <= RushFront.ON_LINE + 0.01
 	var c: Player = off_by_role["C"]
 	var d := FieldGeo.hdist(qb.position, c.position)
 	ball.home_to(qb, c.position + Vector3(0, 0.3, 0), 0.1 + d * 0.06)
+	if not play.is_kick():
+		_roll_snap()
+		_set_press()
 	_set_line()
 	if play.run_look():
 		_brief_reader()
@@ -1380,14 +1460,15 @@ func _brief_reader() -> void:
 	var b := reader.brain as DefenderBrain
 	if b == null:
 		return
-	var awr := reader.data.awareness
-	b.plays_qb = rng.randf() < 0.5
+	# Nobody pass blocks on an option, so the number the back's protection
+	# would have gone by is the one that makes up this man's mind.
+	b.plays_qb = snap_rolls[ROLL_PROTECT + PROTECT_ROLLS - 1] < 0.5
 	if play.kind == "rpo" and b.kind != DefenderBrain.Kind.RUSH:
 		# He either comes up for the run or stays with the pass.
-		b.bite_until = 0.75 + (99 - awr) * 0.012 if not b.plays_qb else 0.2
+		b.bite_until = 0.75 + (99 - reader.data.play_recognition) * 0.012 if not b.plays_qb else 0.2
 		return
 	b.option_key = true
-	b.shows_at = clampf(0.25 + (awr - 50) * 0.006, 0.25, 0.55)
+	b.shows_at = clampf(0.25 + (reader.data.awareness - 50) * 0.006, 0.25, 0.55)
 
 
 ## The defender the option play on the field is reading, for as long as there is
@@ -2191,16 +2272,20 @@ func _check_tackles() -> void:
 				_note("%s holds on through the hit (chance of losing it %.2f)" % [c.role, p_jar])
 			var going := c.vel.normalized() if c.vel.length() > 0.5 else Vector3.ZERO
 			var spot := c.position
+			if not in_pocket:
+				# Where he goes down is up to the hit: a weak one carries him
+				# on, a big one stops him there or drives him back.
+				var fall := TackleResolver.fall_forward(c, d, style)
+				spot += going * fall
+				_note("%s goes down %.1f yds %s" % [c.role, absf(fall), "on" if fall >= 0.0 else "back"])
 			match style:
 				FC.TACKLE_AGGRESSIVE:
 					# Stopped where he stands and driven back.
-					spot -= going * 0.5
 					c.vel *= 0.1
 					d.knock_down(1.6, "hit")
 					c.knock_down(99.0, "down_back")
 				FC.TACKLE_CONSERVATIVE:
 					# Brought down, but falling forward.
-					spot += going * 0.9
 					c.vel *= 0.6
 					d.knock_down(1.3, "tackle")
 					c.knock_down(99.0, "down_front")
@@ -2346,7 +2431,7 @@ func _start_tally() -> void:
 		var b := d.brain as DefenderBrain
 		if b != null and b.kind == DefenderBrain.Kind.RUSH:
 			t.rushers += 1
-			if d.home_role not in FC.DL_ROLES:
+			if not d.down:
 				t.blitzers += 1
 		else:
 			t.droppers += 1

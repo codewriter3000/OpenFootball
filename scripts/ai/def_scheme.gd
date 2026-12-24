@@ -27,7 +27,10 @@ const MAN_BLITZ_CALL := "4_3_pressure.man_blitz"
 const BASE := {TAMPA_2: TAMPA_2_CALL, COVER_3: COVER_3_CALL, COVER_4: COVER_4_CALL, MAN: COVER_1_CALL}
 
 ## How often each call comes up on an ordinary down, out of about 100. A call
-## that is not listed (anything made in the designer) is never the CPU's.
+## that is not listed has no weight and is never the CPU's: anything made in
+## the designer, and the calls from the fronts that line up by technique
+## (4-3 Over, Under Front, 3-4 Okie, Nickel, Dime, Bear), which only a person
+## calls.
 const MIX := {
 	TAMPA_2: {TAMPA_2_CALL: 50.0, COVER_3_CALL: 15.0, COVER_4_CALL: 10.0, COVER_1_CALL: 8.0, COVER_2_MAN_CALL: 7.0, MAN_BLITZ_CALL: 10.0},
 	COVER_3: {TAMPA_2_CALL: 10.0, COVER_3_CALL: 50.0, COVER_4_CALL: 12.0, COVER_1_CALL: 13.0, COVER_2_MAN_CALL: 5.0, MAN_BLITZ_CALL: 10.0},

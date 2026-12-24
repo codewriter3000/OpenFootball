@@ -16,6 +16,33 @@ const BOX_HALF := 7.0        # and this close to the ball, is in the box
 const BOX_MIN := 4           # fewer in the box than this,
 const BOX_MAX := 9           # or more than this, is worth a warning
 
+## Who plays up at the line in each built-in formation.
+const BOXES := {
+	"4-3 Base": ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB"],
+	"4-3 Pressure": ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB", "SS"],
+	"Prevent": ["DE1", "DT1", "DT2", "DE2"],
+	"4-3 Over": ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB"],
+	"Under Front": ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB"],
+	"3-4 Okie": ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB"],
+	"Nickel 4-2-5": ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB"],
+	"Dime 4-1-6": ["DE1", "DT1", "DT2", "DE2", "MLB"],
+	"Bear 46": ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB", "SS"],
+}
+
+## The technique each man in the box lines up in, for the formations that say
+## (see RushFront). They are drawn for a tight end on the offense's right:
+## where each formation's function puts a man is where his technique puts him
+## against one. The three oldest formations give none: their men stand where
+## they are drawn.
+const TECHS := {
+	"4-3 Over": {"DE1": "L5", "DT1": "L1", "DT2": "R3", "DE2": "R9", "WLB": "L30", "MLB": "R10", "SLB": "R50"},
+	"Under Front": {"DE1": "L5", "DT1": "L3", "DT2": "R1", "DE2": "R5", "WLB": "L10", "MLB": "R30", "SLB": "R9"},
+	"3-4 Okie": {"DE1": "L4", "DT1": "0", "DT2": "R4", "DE2": "R9", "WLB": "L9", "MLB": "L20", "SLB": "R30"},
+	"Nickel 4-2-5": {"DE1": "L5", "DT1": "L3", "DT2": "R2i", "DE2": "R5", "WLB": "L20", "MLB": "R30"},
+	"Dime 4-1-6": {"DE1": "L9", "DT1": "L3", "DT2": "R3", "DE2": "R9", "MLB": "00"},
+	"Bear 46": {"DE1": "L5", "DT1": "L3", "DT2": "0", "DE2": "R3", "WLB": "R9", "MLB": "L10", "SLB": "R7", "SS": "L40"},
+}
+
 
 ## Four down linemen, three linebackers, two corners, two deep safeties.
 static func base() -> Dictionary:
@@ -54,8 +81,108 @@ static func prevent() -> Dictionary:
 	return f
 
 
+## The 4-3 set to the tight end: the tackle on his side is a 3 technique and
+## the end lines up outside him, the other tackle shades the center, and the
+## three linebackers stand behind the gaps that leaves.
+static func over() -> Dictionary:
+	var f := base()
+	f["DE1"] = Vector2(-3.3, 0.9)
+	f["DT1"] = Vector2(-0.6, 0.9)
+	f["DT2"] = Vector2(2.0, 0.9)
+	f["DE2"] = Vector2(5.0, 0.9)
+	f["WLB"] = Vector2(-2.1, 4.5)
+	f["MLB"] = Vector2(0.7, 4.5)
+	f["SLB"] = Vector2(3.6, 4.5)
+	return f
+
+
+## The 4-3 set the other way: the 3 technique away from the tight end, a
+## shade on the center toward him, and the strong-side linebacker up on the
+## line outside the tight end.
+static func under() -> Dictionary:
+	var f := base()
+	f["DE1"] = Vector2(-3.3, 0.9)
+	f["DT1"] = Vector2(-2.0, 0.9)
+	f["DT2"] = Vector2(0.6, 0.9)
+	f["DE2"] = Vector2(3.3, 0.9)
+	f["WLB"] = Vector2(-0.7, 4.5)
+	f["MLB"] = Vector2(2.1, 4.5)
+	f["SLB"] = Vector2(5.0, 1.0)
+	return f
+
+
+## Three down linemen head up on the center and the two tackles, an outside
+## linebacker standing on each edge and two inside linebackers behind. The
+## right end and the weak-side linebacker are the two on the edges.
+static func okie() -> Dictionary:
+	var f := base()
+	f["DE1"] = Vector2(-2.8, 0.9)
+	f["DT1"] = Vector2(0.0, 0.9)
+	f["DT2"] = Vector2(2.8, 0.9)
+	f["DE2"] = Vector2(5.0, 1.0)
+	f["WLB"] = Vector2(-4.8, 1.0)
+	f["MLB"] = Vector2(-1.4, 4.5)
+	f["SLB"] = Vector2(2.1, 4.5)
+	return f
+
+
+## Four down, two linebackers, five behind them. The same eleven men: the
+## strong-side linebacker goes out over the slot receiver.
+static func nickel() -> Dictionary:
+	var f := base()
+	f["DE1"] = Vector2(-3.3, 0.9)
+	f["DE2"] = Vector2(3.3, 0.9)
+	f["WLB"] = Vector2(-1.4, 4.5)
+	f["MLB"] = Vector2(2.1, 4.5)
+	f["SLB"] = Vector2(-9.0, 5.0)
+	f["FS"] = Vector2(-8.0, 13.0)
+	f["SS"] = Vector2(8.0, 13.0)
+	return f
+
+
+## Four down, one linebacker, six behind them: both outside linebackers are
+## out over the slots and the ends line up wide.
+static func dime() -> Dictionary:
+	var f := base()
+	f["DE1"] = Vector2(-4.8, 0.9)
+	f["DT2"] = Vector2(2.0, 0.9)
+	f["DE2"] = Vector2(5.0, 0.9)
+	f["WLB"] = Vector2(-9.0, 5.0)
+	f["MLB"] = Vector2(0.0, 4.5)
+	f["SLB"] = Vector2(8.0, 5.0)
+	f["CB1"] = Vector2(-18.0, 7.0)
+	f["CB2"] = Vector2(18.0, 7.0)
+	f["FS"] = Vector2(-9.0, 15.0)
+	f["SS"] = Vector2(9.0, 15.0)
+	return f
+
+
+## Eight up: the center and both guards covered, two linebackers on the line
+## either side of the tight end, the strong safety down at linebacker depth
+## and the corners up tight. One safety is all there is behind it.
+static func bear() -> Dictionary:
+	var f := base()
+	f["DE1"] = Vector2(-3.3, 0.9)
+	f["DT2"] = Vector2(0.0, 0.9)
+	f["DE2"] = Vector2(2.0, 0.9)
+	f["WLB"] = Vector2(5.0, 1.0)
+	f["MLB"] = Vector2(-0.7, 4.5)
+	f["SLB"] = Vector2(3.9, 1.0)
+	f["SS"] = Vector2(-2.8, 4.5)
+	f["FS"] = Vector2(0.0, 12.0)
+	f["CB1"] = Vector2(-18.0, 2.5)
+	f["CB2"] = Vector2(18.0, 2.5)
+	return f
+
+
+## Where everybody stands in each built-in formation, by its name, in the
+## order they are offered.
 static func built_in() -> Dictionary:
-	return {"4-3 Base": base(), "4-3 Pressure": pressure(), "Prevent": prevent()}
+	return {
+		"4-3 Base": base(), "4-3 Pressure": pressure(), "Prevent": prevent(),
+		"4-3 Over": over(), "Under Front": under(), "3-4 Okie": okie(),
+		"Nickel 4-2-5": nickel(), "Dime 4-1-6": dime(), "Bear 46": bear(),
+	}
 
 
 ## A formation as it is kept: {"name", "positions", "box", "tech"}. The box is
@@ -71,13 +198,22 @@ static func make(name: String, positions: Dictionary, box: Array = [], tech: Dic
 	return f
 
 
-## The built-in formations in that shape, in the order they are offered.
+## The built-in formations in that shape, in the order they are offered. Each
+## names its box; the newer ones give their techniques too.
 static func shaped() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var all := built_in()
 	for name: String in all:
-		out.append(make(name, all[name]))
+		out.append(make(name, all[name], BOXES.get(name, []), TECHS.get(name, {})))
 	return out
+
+
+## One built-in formation in that shape; empty for a name that is not one.
+static func built(name: String) -> Dictionary:
+	var all := built_in()
+	if not all.has(name):
+		return {}
+	return make(name, all[name], BOXES.get(name, []), TECHS.get(name, {}))
 
 
 ## Who is in the box when nobody has said: the four down linemen, and anybody

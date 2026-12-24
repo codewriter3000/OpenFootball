@@ -267,9 +267,11 @@ func _play_named(g: FootballMatch, n: String) -> PlayData:
 ## them with the pass on its way. Returns what the run needs to know.
 func _stage(g: FootballMatch, c: Dictionary) -> Dictionary:
 	g.call_play(_play_named(g, "Four Verticals"))
+	# The first call of that name is the base front's.
 	for dp: DefPlayData in g.def_plays:
 		if dp.name == "Cover 1 Man":
 			g.def_play = dp
+			break
 	g._setup_play()
 	var guard := 0
 	while g.phase != FootballMatch.Phase.QB and guard < 600:

@@ -1,7 +1,21 @@
 class_name TackleResolver
 extends RefCounted
 ## One tackle attempt: the defender's tackling against the carrier's ability
-## to break it, adjusted for what each of them is doing at that moment.
+## to break it, adjusted for what each of them is doing at that moment. Whether
+## he is brought down is the tackling; where he ends up is the hit.
+
+## Where a runner goes down once the tackle is made. A hit is mostly hitting
+## and partly tackling, against the runner's power.
+const HIT_SHARE := 0.6
+const FALL_EVEN := 0.5           # yards an even match falls forward,
+const FALL_STEP := 0.07          # and more or less for each point between the two;
+const FALL_WALK := 5.0           # a runner going faster than this (yards a second)
+const FALL_PACE := 0.08          # carries this much further for each yard a second over it,
+const FALL_MEET := 0.06          # and less for each yard a second the tackler came into him at
+const FALL_MOST := 3.0           # the most he falls forward,
+const DRIVEN_BACK := -1.0        # and the furthest he is driven back
+const WRAP_FALL := 0.9           # a wrap-up lets him fall forward this much more,
+const BIG_HIT_FALL := -0.55      # and a man who has left his feet to hit him stops him this much sooner
 
 ## Probability that the tackle succeeds.
 ##   in_pocket     carrier is the QB standing behind the line
@@ -49,6 +63,28 @@ static func chance(c: Player, d: Player, in_pocket: bool, recent_break: bool, st
 	if recent_break:
 		p += 0.15
 	return clampf(p, 0.03, 1.0)
+
+
+## Yards the runner still makes after a tackle that brings him down, along
+## the way he was going: less than nothing when he is driven back. A big
+## hitter stops him where he is met; a weak one is carried for a yard or
+## three, the more so by a strong runner going fast, and the more so again
+## when he has only caught him from behind. A man standing still goes down
+## where he stands.
+static func fall_forward(c: Player, d: Player, style: int = FC.TACKLE_NONE) -> float:
+	var pace := c.vel.length()
+	if pace <= 0.5:
+		return 0.0
+	var hit := d.data.hit_power * HIT_SHARE + d.data.tackle * (1.0 - HIT_SHARE)
+	var power := (c.data.strength + c.data.break_tackle) * 0.5
+	var meet := -d.vel.dot(c.vel / pace)
+	var fall := FALL_EVEN + (power - hit) * FALL_STEP + (pace - FALL_WALK) * FALL_PACE - meet * FALL_MEET
+	match style:
+		FC.TACKLE_AGGRESSIVE:
+			fall += BIG_HIT_FALL
+		FC.TACKLE_CONSERVATIVE:
+			fall += WRAP_FALL
+	return clampf(fall, DRIVEN_BACK, FALL_MOST)
 
 
 ## How much of a tackle is left after a move, given how the tackler came in.

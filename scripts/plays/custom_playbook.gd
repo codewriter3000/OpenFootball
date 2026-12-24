@@ -52,9 +52,6 @@ const TITLES := {
 const REST := "_rest"            # where an entry keeps the parts of itself that were not understood
 const KEPT := " It stays in the file as it is."
 
-## The techniques a man can be given: on the line, and off the ball behind it.
-## One may have "L" or "R" in front; without, it is the side he stands on.
-const TECHS := ["0", "1", "2i", "2", "3", "4i", "4", "5", "7", "6", "9", "00", "10", "20", "30", "40", "50"]
 ## The run fits that can be picked for a man by hand, and how he takes on a block there.
 const FIT_KINDS := ["gap", "two_gap", "force", "fold", "cutback", "bcr", "alley", "deep", "man_first"]
 const FIT_TAKES := ["spill", "box", "dent"]
@@ -1219,14 +1216,10 @@ static func _unpack_stunt(v: Variant) -> Dictionary:
 	return {"ok": read["ok"], "rest": null if _nothing(read["rest"]) else read["rest"]}
 
 
-## True for a technique a man can be lined up in: "3", "L2i", "R30".
+## True for a technique a man can be lined up in: "3", "L2i", "R30". RushFront
+## says which there are, since it is what lines him up in one.
 static func is_tech(v: Variant) -> bool:
-	if not v is String:
-		return false
-	var t: String = v
-	if t.begins_with("L") or t.begins_with("R"):
-		t = t.substr(1)
-	return t in TECHS
+	return RushFront.is_technique(v)
 
 
 ## A gap a man can be given: the same ones a stunt can send him to.

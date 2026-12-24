@@ -32,6 +32,26 @@ const IN_HAND := 0.15       # a ball this fresh is still at the line: nobody can
 const CONTESTED_INT := 0.4  # share of a clean interception chance when the receiver is there too
 const CONTESTED_DEFLECT := 0.5
 const FIRST_BY := 0.25      # how much nearer a defender must be to beat the receiver to a landing ball
+## Ball skills: what a defender does with a pass he gets to. An ordinary
+## defensive back's rating, and what each point above or below it adds to his
+## chance of catching one and of getting a hand on one.
+const BALL_PAR := 74.0
+const BALL_INT := 0.008
+const BALL_DEFLECT := 0.004
+const IN_FLIGHT_INT := 0.44     # an ordinary defensive back holds a ball that comes straight to him this often,
+const IN_FLIGHT_DEFLECT := 0.36 # and knocks it down this often when he does not
+const SWAT := 0.75              # a person's swat at one he has got to: how often it comes off
+const SWAT_CONTESTED := 0.6     # and with the receiver there too
+const FIRST_INT := 0.39         # first to a ball coming down beside the receiver: how often he catches it,
+const FIRST_ALONE := 0.5        # with nobody else near it,
+const FIRST_DEFLECT := 0.40     # and how often he knocks it away
+const DROPPED_INT := 0.26       # one the receiver could not hold: how often the man on him comes up with it
+## A hit on a man still putting the ball away. Hitting counts for most of it
+## and how well he was covered for the rest; an ordinary defensive back's mix
+## of the two, and what each point either side of it is worth.
+const JAR_HIT := 0.6
+const JAR_PAR := 74.0
+const JAR_STEP := 0.035
 
 
 ## How close the ball has to come for a man to get his hands on it.
@@ -244,7 +264,7 @@ static func jar_chance(recv: Player, d: Player, style: int, big_hit: bool) -> fl
 	if not big_hit:
 		c *= JAR_PLAIN
 	c *= lerpf(1.35, 0.6, clampf((recv.data.catching - 60) / 39.0, 0.0, 1.0))
-	c *= 1.0 + (d.data.tackle - 75) * 0.008 + (d.data.strength - recv.data.strength) * 0.004
+	c *= hit_factor(d)
 	var st := recv.grab
 	if st.bobble:
 		c *= 1.7
@@ -256,13 +276,27 @@ static func jar_chance(recv: Player, d: Player, style: int, big_hit: bool) -> fl
 	return clampf(c, 0.0, 0.9)
 
 
+## How much more or less often than an ordinary defensive back this man's hit
+## knocks a ball out before it is put away.
+static func hit_factor(d: Player) -> float:
+	var hit := d.data.hit_power * JAR_HIT + DefenderBrain.cover_skill(d) * (1.0 - JAR_HIT)
+	return clampf(1.0 + (hit - JAR_PAR) * JAR_STEP, 0.3, 2.2)
+
+
+## How far a defender's ball skills are above or below an ordinary defensive
+## back's, in rating points.
+static func ball_edge(d: Player) -> float:
+	return d.data.ball_skills - BALL_PAR
+
+
 ## A defender the ball has reached on its way. Returns "", "deflect" or "interception".
 ##   contested  the receiver is right there going for it too, so the defender
 ##              has a hand in the way rather than a clean look at it
 static func in_flight(d: Player, rng: RandomNumberGenerator, contested: bool = false) -> String:
-	var clean_int := maxf(0.03, 0.24 + (DefenderBrain.cover_skill(d) - 60) * 0.008)
+	var edge := ball_edge(d)
+	var clean_int := maxf(0.03, IN_FLIGHT_INT + edge * BALL_INT)
 	var p_int := clean_int
-	var p_def := 0.36
+	var p_def := maxf(0.05, IN_FLIGHT_DEFLECT + edge * BALL_DEFLECT)
 	if contested:
 		p_int *= CONTESTED_INT
 		p_def *= CONTESTED_DEFLECT
@@ -274,7 +308,7 @@ static func in_flight(d: Player, rng: RandomNumberGenerator, contested: bool = f
 			p_def = 0.08
 		FC.PLAY_SWAT:
 			p_int = 0.0
-			p_def = 0.6 if contested else 0.75
+			p_def = clampf((SWAT_CONTESTED if contested else SWAT) + edge * BALL_DEFLECT, 0.2, 0.95)
 		FC.PLAY_RECEIVER:
 			return ""
 	var r := rng.randf()
@@ -351,9 +385,10 @@ static func at_arrival(recv: Player, spot: Vector3, defenders: Array[Player], rn
 
 	# Dropped, or nobody's: a defender who has not played it yet may come up with it.
 	if best_def != null and not def_first:
-		var p_int := best_c * (0.20 + (DefenderBrain.cover_skill(best_def) - 70) * 0.004)
+		var edge := ball_edge(best_def)
+		var p_int := best_c * maxf(0.02, DROPPED_INT + edge * BALL_INT * 0.5)
 		if not in_reach:
-			p_int = best_c * 0.5
+			p_int = best_c * clampf(FIRST_ALONE + edge * BALL_INT, 0.05, 0.9)
 		match best_def.ball_play:
 			FC.PLAY_INT:
 				p_int *= 1.6
@@ -370,8 +405,9 @@ static func at_arrival(recv: Player, spot: Vector3, defenders: Array[Player], rn
 ## "incomplete" (he knocked it away) or "interception". `alone` = the
 ## receiver is nowhere near it.
 static func _first_play(d: Player, c: float, alone: bool, rng: RandomNumberGenerator) -> String:
-	var p_int := c * (0.5 if alone else 0.30 + (DefenderBrain.cover_skill(d) - 70) * 0.006)
-	var p_def := c * 0.40
+	var edge := ball_edge(d)
+	var p_int := c * (clampf(FIRST_ALONE + edge * BALL_INT, 0.05, 0.9) if alone else maxf(0.02, FIRST_INT + edge * BALL_INT * 0.75))
+	var p_def := c * maxf(0.05, FIRST_DEFLECT + edge * BALL_DEFLECT)
 	match d.ball_play:
 		FC.PLAY_INT:
 			p_int = minf(p_int * 1.6, 0.95)

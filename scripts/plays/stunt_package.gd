@@ -72,6 +72,14 @@ const BUILT_IN := {
 	"green_dog": ["Green Dog", 0, {
 		"MLB": {"job": "green_dog", "target": "RB"},
 	}],
+	"nickel_edge": ["Nickel Edge", 0, {
+		"SLB": {"job": "blitz"},
+		"FS": {"job": "cover", "target": "H"},
+	}],
+	"sim_mike": ["Sim Mike", 1, {
+		"MLB": {"job": "blitz", "gap": 1},
+		"DT2": {"job": "drop", "to": "hook_mid_short"},
+	}],
 }
 
 

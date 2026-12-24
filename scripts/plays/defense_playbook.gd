@@ -1,11 +1,33 @@
 class_name DefensePlaybook
 extends RefCounted
-## The built-in defensive calls, all from a 4-3 front, and the builder for
-## calls made in the play designer.
+## The built-in defensive calls, and the builder for calls made in the play
+## designer.
+##
+## The eight oldest calls are from the 4-3 Base and 4-3 Pressure fronts and
+## line up where they are drawn. The calls from the other fronts give every
+## man in the box a technique and every rusher a gap, and set the front to
+## the offense's strong side.
 
-## What the CPU calls from. How often it calls each is up to DefScheme.
+## What the CPU calls from: the seven it has always had, in the order it has
+## always had them, then the calls from the other fronts. How often it calls
+## each is up to DefScheme, which gives no weight to a call it does not list.
 static func all() -> Array[DefPlayData]:
 	var out: Array[DefPlayData] = [cover_2(), tampa_2(), cover_3(), cover_1(), man_blitz(), cover_4(), cover_2_man()]
+	out.append_array(fronts())
+	return out
+
+
+## The calls from the fronts that line up by technique, front by front.
+static func fronts() -> Array[DefPlayData]:
+	var out: Array[DefPlayData] = [
+		over_cover_3(), over_cover_4(), over_cover_1(), sam_fire_zone(),
+		under_cover_3(), tex_cover_1(),
+		okie_cover_3(), okie_fire_zone(),
+		nickel_cover_3(), nickel_cover_2_man(), nickel_fire(),
+		dime_cover_4(), dime_sim(),
+		bear_cover_1(), bear_zero(),
+		prevent_quarters(),
+	]
 	return out
 
 
@@ -219,6 +241,333 @@ static func goal_line() -> DefPlayData:
 	return p
 
 
+# ------------------------------------------------------------------ the fronts that line up by technique
+
+## A call from one of the built-in fronts with nobody given a job yet: the men
+## in its box in their techniques, and the front set to the offense's strong
+## side.
+static func _front(formation: String, name: String, id: String) -> DefPlayData:
+	var f := DefFormations.built(formation)
+	var p := DefPlayData.new()
+	p.id = id
+	p.name = name
+	p.formation = formation
+	p.positions = (f["positions"] as Dictionary).duplicate()
+	p.box.assign(DefFormations.box_of(f))
+	p.tech = (f.get("tech", {}) as Dictionary).duplicate()
+	p.to_strength = true
+	return p
+
+
+## Sends each of these men through the gap named for him.
+static func _rush(p: DefPlayData, gaps: Dictionary) -> void:
+	for role: String in gaps:
+		p.assign[role] = {"type": "rush", "gap": int(gaps[role])}
+
+
+## Man to man on a receiver, lined up across from him wherever he goes. A man
+## who does that has no technique to stand in: he is where his receiver is.
+static func _over(p: DefPlayData, role: String, target: String, depth: float, shade: float) -> void:
+	p.assign[role] = _man(target)
+	p.align[role] = {"over": target, "depth": depth, "shade": shade}
+	p.tech.erase(role)
+
+
+## Both corners man to man on the wide receivers, this far off them.
+static func _man_corners(p: DefPlayData, depth: float, shade: float) -> void:
+	_over(p, "CB1", "X", depth, shade)
+	_over(p, "CB2", "Z", depth, shade)
+
+
+## Three deep: the corners in the outside thirds, the free safety in the middle.
+static func _three_deep(p: DefPlayData) -> void:
+	p.align["CB1"] = {"over": "X", "depth": 7.0, "shade": 0.5}
+	p.align["CB2"] = {"over": "Z", "depth": 7.0, "shade": 0.5}
+	p.positions["FS"] = Vector2(0.0, 14.5)
+	p.assign["CB1"] = DefAssign.build("deep_third_left")
+	p.assign["CB2"] = DefAssign.build("deep_third_right")
+	p.assign["FS"] = DefAssign.build("deep_third_mid")
+
+
+## Four deep: the corners and both safeties with a quarter of the field each.
+## The safeties start flat, ten yards off, where they can still help on a run.
+static func _four_deep(p: DefPlayData) -> void:
+	p.align["CB1"] = {"over": "X", "depth": 7.5, "shade": 0.5}
+	p.align["CB2"] = {"over": "Z", "depth": 7.5, "shade": 0.5}
+	p.positions["FS"] = Vector2(-7.0, 10.0)
+	p.positions["SS"] = Vector2(7.0, 10.0)
+	p.assign["CB1"] = _zone(Vector2(-18.5, 15.0), true, 8.0)
+	p.assign["CB2"] = _zone(Vector2(18.5, 15.0), true, 8.0)
+	p.assign["FS"] = _zone(Vector2(-6.5, 16.0), true, 8.0)
+	p.assign["SS"] = _zone(Vector2(6.5, 16.0), true, 8.0)
+
+
+## One safety alone in the deep middle, behind everybody else's man.
+static func _one_deep(p: DefPlayData, role: String) -> void:
+	p.positions[role] = Vector2(0.0, 14.5)
+	p.assign[role] = _zone(Vector2(0.0, 16.0), true, 14.0)
+
+
+## One of the built-in packages laid over a call. `gaps` changes where it
+## sends a man, and `more` adds men to it, for a front whose gaps are not
+## where the package was drawn.
+static func _with_package(p: DefPlayData, id: String, gaps: Dictionary = {}, more: Dictionary = {}) -> DefPlayData:
+	var pkg := StuntPackage.package(id)
+	var men: Dictionary = pkg["men"]
+	for role: String in gaps:
+		men[role]["gap"] = int(gaps[role])
+	for role: String in more:
+		men[role] = (more[role] as Dictionary).duplicate(true)
+	return StuntPackage.apply(p, pkg)
+
+
+static func over_cover_3() -> DefPlayData:
+	var p := _front("4-3 Over", "Cover 3", "4_3_over.cover_3")
+	_rush(p, {"DE1": -3, "DT1": -1, "DT2": 2, "DE2": 4})
+	_three_deep(p)
+	# The strong safety comes down on the tight end's side; the weak-side
+	# linebacker has the other flat, and a long way to go to it.
+	p.positions["SS"] = Vector2(9.0, 7.0)
+	p.assign["SS"] = _zone(Vector2(13.0, 5.5), false, 7.0)
+	p.assign["WLB"] = _zone(Vector2(-13.0, 5.5), false, 7.0)
+	p.assign["MLB"] = _zone(Vector2(-3.5, 8.0), false, 6.0)
+	p.assign["SLB"] = _zone(Vector2(3.5, 8.0), false, 6.0)
+	p.blurb = "Three deep behind a front set to the tight end. Stout against a run to his side."
+	return p
+
+
+static func over_cover_4() -> DefPlayData:
+	var p := _front("4-3 Over", "Cover 4", "4_3_over.cover_4")
+	_rush(p, {"DE1": -3, "DT1": -1, "DT2": 2, "DE2": 4})
+	_four_deep(p)
+	p.assign["WLB"] = _zone(Vector2(-12.0, 6.0), false, 7.0)
+	p.assign["MLB"] = _zone(Vector2(0.0, 8.0), false, 6.0)
+	p.assign["SLB"] = _zone(Vector2(12.0, 6.0), false, 7.0)
+	p.blurb = "Four deep, with both safeties close enough to help on a run."
+	return p
+
+
+static func over_cover_1() -> DefPlayData:
+	var p := _front("4-3 Over", "Cover 1 Man", "4_3_over.cover_1_man")
+	_rush(p, {"DE1": -3, "DT1": -1, "DT2": 2, "DE2": 4})
+	_man_corners(p, 4.0, 0.6)
+	# The strong safety goes out with the slot, so that the weak-side
+	# linebacker can stay home: in this front the gap between the guard and
+	# the tackle on his side is his and nobody else's. He is the man in the
+	# middle on a pass.
+	_over(p, "SS", "H", 4.5, 0.8)
+	# The strong-side linebacker has the tight end, who is right in front of
+	# him; with no tight end he goes out with the second slot.
+	_over(p, "SLB", "Y", 4.5, 0.5)
+	p.assign["MLB"] = _man("RB")
+	p.assign["WLB"] = _zone(Vector2(0.0, 6.0), false, 6.0)
+	_one_deep(p, "FS")
+	p.blurb = "Man to man behind the Over front, one safety deep and a linebacker in the middle."
+	return p
+
+
+## Five come, three of them on the tight end's side, and a tackle falls back
+## into the middle: three deep and three underneath are left to cover.
+static func sam_fire_zone() -> DefPlayData:
+	var p := _front("4-3 Over", "Sam Fire Zone", "4_3_over.sam_fire_zone")
+	_rush(p, {"DE1": -3, "DT1": -1, "DT2": 2, "DE2": 4})
+	_three_deep(p)
+	p.positions["SS"] = Vector2(9.0, 7.0)
+	p.assign["SS"] = DefAssign.build("vhook_right")
+	p.assign["WLB"] = DefAssign.build("vhook_left")
+	p.assign["MLB"] = _zone(Vector2(-3.5, 8.0), false, 6.0)
+	p.assign["SLB"] = _zone(Vector2(3.5, 8.0), false, 6.0)
+	p.blurb = "Zone blitz. The Sam and the Mike come, a tackle drops out, three deep behind."
+	# The 3 technique already has the B gap here: the Sam comes outside him.
+	return _with_package(p, "fire_zone_strong", {"SLB": 3})
+
+
+static func under_cover_3() -> DefPlayData:
+	var p := _front("Under Front", "Cover 3", "under_front.cover_3")
+	_rush(p, {"DE1": -3, "DT1": -2, "DT2": 1, "DE2": 3})
+	_three_deep(p)
+	# The strong safety comes down on the tight end's side, outside the
+	# linebacker on the line: that linebacker is the tight end's to block on
+	# a run that way, and somebody has to be left to turn it back. On a pass
+	# he drops under the tight end, and the weak-side linebacker has the
+	# other flat.
+	p.positions["SS"] = Vector2(9.0, 7.0)
+	p.assign["SS"] = _zone(Vector2(13.0, 5.5), false, 7.0)
+	p.assign["SLB"] = _zone(Vector2(3.5, 8.0), false, 6.0)
+	p.assign["MLB"] = _zone(Vector2(-3.5, 8.0), false, 6.0)
+	p.assign["WLB"] = _zone(Vector2(-13.0, 5.5), false, 7.0)
+	p.blurb = "Three deep behind the Under front, a linebacker on the line outside the tight end."
+	return p
+
+
+## The tackle and the end on the 3 technique's side cross: the tackle goes
+## first, to the outside, and the end comes round behind him into the middle.
+static func tex_cover_1() -> DefPlayData:
+	var p := _front("Under Front", "Tex Cover 1", "under_front.tex_cover_1")
+	_rush(p, {"DE1": -3, "DT1": -2, "DT2": 1, "DE2": 3})
+	_man_corners(p, 4.0, 0.6)
+	# The weak-side linebacker goes out with the slot: the end who comes
+	# round into the middle is in the gap he leaves. The safety has the
+	# tight end, and the linebacker on the line falls back into the middle.
+	_over(p, "WLB", "H", 4.5, 0.8)
+	_over(p, "SS", "Y", 5.0, 0.5)
+	p.assign["MLB"] = _man("RB")
+	p.assign["SLB"] = _zone(Vector2(0.0, 6.0), false, 6.0)
+	_one_deep(p, "FS")
+	p.blurb = "Four rush with a tackle and an end crossing. Man to man behind, one safety deep."
+	return _with_package(p, "tex")
+
+
+## Three linemen and the right end, who stands up on the edge. The outside
+## linebacker on the other edge drops off the line into the flat.
+static func okie_cover_3() -> DefPlayData:
+	var p := _front("3-4 Okie", "Cover 3", "3_4_okie.cover_3")
+	_rush(p, {"DE1": -3, "DT1": 1, "DT2": 2, "DE2": 4})
+	_three_deep(p)
+	p.positions["SS"] = Vector2(9.0, 7.0)
+	p.assign["SS"] = _zone(Vector2(13.0, 5.5), false, 7.0)
+	p.assign["WLB"] = _zone(Vector2(-13.0, 5.5), false, 7.0)
+	p.assign["MLB"] = _zone(Vector2(-3.5, 8.0), false, 6.0)
+	p.assign["SLB"] = _zone(Vector2(3.5, 8.0), false, 6.0)
+	p.blurb = "Three deep from a 3-4. Three big men up front and four who can rush or drop."
+	return p
+
+
+## Both inside linebackers come, the right tackle slants outside to make room
+## for them, and the nose falls back into the middle.
+static func okie_fire_zone() -> DefPlayData:
+	var p := _front("3-4 Okie", "Okie Fire Zone", "3_4_okie.okie_fire_zone")
+	_rush(p, {"DE1": -3, "DT1": 1, "DT2": 2, "DE2": 4})
+	_three_deep(p)
+	p.positions["SS"] = Vector2(9.0, 7.0)
+	p.assign["SS"] = DefAssign.build("vhook_right")
+	p.assign["WLB"] = DefAssign.build("vhook_left")
+	p.assign["MLB"] = _zone(Vector2(-3.5, 8.0), false, 6.0)
+	p.assign["SLB"] = _zone(Vector2(3.5, 8.0), false, 6.0)
+	p.blurb = "Zone blitz from a 3-4. Both inside linebackers come and the nose drops out."
+	return _with_package(p, "fire_zone_strong", {}, {"DT2": {"job": "slant", "gap": 3}})
+
+
+static func nickel_cover_3() -> DefPlayData:
+	var p := _front("Nickel 4-2-5", "Cover 3", "nickel_4_2_5.cover_3")
+	_rush(p, {"DE1": -3, "DT1": -2, "DT2": 1, "DE2": 3})
+	_three_deep(p)
+	p.positions["SS"] = Vector2(9.0, 7.0)
+	p.assign["SS"] = _zone(Vector2(13.0, 5.5), false, 7.0)
+	p.assign["SLB"] = _zone(Vector2(-13.0, 5.5), false, 7.0)
+	p.assign["WLB"] = _zone(Vector2(-3.5, 8.0), false, 6.0)
+	p.assign["MLB"] = _zone(Vector2(3.5, 8.0), false, 6.0)
+	p.blurb = "Three deep with a man already out over the slot. Lighter against the run."
+	return p
+
+
+static func nickel_cover_2_man() -> DefPlayData:
+	var p := _front("Nickel 4-2-5", "Cover 2 Man", "nickel_4_2_5.cover_2_man")
+	_rush(p, {"DE1": -3, "DT1": -2, "DT2": 1, "DE2": 3})
+	_man_corners(p, 3.0, 0.8)
+	_over(p, "SLB", "H", 5.0, 0.5)
+	# His man is the tight end, or with none a second slot: he goes out with him.
+	_over(p, "MLB", "Y", 4.5, 0.5)
+	p.assign["WLB"] = _man("RB")
+	p.positions["FS"] = Vector2(-11.0, 14.0)
+	p.positions["SS"] = Vector2(11.0, 14.0)
+	p.assign["FS"] = DefAssign.build("deep_half_left")
+	p.assign["SS"] = DefAssign.build("deep_half_right")
+	p.blurb = "Tight man coverage with two safeties over the top, and a man made for the slot."
+	return p
+
+
+## The slot man comes off the edge and the free safety takes his receiver.
+static func nickel_fire() -> DefPlayData:
+	var p := _front("Nickel 4-2-5", "Nickel Fire", "nickel_4_2_5.nickel_fire")
+	_rush(p, {"DE1": -3, "DT1": -2, "DT2": 1, "DE2": 3})
+	_man_corners(p, 4.0, 0.6)
+	_over(p, "MLB", "Y", 4.5, 0.5)
+	p.assign["WLB"] = _man("RB")
+	# He creeps in from the slot before the snap, and the safety behind him
+	# is already on his way down.
+	p.positions["SLB"] = Vector2(-7.5, 3.0)
+	p.assign["SLB"] = _man("H")
+	p.align["FS"] = {"over": "H", "depth": 8.0, "shade": 0.5}
+	p.assign["FS"] = DefAssign.build("deep_half_left")
+	_one_deep(p, "SS")
+	p.blurb = "The slot man blitzes off the edge. Man to man behind, one safety deep."
+	return _with_package(p, "nickel_edge", {"SLB": -4})
+
+
+static func dime_cover_4() -> DefPlayData:
+	var p := _front("Dime 4-1-6", "Cover 4", "dime_4_1_6.cover_4")
+	_rush(p, {"DE1": -3, "DT1": -2, "DT2": 2, "DE2": 4})
+	_four_deep(p)
+	p.assign["WLB"] = _zone(Vector2(-12.0, 6.0), false, 7.0)
+	p.assign["MLB"] = _zone(Vector2(0.0, 8.0), false, 6.0)
+	p.assign["SLB"] = _zone(Vector2(12.0, 6.0), false, 7.0)
+	p.blurb = "Four deep with both slots covered. One linebacker is all there is against a run."
+	return p
+
+
+## Looks like a blitz, rushes four: the linebacker comes up the middle and a
+## tackle falls back into the space he left.
+static func dime_sim() -> DefPlayData:
+	var p := _front("Dime 4-1-6", "Dime Sim", "dime_4_1_6.dime_sim")
+	_rush(p, {"DE1": -3, "DT1": -2, "DT2": 2, "DE2": 4})
+	_four_deep(p)
+	p.assign["WLB"] = _zone(Vector2(-12.0, 6.0), false, 7.0)
+	p.assign["MLB"] = _zone(Vector2(0.0, 8.0), false, 6.0)
+	p.assign["SLB"] = _zone(Vector2(12.0, 6.0), false, 7.0)
+	p.blurb = "Four rush, but not the four the line expects. Four deep behind."
+	return _with_package(p, "sim_mike")
+
+
+static func bear_cover_1() -> DefPlayData:
+	var p := _front("Bear 46", "Cover 1 Man", "bear_46.cover_1_man")
+	_rush(p, {"DE1": -3, "DT1": -2, "DT2": 1, "DE2": 2, "WLB": 4})
+	_man_corners(p, 2.5, 0.6)
+	# The two who cover go where their men go: on the tight end and in the
+	# box against a tight formation, out wide against a spread one.
+	_over(p, "SLB", "Y", 1.0, 0.4)
+	_over(p, "SS", "H", 4.5, 0.8)
+	p.assign["MLB"] = _man("RB")
+	p.assign["FS"] = _zone(Vector2(0.0, 16.0), true, 14.0)
+	p.blurb = "Eight up and five coming. Man to man behind with one safety deep."
+	return p
+
+
+## Six come and nobody is deep. The middle linebacker has the back, and
+## comes too if the back stays in to block.
+static func bear_zero() -> DefPlayData:
+	var p := _front("Bear 46", "Bear Zero", "bear_46.bear_zero")
+	_rush(p, {"DE1": -3, "DT1": -2, "DT2": 1, "DE2": 2, "SLB": 3, "WLB": 4})
+	_man_corners(p, 2.5, 0.6)
+	_over(p, "SS", "H", 4.5, 0.8)
+	_over(p, "FS", "Y", 6.0, 0.5)
+	p.assign["MLB"] = _man("RB")
+	p.blurb = "Six rushers and nobody deep. Every receiver has a man and no help."
+	return _with_package(p, "green_dog", {"MLB": -1})
+
+
+## Three rush and eight cover: four deep, three underneath, and a tackle who
+## lines up to rush and falls back into the short middle.
+static func prevent_quarters() -> DefPlayData:
+	var p := _front("Prevent", "Prevent Quarters", "prevent.prevent_quarters")
+	# The four up front in the techniques the formation draws them near.
+	p.tech = {"DE1": "L5", "DT1": "L3", "DT2": "R2i", "DE2": "R9"}
+	p.positions["DE1"] = Vector2(-3.3, 0.9)
+	p.positions["DE2"] = Vector2(5.0, 0.9)
+	_rush(p, {"DE1": -3, "DT1": -2, "DE2": 4})
+	p.assign["DT2"] = DefAssign.build("hook_mid_short")
+	p.assign["DT2"]["dropper"] = true
+	p.assign["CB1"] = _zone(Vector2(-18.5, 17.0), true, 8.0)
+	p.assign["CB2"] = _zone(Vector2(18.5, 17.0), true, 8.0)
+	p.assign["FS"] = _zone(Vector2(-6.5, 19.0), true, 8.0)
+	p.assign["SS"] = _zone(Vector2(6.5, 19.0), true, 8.0)
+	p.assign["WLB"] = _zone(Vector2(-12.0, 7.0), false, 7.0)
+	p.assign["MLB"] = DefAssign.build("hook_mid")
+	p.assign["SLB"] = _zone(Vector2(12.0, 7.0), false, 7.0)
+	p.blurb = "Three rush, eight cover. Nothing gets behind it; plenty gets in front."
+	return p
+
+
 ## A call made in the designer. `assigns` maps each defender to a DefAssign id.
 ## The caller checks that the formation and the choices are legal.
 ##
@@ -230,7 +579,8 @@ static func goal_line() -> DefPlayData:
 ##   "box"    who plays up at the line
 ##   "tech"   role -> the technique he lines up in
 ##   "gaps"   role -> a gap: the one a rusher goes through, and for anybody
-##            else the one he fills against the run
+##            else the one he fills against the run. A rusher with a technique
+##            and no gap here takes the gap that technique plays
 ##   "fits"   role -> a run fit picked for him by hand
 ##   "place"  role -> DefPlayData.PLACE_SPOT or PLACE_MAN
 ##   "stunt"  a StuntPackage package to lay over the call
@@ -267,6 +617,20 @@ static func custom(name: String, formation: String, positions: Dictionary, assig
 			p.tech[role] = tech[role]
 		if role in extra.get("box", []):
 			p.box.append(role)
+	# A rusher with a technique and no gap of his own goes through the gap that
+	# technique plays, unless a teammate already has it.
+	var taken := {}
+	for role: String in FC.DEF_ROLES:
+		if p.assign.has(role) and p.assign[role]["type"] == "rush" and p.assign[role].has("gap"):
+			taken[int(p.assign[role]["gap"])] = true
+	for role: String in FC.DEF_ROLES:
+		if not p.tech.has(role) or not p.assign.has(role) or p.assign[role]["type"] != "rush" or p.assign[role].has("gap"):
+			continue
+		var t := String(p.tech[role])
+		var plays := RushFront.default_gap(t, RushFront.side_of(t, positions.get(role, Vector2.ZERO)))
+		if plays != 0 and not taken.has(plays):
+			p.assign[role]["gap"] = plays
+			taken[plays] = true
 	var pkg: Dictionary = extra.get("stunt", {})
 	if not (pkg.get("men", {}) as Dictionary).is_empty():
 		var fit := StuntPackage.fit(pkg, p, p.positions)

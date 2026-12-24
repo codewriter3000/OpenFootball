@@ -37,6 +37,10 @@ var team: TeamData
 var role := ""
 var home_role := ""               # his own; `role` can be a teammate's for one snap
 var is_offense := true
+## A defender with his hand in the dirt: within RushFront.ON_LINE of the ball
+## when it is snapped, whatever his position is called. A linebacker walked up
+## onto the line is down; a lineman who has backed off it is not.
+var down := false
 
 var vel := Vector3.ZERO
 var want_vel := Vector3.ZERO
@@ -60,6 +64,7 @@ var shed_prog := 0.0
 var block_target: Player = null
 var block_cd := 0.0
 var chipped_t := 0.0              # rusher: knocked off his path by a chip
+var rocked := false               # blocker: a hitter has already knocked him back on this play
 
 var brain: Brain = null
 var has_ball := false
@@ -111,6 +116,7 @@ func setup(p_data: PlayerData, p_role: String, offense: bool, p_team: TeamData, 
 	role = p_role
 	home_role = p_role
 	is_offense = offense
+	down = not offense and p_role in FC.DL_ROLES      # until he lines up somewhere else
 	team = p_team
 	name = "%s_%s" % ["Off" if offense else "Def", p_role]
 	brain = Brain.new()
@@ -230,6 +236,7 @@ func reset_for_play(pos: Vector3, face: float, p_stance: String) -> void:
 	block_target = null
 	block_cd = 0.0
 	chipped_t = 0.0
+	rocked = false
 	reading = false
 	look_yaw = 0.0
 	has_ball = false

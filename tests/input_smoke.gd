@@ -565,10 +565,13 @@ func _hold_ratings(device: String, down: bool) -> void:
 		_key(KEY_V, down)
 
 
+## The first call of that name: several fronts have a call of one name, and
+## the first is the one from the front there has always been.
 func _force_defense(def_name: String) -> void:
 	for dp: DefPlayData in game.def_plays:
 		if dp.name == def_name:
 			game.def_play = dp
+			break
 	game._setup_play()
 
 
