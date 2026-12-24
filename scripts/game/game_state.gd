@@ -7,8 +7,12 @@ extends RefCounted
 ## what to set up: the next down, a try, a new possession, a break between
 ## periods, or the end of the game.
 
-const RUNOFF := 15.0             # seconds that run off between plays
-const HURRY_RUNOFF := 7.0        # the same, inside the last two minutes of a half
+const HUDDLE := 15.0             # seconds a huddle takes off a running clock, at least
+const PLAY_CLOCK := 40.0         # seconds to snap the ball after a play,
+const PLAY_CLOCK_STOPPED := 25.0 # and after anything else that has stopped the game
+const WARNING := 120.0           # the two-minute warning
+const TIMEOUTS := 3              # for each half,
+const OVERTIME_TIMEOUTS := 2     # and for each overtime period
 const KICKOFF_SPOT := 25.0
 const TOUCHBACK := 20.0
 const FREE_KICK_SPOT := 35.0     # where the ball comes out to after a safety
@@ -28,7 +32,13 @@ var overtime := true             # level after four quarters: play an extra peri
 var must_have_winner := false    # a playoff game: keep adding periods until someone scores
 var scoring: Array[String] = []  # one line per score, for the summaries
 
-var _running := false            # the clock keeps going until the next snap
+var running := false             # between plays: the clock keeps going until the next snap
+var play_clock := PLAY_CLOCK_STOPPED
+var since_whistle := 0.0         # seconds of real time since the last play ended
+var timeouts: Array[int] = [TIMEOUTS, TIMEOUTS]
+var warned := false              # this quarter's two-minute warning has been given
+
+var _timeout_used := false       # one has been called since the last play
 var _pending := {}               # what to set up once the result has been shown
 var _period_done := false
 
@@ -73,6 +83,97 @@ func tick(dt: float, drive: Drive) -> void:
 	clock = maxf(0.0, clock - dt)
 
 
+# ------------------------------------------------------------ between plays
+
+## True in the quarters that end a half.
+func ends_a_half() -> bool:
+	return quarter == 2 or quarter >= LAST_QUARTER
+
+
+## The last two minutes of a half, whether or not anybody has been warned.
+func last_two() -> bool:
+	return ends_a_half() and clock <= WARNING
+
+
+## The part of the game in which going out of bounds stops the clock and an
+## offense may go without a huddle: the second quarter after the two-minute
+## warning, and all of the fourth quarter and overtime. A quarter too short to
+## have a warning is after it from the start.
+func in_hurry_window() -> bool:
+	return quarter >= LAST_QUARTER or (quarter == 2 and (warned or quarter_len <= WARNING))
+
+
+## True when time ran out and the period only waits to be ended.
+func period_done() -> bool:
+	return _period_done
+
+
+## Real time going by between plays. Returns "warning" on the tick the
+## two-minute warning is reached, "period" when time runs out, else "".
+func idle(dt: float) -> String:
+	if over or _period_done:
+		return ""
+	since_whistle += dt
+	play_clock = maxf(0.0, play_clock - dt)
+	return _spend(dt) if running else ""
+
+
+## The teams come out of a huddle, which costs a running clock `least` seconds
+## in all: whatever they did not really take comes off now. Returns what
+## `idle` does.
+func break_huddle(least: float = HUDDLE) -> String:
+	if not running or over or _period_done:
+		return ""
+	var more := least - since_whistle
+	if more <= 0.0:
+		return ""
+	since_whistle += more
+	play_clock = maxf(1.0, play_clock - more)
+	return _spend(more)
+
+
+func _spend(seconds: float) -> String:
+	var before := clock
+	clock = maxf(0.0, clock - seconds)
+	if _warning_due() and before > WARNING:
+		clock = WARNING          # it stops exactly there
+		_give_warning()
+		return "warning"
+	if clock <= 0.0:
+		running = false
+		_period_done = true
+		return "period"
+	return ""
+
+
+func _warning_due() -> bool:
+	return ends_a_half() and not warned and quarter_len > WARNING and clock <= WARNING
+
+
+func _give_warning() -> void:
+	warned = true
+	running = false
+	play_clock = PLAY_CLOCK_STOPPED
+
+
+## Stops the clock for a team that has a timeout left. One is allowed between
+## any two plays.
+func take_timeout(team: int) -> bool:
+	if over or _period_done or _timeout_used or timeouts[team] < 1:
+		return false
+	timeouts[team] -= 1
+	_timeout_used = true
+	running = false
+	play_clock = PLAY_CLOCK_STOPPED
+	return true
+
+
+## The ball was not snapped in time. The clock goes on as it was.
+func delay_of_game() -> void:
+	play_clock = PLAY_CLOCK_STOPPED
+	since_whistle = maxf(since_whistle, HUDDLE)
+
+
 func _kickoff_to(team: int) -> Dictionary:
 	return {"kind": "drive", "team": team, "ball_on": KICKOFF_SPOT, "ball_x": 0.0, "why": "kickoff"}
 
@@ -91,11 +192,14 @@ func _add(team: int, points: int, res: PlayResult, what: String) -> void:
 		teams[1].abbr if teams.size() == 2 else "B", score[1]])
 
 
-## Takes a play that Drive.apply has already filled in.
-func record(res: PlayResult, drive: Drive) -> void:
+## Takes a play that Drive.apply has already filled in. Returns "warning" if
+## the two-minute warning came during it, else "".
+func record(res: PlayResult, drive: Drive) -> String:
 	var o := poss
 	var d := 1 - poss
-	_running = false
+	running = false
+	since_whistle = 0.0
+	_timeout_used = false
 	_pending = {"kind": "down"}
 	match res.outcome:
 		"touchdown":
@@ -131,13 +235,19 @@ func record(res: PlayResult, drive: Drive) -> void:
 			_add(d, 2, res, "safety")
 			_pending = _takeover(d, FREE_KICK_SPOT, 0.0, "free_kick")
 		_:
-			# Same team, next down. The clock stops only for an incompletion
-			# or a runner going out of bounds.
-			_running = res.type != "incomplete" and res.how != "oob"
+			# Same team, next down. An incompletion always stops the clock; a
+			# runner going out of bounds only late in a half.
+			running = res.type != "incomplete" and not (res.how == "oob" and in_hurry_window())
 	if quarter >= OVERTIME and res.points > 0:
 		over = true          # sudden death: no try, no kickoff
+	play_clock = PLAY_CLOCK if _pending["kind"] == "down" else PLAY_CLOCK_STOPPED
 	if clock <= 0.0 and not drive.is_try:
 		_period_done = true
+		running = false
+	elif not over and _warning_due():
+		_give_warning()
+		return "warning"
+	return ""
 
 
 ## What the match should set up now. Call once after each `record`, and again
@@ -151,12 +261,6 @@ func next_step() -> Dictionary:
 		_pending = {}
 		poss = t["team"]
 		return t
-	if _pending.get("kind", "") == "down" and _running and not _period_done:
-		var last_two := clock <= 120.0 and quarter in [2, LAST_QUARTER, OVERTIME]
-		clock = maxf(0.0, clock - (HURRY_RUNOFF if last_two else RUNOFF))
-		_running = false
-		if clock <= 0.0:
-			_period_done = true
 	if _period_done:
 		_period_done = false
 		return _end_period()
@@ -169,7 +273,12 @@ func next_step() -> Dictionary:
 
 func _end_period() -> Dictionary:
 	var ended := quarter
-	_running = false
+	running = false
+	warned = false
+	play_clock = PLAY_CLOCK_STOPPED
+	if ended == 2 or ended >= LAST_QUARTER:
+		var each := TIMEOUTS if ended == 2 else OVERTIME_TIMEOUTS
+		timeouts = [each, each]
 	match ended:
 		1, 3:
 			# The drive carries over; only the clock resets.

@@ -16,6 +16,7 @@ var start_yards := 0.0
 var outcome := ""         # filled in by Drive.apply
 var good := false         # kicks: through the uprights
 var kick_dist := 0.0      # kicks: yards the ball had to travel (or did, for a punt)
+var spiked := false       # thrown straight into the ground to stop the clock
 var points := 0           # points this play put on the board, filled in by GameState
 var returned := false     # interception: the defender got to run with it
 var return_yards := 0.0   # interception: yards gained on the return
@@ -98,6 +99,8 @@ func is_carry() -> bool:
 ## True when the quarterback went back to throw: he threw it, was sacked or
 ## ran out of it.
 func is_dropback() -> bool:
+	if spiked:
+		return false
 	return type in ["complete", "incomplete", "interception", "sack"] or (type == "run" and run_type == "scramble")
 
 
@@ -124,6 +127,8 @@ func summary() -> String:
 	var g := int(floor(absf(gain) + 0.5))
 	match type:
 		"incomplete":
+			if spiked:
+				return "Spiked to stop the clock"
 			return "%s: incomplete" % play_name
 		"interception":
 			if how == "td":

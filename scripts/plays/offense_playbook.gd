@@ -212,7 +212,7 @@ static func pa_boot() -> PlayData:
 ## Kicking plays. They are offered only when they make sense (fourth down, or
 ## the try after a touchdown), so they are kept out of `all()`.
 static func special_teams() -> Dictionary:
-	return {"punt": punt(), "field_goal": field_goal(), "pat": extra_point()}
+	return {"punt": punt(), "field_goal": field_goal(), "pat": extra_point(), "spike": spike()}
 
 
 static func _kick(name: String, kind: String, blurb: String, kicker_y: float) -> PlayData:
@@ -226,6 +226,21 @@ static func _kick(name: String, kind: String, blurb: String, kicker_y: float) ->
 	for role: String in FC.OFF_ROLES:
 		p.assign[role] = {"type": "pass_block"}
 	p.assign["QB"] = {"type": "kick"}
+	return p
+
+
+## Snap it and throw it into the ground: a down given up to stop the clock.
+static func spike() -> PlayData:
+	var p := PlayData.new()
+	p.id = "special.spike"
+	p.name = "Spike"
+	p.formation = "Special teams"
+	p.kind = "spike"
+	p.blurb = "Throw it into the ground and stop the clock."
+	p.positions = Formations.singleback()
+	for role: String in FC.OFF_ROLES:
+		p.assign[role] = {"type": "pass_block"}
+	p.assign["QB"] = {"type": "qb_pass"}
 	return p
 
 

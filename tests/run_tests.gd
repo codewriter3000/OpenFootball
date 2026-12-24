@@ -6,6 +6,7 @@ extends SceneTree
 ##
 ## Exits non-zero if anything fails. `--only` runs just the named tests, which
 ## is quicker while working on one thing; a name that is not in the list fails.
+## `--times` prints how many seconds each took.
 
 var _checks := 0
 var _failures: Array[String] = []
@@ -19,6 +20,7 @@ func _initialize() -> void:
 			for n: String in arg.trim_prefix("--only=").split(",", false):
 				only.append(n.strip_edges())
 	var picking := not only.is_empty()
+	var times := OS.get_cmdline_user_args().has("--times")
 	var ran := 0
 	for t: String in [
 		"test_drills_are_won_and_lost", "test_drill_levels_matter", "test_drill_sets", "test_drill_leaves_ratings_alone",
@@ -104,7 +106,10 @@ func _initialize() -> void:
 		only.erase(t)
 		ran += 1
 		_current = t
+		var began := Time.get_ticks_msec()
 		call(t)
+		if times:
+			print("TIME %s %.2f" % [t, (Time.get_ticks_msec() - began) / 1000.0])
 	for missing: String in only:
 		_failures.append("%s: no test of that name is in the list" % missing)
 	if ran < 1:
@@ -1161,7 +1166,8 @@ func test_game_clock() -> void:
 	var dr := Drive.new(25.0)
 	var step := _play_out(gs, dr, _result("run", 29.0), 5.0)
 	_ok(step["kind"] == "down", "an ordinary play leads to the next down")
-	_near(gs.clock, 300.0 - 5.0 - GameState.RUNOFF, "the clock runs during the play and on to the next snap")
+	gs.break_huddle()
+	_near(gs.clock, 300.0 - 5.0 - GameState.HUDDLE, "the clock runs during the play and on to the next snap")
 	var was := gs.clock
 	_play_out(gs, dr, _result("incomplete", 29.0), 4.0)
 	_near(gs.clock, was - 4.0, "an incompletion stops it")
@@ -1169,17 +1175,23 @@ func test_game_clock() -> void:
 	var out := _result("run", 33.0)
 	out.how = "oob"
 	_play_out(gs, dr, out, 6.0)
-	_near(gs.clock, was - 6.0, "so does going out of bounds")
-	_ok(gs.clock_text() == "4:30", "shown as minutes and seconds (%s)" % gs.clock_text())
+	gs.break_huddle()
+	_near(gs.clock, was - 6.0 - GameState.HUDDLE, "going out of bounds does not, this early")
+	_ok(gs.clock_text() == "4:15", "shown as minutes and seconds (%s)" % gs.clock_text())
 
 	gs.quarter = 2
+	gs.warned = true
 	gs.clock = 60.0
-	_play_out(gs, dr, _result("run", 45.0))
-	_near(gs.clock, 60.0 - GameState.HURRY_RUNOFF, "inside two minutes of a half the offense hurries")
+	out = _result("run", 45.0)
+	out.how = "oob"
+	_play_out(gs, dr, out)
+	gs.break_huddle()
+	_near(gs.clock, 60.0, "after the two-minute warning of the half it does")
 	gs.quarter = 3
 	gs.clock = 60.0
 	_play_out(gs, dr, _result("run", 47.0))
-	_near(gs.clock, 60.0 - GameState.RUNOFF, "but not in the third quarter")
+	gs.break_huddle()
+	_near(gs.clock, 60.0 - GameState.HUDDLE, "in the third quarter a huddle costs what it always does")
 
 	# A change of possession stops the clock.
 	gs.clock = 200.0
@@ -1203,7 +1215,9 @@ func test_periods_and_overtime() -> void:
 	# The run-off between plays can end a quarter too.
 	gs.quarter = 1
 	gs.clock = 10.0
-	step = _play_out(gs, dr, _result("run", 33.0), 2.0)
+	_play_out(gs, dr, _result("run", 33.0), 2.0)
+	_ok(gs.break_huddle() == "period", "the clock runs out in the huddle")
+	step = gs.next_step()
 	_ok(step["kind"] == "break" and gs.quarter == 2, "time running out between plays ends the quarter")
 	gs.next_step()
 

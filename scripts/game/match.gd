@@ -20,10 +20,11 @@ signal state_changed(new_state: int)
 signal play_ended(title: String, sub: String)
 signal snapped
 signal possession_changed
+signal announced(title: String, sub: String)     # something between plays: a timeout, the two-minute warning
 signal finished                # the game is over and the people playing have moved on (see `replay`)
 
 enum State { PLAY_CALL, PRE_SNAP, LIVE, POST_PLAY, DRIVE_OVER, BREAK, GAME_OVER }
-enum Phase { DEAD, SNAP, MESH, QB, AIR, CARRIER, KICK, RETURN, OPTION }
+enum Phase { DEAD, SNAP, MESH, QB, AIR, CARRIER, KICK, RETURN, OPTION, SPIKE }
 
 const MAX_PLAY_TIME := 30.0
 const LUNGE_RANGE := 2.3
@@ -60,6 +61,10 @@ const SNAP_ROLLS := 71
 const RUN_BLOCKERS := 3        # this many of the five linemen run blocking and the line is playing a run
 const FOOLED_AT := 0.6         # the record of a play: a defender's read is judged by the play as it stood this long after the snap,
 const HOLE_REACH := 1.5        # and a gap was filled if its man was this close to the runner as he came through it, with no blocker between them
+const TEMPO_HOLD := 0.4        # seconds a no-huddle or a spike has to be asked for
+const DEFENSE_BY := 15.0       # with this much of the play clock left, a defense that has not called one has its last call again,
+const DEFENSE_HURRY := 3.0     # or this long after an offense that did not huddle has called its play
+const SPIKE_AT := 0.12         # seconds the quarterback has the ball before he spikes it
 const NO_LUCK := 0.5           # what every one of them is before the ball is snapped
 
 var visual := true
@@ -129,6 +134,11 @@ var pending_play: PlayData = null       # called, waiting for the other side
 var pending_def: DefPlayData = null
 var kick := {}                 # the kick in flight, from KickResolver
 var kick_at := 0.0
+var tempo := ""                # how this down was reached: "no_huddle", "spike" or "" for a huddle
+var last_play: PlayData = null         # the last play called from the playbooks, and the defense's:
+var last_def: DefPlayData = null       # a team that does not huddle stays in their formations
+var asking := ""               # what the offense is holding a button for after a play,
+var asked_for := 0.0           # and for how long
 var break_title := ""
 var break_sub := ""
 var arrival := ""              # how the offense got the ball: "kickoff", "punt", ...
@@ -306,6 +316,183 @@ func _note(text: String) -> void:
 		events.append("t=%.2f %s" % [time, text])
 
 
+# ---------------------------------------------------------------- the clock between plays
+
+## True while the clock and the play clock matter: a down in a full game.
+func _on_the_clock() -> bool:
+	return rules != null and drive != null and not drive.is_try
+
+
+## Timeouts, the two clocks and what happens when one of them runs out. True
+## when that has moved the game on to something else.
+func _between_plays(dt: float) -> bool:
+	if not _on_the_clock():
+		return false
+	for who: InputProvider in [input, def_input]:
+		if who != null and who.timeout_pressed(self) and call_timeout(poss if who == input else 1 - poss):
+			return true
+	match rules.idle(dt):
+		"warning":
+			_warn()
+		"period":
+			if state != State.POST_PLAY:
+				_apply_step(rules.next_step())
+				return true
+	if state == State.POST_PLAY or drive.over:
+		return false
+	if state == State.PLAY_CALL and pending_play != null and pending_def == null:
+		if rules.play_clock <= DEFENSE_BY or (tempo != "" and state_t > DEFENSE_HURRY):
+			call_defense(_same_defense())
+			return state != State.PLAY_CALL
+	if rules.play_clock <= 0.0:
+		_delay_of_game()
+		return true
+	return false
+
+
+func _warn() -> void:
+	announced.emit("TWO-MINUTE WARNING", "")
+
+
+## Stops the clock for a team. At the line it sends everybody back to the
+## huddle. False when it has none left, or this is no time for one.
+func call_timeout(team: int) -> bool:
+	if not _on_the_clock() or drive.over or state not in [State.POST_PLAY, State.PLAY_CALL, State.PRE_SNAP]:
+		return false
+	if not rules.take_timeout(team):
+		return false
+	var left := rules.timeouts[team]
+	announced.emit("TIMEOUT", "%s: %s left" % [teams[team].nickname, "none" if left == 0 else str(left)])
+	if state != State.POST_PLAY:
+		_huddle()
+		_set_state(State.PLAY_CALL)
+	return true
+
+
+func _delay_of_game() -> void:
+	drive.penalize()
+	rules.delay_of_game()
+	announced.emit("DELAY OF GAME", "%s, %s" % [teams[poss].nickname, drive.down_text()])
+	_huddle()
+	_set_state(State.PLAY_CALL)
+
+
+## What the defense plays when nobody has said: the last thing it called.
+func _same_defense() -> DefPlayData:
+	return last_def if last_def != null else PlayCaller.pick_defense(def_plays, def_team.scheme, drive, rng)
+
+
+## True just after a play when the offense may go without a huddle.
+func can_hurry() -> bool:
+	return state == State.POST_PLAY and _on_the_clock() and not drive.over and not rules.period_done() \
+			and rules.in_hurry_window() and last_play != null and play != null and play.formation == last_play.formation
+
+
+## True just after a play when spiking the ball would do some good.
+func can_spike() -> bool:
+	return state == State.POST_PLAY and _on_the_clock() and not drive.over and not rules.period_done() \
+			and rules.running and drive.down < 4
+
+
+## A no-huddle or a spike is asked for by holding a button. True once it has
+## been held long enough and the teams are on their way to the line.
+func _step_tempo(dt: float) -> bool:
+	var want := input.tempo_held(self)
+	if (want == "no_huddle" and not can_hurry()) or (want == "spike" and not can_spike()):
+		want = ""
+	if want != asking:
+		asking = want
+		asked_for = 0.0
+	if want == "":
+		return false
+	asked_for += dt
+	if asked_for < TEMPO_HOLD:
+		return false
+	asking = ""
+	rules.next_step()            # it is the next down, and they are already on their way to it
+	_muster(want)
+	return true
+
+
+## Everybody runs from where the play ended to the line for the next one.
+## With no huddle they stay in the formation they were in, and the plays to
+## choose from are the ones it has; for a spike there is nothing to choose.
+func _muster(how: String) -> void:
+	var from := _where_they_are()
+	_huddle()
+	tempo = how
+	arrival = ""
+	if how == "spike":
+		pending_play = specials["spike"]
+		pending_def = _same_defense()
+		_set_state(State.PLAY_CALL)
+		for p: Player in from:
+			p.position = from[p]
+		_line_up_if_ready()
+		return
+	play = last_play
+	def_called = _same_defense()
+	_def_turned = play.flipped
+	def_overlay.clear()
+	_lay_defense()
+	pre = PreSnap.new(self)
+	_send_from(from, _line_spots())
+	_set_state(State.PLAY_CALL)
+
+
+func _where_they_are() -> Dictionary:
+	var out := {}
+	for p: Player in players:
+		out[p] = p.position
+	return out
+
+
+## Where the play and the defense on the field have everybody stand.
+func _line_spots() -> Dictionary:
+	var out := {}
+	for role: String in play.positions:
+		out[off_by_role[role]] = FieldGeo.play_to_world(play.positions[role], ball_x, los_z)
+	var dpos := def_play.resolve(play)
+	for role: String in dpos:
+		out[def_by_role[role]] = _def_spot(dpos[role])
+	return out
+
+
+## Puts them back where they were and sends them to their places from there.
+func _send_from(from: Dictionary, to: Dictionary) -> void:
+	for p: Player in to:
+		p.position = from.get(p, p.position)
+		var way: Array[Vector3] = [to[p]]
+		if p.is_offense:
+			way = pre.way_across(p.position, to[p])
+		pre.send(p, way, PreSnap.HURRY)
+		if not pre.going.has(p):
+			pre.arrive(p, to[p])
+
+
+## The plays an offense may call on this down: all of them, or after no huddle
+## the ones from the formation it is standing in.
+func allowed_plays(from: Array[PlayData]) -> Array[PlayData]:
+	if tempo != "no_huddle" or last_play == null:
+		return from
+	return from.filter(may_call)
+
+
+func may_call(p: PlayData) -> bool:
+	return tempo != "no_huddle" or last_play == null or (p.src == last_play.src and p.formation.to_lower() == last_play.formation.to_lower())
+
+
+## The same for a defense, which has no time to change either.
+func allowed_calls(from: Array[DefPlayData]) -> Array[DefPlayData]:
+	if tempo != "no_huddle" or last_def == null:
+		return from
+	return from.filter(may_defend)
+
+
+func may_defend(d: DefPlayData) -> bool:
+	return tempo != "no_huddle" or last_def == null or (d.src == last_def.src and d.formation.to_lower() == last_def.formation.to_lower())
+
+
 # ---------------------------------------------------------------- flow
 
 func start_drive() -> void:
@@ -326,6 +513,8 @@ func new_game() -> void:
 	rules = fresh
 	play_log.clear()
 	last_result = null
+	last_play = null
+	last_def = null
 	start_game()
 
 
@@ -388,7 +577,9 @@ func offered_specials() -> Array[PlayData]:
 		return out
 	if drive.is_try:
 		out.append(specials["pat"])
-	elif drive.down == 4:
+	elif tempo == "no_huddle":
+		pass                     # the kicker is not on the field
+	elif drive.down == 4 or rules.last_two():
 		out.append(specials["punt"])
 		out.append(specials["field_goal"])
 	return out
@@ -465,8 +656,12 @@ func step(dt: float) -> void:
 	input.tick(self, dt)
 	if def_input != null:
 		def_input.tick(self, dt)
+	if state in [State.PLAY_CALL, State.PRE_SNAP, State.POST_PLAY] and _between_plays(dt):
+		return
 	match state:
 		State.PLAY_CALL:
+			if tempo == "no_huddle" and pre != null:
+				pre.step(dt, false, true)
 			if pending_play == null:
 				var p := input.pick_play(self)
 				if p != null:
@@ -527,7 +722,7 @@ func step(dt: float) -> void:
 ## The teams line up once the defense has called too; with nobody running the
 ## defense the CPU answers straight away.
 func call_play(p: PlayData) -> void:
-	if state != State.PLAY_CALL or pending_play != null:
+	if state != State.PLAY_CALL or pending_play != null or not may_call(p):
 		return
 	pending_play = p
 	if def_input == null:
@@ -537,7 +732,7 @@ func call_play(p: PlayData) -> void:
 
 ## Chooses the defensive play.
 func call_defense(d: DefPlayData) -> void:
-	if state != State.PLAY_CALL or pending_def != null:
+	if state != State.PLAY_CALL or pending_def != null or not may_defend(d):
 		return
 	pending_def = d
 	_line_up_if_ready()
@@ -546,6 +741,14 @@ func call_defense(d: DefPlayData) -> void:
 func _line_up_if_ready() -> void:
 	if pending_play == null or pending_def == null:
 		return
+	if _on_the_clock() and tempo == "":
+		match rules.break_huddle(input.huddle_time(self)):
+			"warning":
+				_warn()
+			"period":
+				_apply_step(rules.next_step())
+				return
+	var from := _where_they_are()
 	if pending_play.kind == "pat":
 		drive.ball_on = FC.PAT_SPOT
 	play = GoalLine.adapt(pending_play, drive.ball_on, drive.ball_x)
@@ -554,7 +757,12 @@ func _line_up_if_ready() -> void:
 	_def_turned = pending_play.flipped
 	def_overlay.clear()
 	_lay_defense()
+	if not pending_play.is_special():
+		last_play = pending_play
+	last_def = pending_def
 	_setup_play()
+	if tempo != "":
+		_send_from(from, _where_they_are())
 	_set_state(State.PRE_SNAP)
 
 
@@ -568,6 +776,7 @@ func _set_kicker(on: bool) -> void:
 func _huddle() -> void:
 	pending_play = null
 	pending_def = null
+	tempo = ""
 	returning = false
 	chaser = null
 	_restore_roles()
@@ -1307,6 +1516,9 @@ func _step_live(dt: float) -> void:
 				if play.is_kick():
 					phase = Phase.KICK
 					kick_at = time + (1.1 if play.kind == "punt" else 0.7)
+				elif play.kind == "spike":
+					phase = Phase.SPIKE
+					kick_at = time + SPIKE_AT
 				elif play.kind == "pass" and not play.play_action:
 					phase = Phase.QB
 					user = qb
@@ -1340,6 +1552,9 @@ func _step_live(dt: float) -> void:
 				_step_air()
 		Phase.KICK:
 			_step_kick()
+		Phase.SPIKE:
+			if time > kick_at:
+				_spike()
 	if state != State.LIVE:
 		return
 
@@ -1834,6 +2049,16 @@ func nearest_to_ball(pool: Array[Player], skip: Player) -> Player:
 			bd = d
 			best = p
 	return best
+
+
+## Straight into the ground at his feet: an incomplete pass, and the clock stops.
+func _spike() -> void:
+	qb.play_timed("spike", 0.4)
+	ball.position = qb.position + Vector3(0.0, 1.5, -0.5)
+	ball.go_loose()
+	ball.vel = Vector3(0.0, -9.0, -2.5)
+	_tally.spiked = true
+	_end_play("incomplete", ball.position)
 
 
 ## Punt, field goal or extra point: the kicker holds the snap for a beat, then
@@ -2729,8 +2954,8 @@ func _end_play(how: String, spot: Vector3) -> void:
 		# A try counts for no yards, but he still had to get there.
 		var went := minf(res.end_yards, 100.0) - res.start_yards if drive.is_try else res.gain
 		res.yards_after_contact = went - res.contact_depth
-	if rules != null:
-		rules.record(res, drive)
+	if rules != null and rules.record(res, drive) == "warning":
+		_warn()
 	play_log.append(res)
 	var text := _describe(res)
 	_set_state(State.POST_PLAY)
@@ -2818,8 +3043,8 @@ func _describe(res: PlayResult) -> Array[String]:
 		_:
 			match res.type:
 				"incomplete":
-					title = "INCOMPLETE"
-					sub = incomplete_why
+					title = "SPIKE" if res.spiked else "INCOMPLETE"
+					sub = "The clock is stopped" if res.spiked else incomplete_why
 				"sack":
 					title = "SACK"
 					sub = "Loss of %d" % g
@@ -2848,7 +3073,9 @@ func _coast(dt: float) -> void:
 
 func _step_post(dt: float) -> void:
 	_coast(dt)
-	if state_t < post_time:
+	if rules != null and _step_tempo(dt):
+		return
+	if state_t < post_time or asking != "":
 		return
 	if rules != null:
 		_apply_step(rules.next_step())

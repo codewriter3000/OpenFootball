@@ -43,6 +43,7 @@ const ACTIONS := [
 	["designer_prev", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [], 0.3],
 	["designer_next", [KEY_E], [JOY_BUTTON_RIGHT_SHOULDER], [], 0.3],
 	["pause", [KEY_ESCAPE], [JOY_BUTTON_START], [], 0.3],
+	["timeout", [KEY_BACKSPACE], [JOY_BUTTON_BACK], [], 0.3],
 	["retry", [KEY_BACKSPACE], [JOY_BUTTON_BACK], [], 0.3],
 ]
 

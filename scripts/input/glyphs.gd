@@ -41,6 +41,7 @@ const NAMES := {
 	"back": ["Esc", "B", "Circle"],
 	"designer": ["F", "Y", "Triangle"],
 	"pause": ["Esc", "Start", "Options"],
+	"timeout": ["Backspace", "View", "Create"],
 	"retry": ["Backspace", "View", "Create"],
 	"throw": ["J  K  L  I  O", "X  A  B  Y  RB", "Square  Cross  Circle  Triangle  R1"],
 	"tap": ["tap: lob", "tap: lob", "tap: lob"],

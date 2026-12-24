@@ -7,8 +7,9 @@ extends SceneTree
 ## that a kick is called straight from the formations, that the person on
 ## defense can pick, move and switch defenders, that the game pauses when a
 ## player's controller goes away, and that a defensive play made in the
-## designer can be saved and called. It ends with a snap of one-player
-## football against the computer.
+## designer can be saved and called. In the fourth quarter it holds the two
+## buttons for a no-huddle and a spike after a play, and calls a timeout. It
+## ends with a snap of one-player football against the computer.
 ##
 ## Saved plays go to a temporary file, never to the real playbook, and the
 ## franchise folder is a temporary one too.
@@ -131,6 +132,14 @@ func _press(player: int, what: String) -> void:
 		_tap(keys[what])
 	else:
 		_pad_tap(pads[what])
+
+
+## Hold or let go of the button for a no-huddle or, with `spike`, a spike.
+func _hold_tempo(player: int, on: bool, spike: bool = false) -> void:
+	if player == 1:
+		_key(KEY_L if spike else KEY_I, on)
+	else:
+		_pad(JOY_BUTTON_B if spike else JOY_BUTTON_Y, on)
 
 
 ## Hold or let go of "toward the offense" for a defender.
@@ -573,6 +582,10 @@ func _process(dt: float) -> bool:
 		24:
 			if game.state == FootballMatch.State.PRE_SNAP and game.state_t > 0.7:
 				_expect(game.def_play.name == made_up, "expected %s, got %s" % [made_up, game.def_play.name])
+				# Late in the game with plenty of field, for what comes next.
+				game.rules.quarter = GameState.LAST_QUARTER
+				game.rules.clock = 200.0
+				_mid_field()
 				_press(off, "snap")
 				_next("lined up against %s; snapped" % game.def_play.name)
 			elif stage_t > 8.0:
@@ -580,21 +593,29 @@ func _process(dt: float) -> bool:
 				_next("gave up")
 		25:
 			if game.play_log.size() > _plays_before and game.state != FootballMatch.State.LIVE:
+				_who_has_the_ball()
 				_next("play over: %s" % game.last_result.summary())
+				if game.can_hurry():
+					_hold_tempo(off, true)
+				else:
+					notes.append("       NOT CHECKED: no-huddle and spike, because the play left nothing to hurry for")
+					stage += 1
 			elif stage_t > 45.0:
 				_fail("the play against the custom defense never ended")
 				_next("gave up")
-		26:  # Back to the menu, then one player against the computer.
+		26:
+			_hurry_up()
+		27:  # Back to the menu, then one player against the computer.
 			if stage_t > 0.5:
 				main.call("show_menu")
 				_next("asked for the main menu")
-		27:
+		28:
 			if stage_t > 0.5:
 				_expect(main.get("game") == null, "going to the menu did not end the game")
 				_expect(menu.is_visible_in_tree() and menu.page == MainMenu.Page.MODES, "the menu did not come back")
 				main.call("start", {"mode": "1p", "team": 0, "quarter": 120.0})
 				_next("menu is back; started 1 Player vs CPU")
-		28:
+		29:
 			if game != null and _calling():
 				var mine := game.controllers[0] as HumanInput
 				_expect(mine != null and mine.prefix == "", "the single player should use the shared controls")
@@ -605,7 +626,7 @@ func _process(dt: float) -> bool:
 				_plays_before = game.play_log.size()
 				_tap(KEY_ENTER)
 				_next("the human is on %s; pressed Enter on the first formation" % ("offense" if game.input == mine else "defense"))
-		29:
+		30:
 			if stage_t > 0.4:
 				var only: PlayCallScreen = _find(main, "pcs")[0]
 				_expect(only.level() == PlayCallScreen.Level.PLAYS and game.state == FootballMatch.State.PLAY_CALL, "Enter on a formation should open it and call nothing")
@@ -613,7 +634,7 @@ func _process(dt: float) -> bool:
 				_expect(root.get_visible_rect().encloses(frame) and frame.encloses(only._crumb_row.get_global_rect()), "the wide panel %s does not fit the screen" % frame)
 				_tap(KEY_ENTER)
 				_next("pressed Enter again to call %s" % _on_card(only))
-		30:
+		31:
 			if game.state == FootballMatch.State.PRE_SNAP and game.state_t > 0.7:
 				if game.is_human(game.input):
 					_tap(KEY_SPACE)
@@ -621,7 +642,7 @@ func _process(dt: float) -> bool:
 			elif stage_t > 10.0:
 				_fail("one-player: the teams never lined up")
 				_next("gave up")
-		31:
+		32:
 			if game.play_log.size() > _plays_before and game.state != FootballMatch.State.LIVE:
 				_next("play over: %s" % game.last_result.summary())
 				return _finish()
@@ -632,6 +653,81 @@ func _process(dt: float) -> bool:
 		_fail("timed out in stage %d" % stage)
 		return _finish()
 	return false
+
+
+func _mid_field() -> void:
+	game.drive.ball_on = 40.0
+	game.drive.down = 1
+	game.drive.line_to_gain = 50.0
+
+
+## After a play, with the no-huddle button already down: the plays of the one
+## formation, a snap, then the other button for a spike, then a timeout.
+func _hurry_up() -> void:
+	match sub:
+		0:
+			if game.tempo == "no_huddle":
+				_hold_tempo(off, false)
+				_expect(game.state == FootballMatch.State.PLAY_CALL, "a no-huddle should go to choosing a play")
+				_mid_field()
+				_step()
+			elif stage_t > 2.0:
+				_hold_tempo(off, false)
+				_fail("holding the no-huddle button after a play did nothing")
+				_next("gave up")
+		1:
+			if stage_t > 0.5:
+				var p := _panel(off)
+				_expect(p.level() == PlayCallScreen.Level.PLAYS, "in a no-huddle the panel should open on the plays")
+				for it: Variant in p._items:
+					_expect(it is PlayData and (it as PlayData).formation == game.last_play.formation, "a no-huddle offers something outside the formation on the field")
+				_plays_before = game.play_log.size()
+				_press(off, "confirm")
+				_step()
+		2:  # The defense is given a few seconds and then plays what it last played.
+			if game.state == FootballMatch.State.PRE_SNAP and game.state_t > 1.5:
+				notes.append("%.1fs  no huddle: %s against %s" % [t, game.play.name, game.def_play.name])
+				_press(off, "snap")
+				_step()
+			elif stage_t > 10.0:
+				_fail("the no-huddle play never lined up")
+				_next("gave up")
+		3:
+			if game.play_log.size() > _plays_before and game.state == FootballMatch.State.POST_PLAY:
+				notes.append("%.1fs  play over: %s" % [t, game.last_result.summary()])
+				if game.can_spike():
+					_hold_tempo(off, true, true)
+					_step()
+				else:
+					notes.append("       NOT CHECKED: the spike, because the clock had stopped")
+					_next("no spike to make")
+			elif stage_t > 45.0:
+				_fail("the no-huddle play never ended")
+				_next("gave up")
+		4:
+			if game.tempo == "spike":
+				_hold_tempo(off, false, true)
+				_step()
+			elif stage_t > 2.0:
+				_hold_tempo(off, false, true)
+				_fail("holding the spike button after a play did nothing")
+				_next("gave up")
+		5:
+			if game.state == FootballMatch.State.PRE_SNAP and stage_t > 0.3:
+				_expect(game.play.id == "special.spike", "the spike button lined up in %s" % game.play.name)
+				if def == 1:
+					_tap(KEY_BACKSPACE)
+				else:
+					_pad_tap(JOY_BUTTON_BACK)
+				_step()
+			elif stage_t > 4.0:
+				_fail("the spike never lined up")
+				_next("gave up")
+		6:
+			if stage_t > 0.4:
+				_expect(game.rules.timeouts[1 - game.poss] == GameState.TIMEOUTS - 1, "the defense's timeout was not taken")
+				_expect(game.state == FootballMatch.State.PLAY_CALL and not game.rules.running, "a timeout should send them back to the huddle with the clock stopped")
+				_next("spike formation, then a timeout by the defense")
 
 
 func _finish() -> bool:

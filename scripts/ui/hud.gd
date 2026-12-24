@@ -18,12 +18,16 @@ var _spot: Label
 var _drive: Label
 var _session: Label
 var _clock: Label
+var _play_clock: Label           # seconds left to snap the ball
+var _timeouts: Array[HBoxContainer] = []     # a pip for each timeout a team has left
+var _tempo: TempoPrompt
 var _team_boxes: Array[PanelContainer] = []
 var _team_scores: Array[Label] = []
 var _team_dots: Array[ColorRect] = []
 var _banner: Label
 var _banner_sub: Label
 var _banner_t := 0.0
+var _banner_after: Array[String] = []     # what to say once the play's result has been read
 var _hints: Array[Label] = []
 var _hint_for: Array[InputProvider] = []
 var _summary: PanelContainer
@@ -73,6 +77,9 @@ func _ready() -> void:
 	_build_banner(root)
 	_build_hints(root)
 	_build_summary(root)
+	_tempo = TempoPrompt.new()
+	_tempo.game = game
+	root.add_child(_tempo)
 
 	var people := humans()
 	if people.size() >= 2:
@@ -104,6 +111,7 @@ func _ready() -> void:
 
 	game.play_ended.connect(_on_play_ended)
 	game.state_changed.connect(_on_state_changed)
+	game.announced.connect(_on_announced)
 	_on_state_changed(game.state)
 
 
@@ -207,11 +215,24 @@ func _build_scorebug(root: Control) -> void:
 			sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			_team_scores.append(sc)
 			row.add_child(sc)
+			var pips := HBoxContainer.new()
+			pips.add_theme_constant_override("separation", 3)
+			pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			for n in GameState.TIMEOUTS:
+				var pip := ColorRect.new()
+				pip.color = ink
+				pip.custom_minimum_size = Vector2(4, 14)
+				pips.add_child(pip)
+			row.add_child(pips)
+			_timeouts.append(pips)
 			_team_boxes.append(box)
 			teams_box.add_child(box)
 		_clock = _label("1st 5:00", 22)
 		_clock.custom_minimum_size.x = 104
 		hb.add_child(_clock)
+		_play_clock = _label("", 18, SOFT)
+		_play_clock.custom_minimum_size.x = 30
+		hb.add_child(_play_clock)
 	else:
 		var team := _team_box(game.off_team, true)
 		team.add_child(_label(game.off_team.abbr, 22, Uniform.readable(game.off_team.secondary, game.off_team.primary, 3.0)))
@@ -384,6 +405,19 @@ func _on_play_ended(title: String, sub: String) -> void:
 	_banner.add_theme_color_override("font_color", col)
 
 
+## A timeout, the two-minute warning, a delay of game. It takes the place of
+## the last play's result, which has been up for a while by then, except when
+## it came with it.
+func _on_announced(title: String, sub: String) -> void:
+	if game.state == FootballMatch.State.LIVE or (game.state == FootballMatch.State.POST_PLAY and game.state_t < 0.05):
+		_banner_after = [title, sub]
+		return
+	_banner.text = title
+	_banner_sub.text = sub
+	_banner.add_theme_color_override("font_color", GOLD)
+	_banner_t = 2.0
+
+
 func _score_line() -> String:
 	var r := game.rules
 	return "%s  %d     %s  %d" % [game.teams[0].full_name(), r.score[0], game.teams[1].full_name(), r.score[1]]
@@ -471,7 +505,13 @@ func _process(dt: float) -> void:
 	if game.rules != null:
 		var r := game.rules
 		_clock.text = "%s  %s" % [r.quarter_text(), r.clock_text()]
+		_clock.add_theme_color_override("font_color", GOLD if r.last_two() else Color.WHITE)
+		var waiting := game.state in [FootballMatch.State.POST_PLAY, FootballMatch.State.PLAY_CALL, FootballMatch.State.PRE_SNAP] and not d.is_try and not r.period_done()
+		_play_clock.text = ":%02d" % int(ceil(r.play_clock)) if waiting else ""
+		_play_clock.add_theme_color_override("font_color", Color(1.0, 0.42, 0.38) if r.play_clock <= 5.0 else SOFT)
 		for i in 2:
+			for n in _timeouts[i].get_child_count():
+				(_timeouts[i].get_child(n) as ColorRect).modulate.a = 1.0 if n < r.timeouts[i] else 0.2
 			_team_scores[i].text = str(r.score[i])
 			_team_dots[i].modulate.a = 1.0 if game.poss == i else 0.0
 		_drive.text = ""
@@ -482,6 +522,10 @@ func _process(dt: float) -> void:
 
 	_update_away()
 	_banner_t = maxf(0.0, _banner_t - dt)
+	if not _banner_after.is_empty() and _banner_t < 0.9 and game.state != FootballMatch.State.LIVE:
+		var next := _banner_after
+		_banner_after = []
+		_on_announced(next[0], next[1])
 	var a := clampf(_banner_t / 0.5, 0.0, 1.0)
 	_banner.modulate.a = a
 	_banner_sub.modulate.a = a

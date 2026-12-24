@@ -103,6 +103,22 @@ func pick_play(_g: FootballMatch) -> PlayData:
 	return null
 
 
+# ------------------------------------------------------------- between plays
+
+## Just after a play: "no_huddle" or "spike" for as long as he is asking for
+## it, else "". It has to be held for a moment (FootballMatch.TEMPO_HOLD).
+func tempo_held(_g: FootballMatch) -> String:
+	return ""
+
+## Call a timeout, on the tick it is asked for. Asked of both sides.
+func timeout_pressed(_g: FootballMatch) -> bool:
+	return false
+
+## The seconds a huddle takes off a running clock before he lines up.
+func huddle_time(_g: FootballMatch) -> float:
+	return GameState.HUDDLE
+
+
 # ------------------------------------------------------------------ defense
 
 ## True if this provider steers one defender itself. When false the whole

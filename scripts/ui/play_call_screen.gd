@@ -281,9 +281,9 @@ func _grouped() -> Array[Dictionary]:
 		own = book.def_formations if defense else book.formations
 	var plays: Array = []
 	if defense:
-		plays.append_array(game.user_def_plays)
+		plays.append_array(game.allowed_calls(game.user_def_plays))
 	else:
-		plays.append_array(game.plays)
+		plays.append_array(game.allowed_plays(game.plays))
 	return PlayGroups.build(plays, own, built_in(defense))
 
 
@@ -293,6 +293,8 @@ func _situation() -> String:
 	var parts: Array[String] = []
 	if game.drive != null and game.drive.is_try:
 		parts.append("try")
+	if game.tempo == "no_huddle":
+		parts.append("no huddle")
 	for p: PlayData in _offered():
 		parts.append(p.id)
 	return ",".join(parts)
@@ -344,6 +346,9 @@ func rebuild(select: String = "") -> void:
 		_seen[side] = now
 		_level[side] = Level.FORMATIONS
 		_card[side] = _kicks[0].id if not _kicks.is_empty() else _group[side]
+		if game.tempo == "no_huddle" and _groups.size() == 1:
+			_level[side] = Level.PLAYS       # there is only the one formation: straight to its plays
+			_group[side] = _groups[0]["key"]
 	if select != "":
 		_point_at(select)
 	_lay()
@@ -797,6 +802,8 @@ func _process(dt: float) -> void:
 	_flip_button.text = "%s  (%s)" % ["Flipped" if flipped else "Flip", "T / X" if _prefix() == "" else Glyphs.label("flip", style)]
 	_refresh_art()
 	var what := "CHOOSE A DEFENSE" if _defense else "CHOOSE A PLAY"
+	if game.tempo == "no_huddle":
+		what = "NO HUDDLE: %s" % what
 	if game.drive.is_try and not _defense:
 		what = "EXTRA POINT OR GO FOR TWO"
 	var tag := ""

@@ -7,6 +7,13 @@ extends RefCounted
 const OPTION_SHARE := 0.25       # of its runs, how many are options
 const RPO_SHARE := 0.125         # and of its passes, how many are RPOs
 const FG_RANGE := 50.0           # the longest field goal the CPU will try by choice
+const LAST_KICK := 9.0           # with this many seconds left in a half there is time for one more play: a kick, if it helps
+const SPIKE_FROM := 30.0         # it spikes the ball with less than this left,
+const SPIKE_LEAST := 5.0         # if there is still time to line up,
+const TIMEOUT_FROM := 75.0       # and with the ball uses its timeouts from here
+const DEFENSE_TIMEOUT_FROM := 150.0      # behind and without the ball, from here
+const MILK_FROM := 300.0         # ahead with this much left it takes its time,
+const MILK_HUDDLE := 32.0        # this much of it for each huddle
 
 
 ## The defense leans on the coverage it is built on (see DefScheme) and mixes in
@@ -34,12 +41,67 @@ static func pick_offense(plays: Array[PlayData], specials: Dictionary, drive: Dr
 		# Kick it, unless two points are the ones that matter.
 		var need_two := late and (behind == 2 or behind == -1 or behind == 5)
 		return _from_scrimmage(plays, drive, false, rng) if need_two else specials["pat"]
+	if last_kick(drive, rules):
+		return specials["field_goal"]
 	if drive.down == 4:
 		var kick: PlayData = fourth_down(drive, rules)
 		if kick == null:
 			return _from_scrimmage(plays, drive, late and behind > 0, rng)
 		return specials[kick.kind] if specials.has(kick.kind) else kick
 	return _from_scrimmage(plays, drive, late and behind > 0, rng)
+
+
+## True when the half is about to end and a field goal is worth having now,
+## whatever the down.
+static func last_kick(drive: Drive, rules: GameState) -> bool:
+	if drive.is_try or not rules.ends_a_half() or rules.clock > LAST_KICK:
+		return false
+	if KickResolver.kick_length(drive.ball_on) > FG_RANGE + 4.0:
+		return false
+	var behind := -rules.margin(rules.poss)
+	return rules.quarter == 2 or (behind >= 0 and behind <= 3)
+
+
+## True when the side with the ball has too little time left to huddle.
+static func in_a_hurry(drive: Drive, rules: GameState) -> bool:
+	if drive.is_try or drive.over or not rules.in_hurry_window():
+		return false
+	var behind := -rules.margin(rules.poss)
+	if rules.quarter == 2:
+		return rules.clock <= GameState.WARNING and drive.ball_on >= 30.0
+	if behind > 8:
+		return rules.clock <= 240.0
+	if behind > 0:
+		return rules.clock <= 130.0
+	return behind == 0 and rules.clock <= 75.0 and drive.ball_on >= 35.0
+
+
+## What the computer does as soon as a play is over with the clock running:
+## "no_huddle", "spike" or "" for a huddle.
+static func tempo(drive: Drive, rules: GameState) -> String:
+	if not rules.running or not in_a_hurry(drive, rules):
+		return ""
+	if rules.clock <= SPIKE_FROM and rules.clock >= SPIKE_LEAST and drive.down < 4 and rules.timeouts[rules.poss] < 1:
+		return "spike"
+	return "no_huddle"
+
+
+## True when `team` should stop the clock now.
+static func wants_timeout(drive: Drive, rules: GameState, team: int) -> bool:
+	if not rules.running or drive.over or drive.is_try or rules.timeouts[team] < 1:
+		return false
+	if team == rules.poss:
+		return in_a_hurry(drive, rules) and rules.clock <= TIMEOUT_FROM
+	var behind := -rules.margin(team)
+	return rules.quarter >= GameState.LAST_QUARTER and behind > 0 and behind <= 16 and rules.clock <= DEFENSE_TIMEOUT_FROM
+
+
+## How long the computer spends in its huddle: longer when it is ahead and
+## time is on its side.
+static func huddle_time(rules: GameState) -> float:
+	if rules.quarter == GameState.LAST_QUARTER and rules.margin(rules.poss) > 0 and rules.clock <= MILK_FROM:
+		return MILK_HUDDLE
+	return GameState.HUDDLE
 
 
 ## The kick to make on fourth down, or null to go for it. Returned as a bare

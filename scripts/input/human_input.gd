@@ -289,6 +289,18 @@ func catch_pressed() -> int:
 	return FC.CATCH_NONE
 
 
+func tempo_held(_g: FootballMatch) -> String:
+	if Input.is_action_pressed(prefix + "btn_north"):
+		return "no_huddle"
+	if Input.is_action_pressed(prefix + "btn_east"):
+		return "spike"
+	return ""
+
+
+func timeout_pressed(_g: FootballMatch) -> bool:
+	return _pressed("timeout")
+
+
 # ------------------------------------------------------------------ defense
 
 func manual_defense() -> bool:

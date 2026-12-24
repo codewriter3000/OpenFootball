@@ -161,7 +161,7 @@ func pick_play(g: FootballMatch) -> PlayData:
 		return null
 	var p: PlayData = null
 	if g.rules != null:
-		p = PlayCaller.pick_offense(g.cpu_plays, g.specials, g.drive, g.rules, rng)
+		p = PlayCaller.pick_offense(g.allowed_plays(g.cpu_plays), g.specials, g.drive, g.rules, rng)
 	else:
 		p = g.plays[rng.randi() % g.plays.size()]
 	return p.mirrored() if not p.is_kick() and rng.randf() < FLIPS else p
@@ -170,7 +170,19 @@ func pick_play(g: FootballMatch) -> PlayData:
 func pick_defense(g: FootballMatch) -> DefPlayData:
 	if g.state_t < think:
 		return null
-	return PlayCaller.pick_defense(g.def_plays, g.def_team.scheme, g.drive, rng)
+	return PlayCaller.pick_defense(g.allowed_calls(g.def_plays), g.def_team.scheme, g.drive, rng)
+
+
+func tempo_held(g: FootballMatch) -> String:
+	return PlayCaller.tempo(g.drive, g.rules) if g.rules != null and g.input == self else ""
+
+
+func timeout_pressed(g: FootballMatch) -> bool:
+	return g.rules != null and PlayCaller.wants_timeout(g.drive, g.rules, g.poss if g.input == self else 1 - g.poss)
+
+
+func huddle_time(g: FootballMatch) -> float:
+	return PlayCaller.huddle_time(g.rules)
 
 
 ## With the ball in the back's stomach: looks at the man he is reading, and at

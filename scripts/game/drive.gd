@@ -55,6 +55,12 @@ func down_text() -> String:
 	return "%s & %d" % [ord, int(floor(tg + 0.5))]
 
 
+## Moves the ball back for a delay of game: five yards, or half the way to the
+## goal line if that is less. It is the same down with further to go.
+func penalize(yards: float = 5.0) -> void:
+	ball_on -= minf(yards, ball_on * 0.5)
+
+
 ## Applies a finished play. Returns "", "first_down", or the drive-ending outcome.
 func apply(res: PlayResult) -> String:
 	if over:
