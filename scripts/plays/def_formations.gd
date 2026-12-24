@@ -29,12 +29,17 @@ const BOXES := {
 	"Bear 46": ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB", "SS"],
 }
 
-## The technique each man in the box lines up in, for the formations that say
-## (see RushFront). They are drawn for a tight end on the offense's right:
-## where each formation's function puts a man is where his technique puts him
-## against one. The three oldest formations give none: their men stand where
-## they are drawn.
+## The technique each man in the box lines up in (see RushFront), for a tight
+## end on the offense's right. In the three oldest formations a man is drawn
+## near his technique and lines up in it: the weak-side end, drawn wide of
+## the tackle, comes in to his outside shoulder. The strong safety in the
+## pressure formation has none, because he is over the tight end wherever
+## that man goes. In the other formations each man is drawn exactly where his
+## technique puts him against a tight end.
 const TECHS := {
+	"4-3 Base": {"DE1": "L5", "DT1": "L3", "DT2": "R2i", "DE2": "R9", "WLB": "L90", "MLB": "00", "SLB": "R90"},
+	"4-3 Pressure": {"DE1": "L5", "DT1": "L3", "DT2": "R2i", "DE2": "R9", "WLB": "L90", "MLB": "L10", "SLB": "R50"},
+	"Prevent": {"DE1": "L5", "DT1": "L3", "DT2": "R2i", "DE2": "R9"},
 	"4-3 Over": {"DE1": "L5", "DT1": "L1", "DT2": "R3", "DE2": "R9", "WLB": "L30", "MLB": "R10", "SLB": "R50"},
 	"Under Front": {"DE1": "L5", "DT1": "L3", "DT2": "R1", "DE2": "R5", "WLB": "L10", "MLB": "R30", "SLB": "R9"},
 	"3-4 Okie": {"DE1": "L4", "DT1": "0", "DT2": "R4", "DE2": "R9", "WLB": "L9", "MLB": "L20", "SLB": "R30"},
@@ -199,7 +204,7 @@ static func make(name: String, positions: Dictionary, box: Array = [], tech: Dic
 
 
 ## The built-in formations in that shape, in the order they are offered. Each
-## names its box; the newer ones give their techniques too.
+## names its box and gives its techniques.
 static func shaped() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var all := built_in()

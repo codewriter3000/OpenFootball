@@ -3,10 +3,11 @@ extends RefCounted
 ## The built-in defensive calls, and the builder for calls made in the play
 ## designer.
 ##
-## The eight oldest calls are from the 4-3 Base and 4-3 Pressure fronts and
-## line up where they are drawn. The calls from the other fronts give every
-## man in the box a technique and every rusher a gap, and set the front to
-## the offense's strong side.
+## Every call gives each man in its box a technique and each rusher a gap. A
+## man in the box who covers a receiver man to man has no technique: he goes
+## where his man goes. The eight oldest calls, from the 4-3 Base and 4-3
+## Pressure fronts, turn round when the offense flips its play; the calls
+## from the other fronts are set to the offense's strong side.
 
 ## What the CPU calls from: the seven it has always had, in the order it has
 ## always had them, then the calls from the other fronts. How often it calls
@@ -59,14 +60,43 @@ static func merged(built: Array[DefPlayData], saved: Array[DefPlayData]) -> Arra
 	return out
 
 
+## The gaps the four down linemen of the base front rush through, and the two
+## the walked-up linebackers of the pressure front take when they come too.
+const FOUR_RUSH := {"DE1": -3, "DT1": -2, "DT2": 1, "DE2": 4}
+const WALKED_UP := {"MLB": -1, "SLB": 3}
+
+
+## A call from the base front with only the four down linemen given a job: a
+## 5, a 3, a 2i and a 9 technique rushing the gaps those play, and the three
+## linebackers in their techniques behind them.
 static func _base(name: String) -> DefPlayData:
+	var f := DefFormations.built("4-3 Base")
 	var p := DefPlayData.new()
 	p.name = name
 	p.formation = "4-3 Base"
 	p.positions = DefFormations.base()
-	for role: String in FC.DL_ROLES:
-		p.assign[role] = {"type": "rush"}
+	p.box.assign(DefFormations.box_of(f))
+	p.tech = (f.get("tech", {}) as Dictionary).duplicate()
+	_rush(p, FOUR_RUSH)
 	return p
+
+
+## The same with the front of the pressure formation: the middle and
+## strong-side linebackers walked up into the gaps they will come through,
+## and the strong safety down in the box.
+static func _pressure(name: String) -> DefPlayData:
+	var f := DefFormations.built("4-3 Pressure")
+	var p := _base(name)
+	p.formation = "4-3 Pressure"
+	p.box.assign(DefFormations.box_of(f))
+	p.tech = (f.get("tech", {}) as Dictionary).duplicate()
+	return p
+
+
+## A man in the box who goes where his receiver goes has no technique to
+## stand in.
+static func _goes_with_his_man(p: DefPlayData, role: String) -> void:
+	p.tech.erase(role)
 
 
 static func _zone(at: Vector2, deep: bool, radius: float, max_depth: float = 0.0) -> Dictionary:
@@ -123,7 +153,11 @@ static func cover_3() -> DefPlayData:
 	p.align["CB2"] = {"over": "Z", "depth": 7.0, "shade": 0.5}
 	p.positions["FS"] = Vector2(0.0, 14.5)
 	p.positions["SS"] = Vector2(9.0, 7.0)
+	# The weak-side linebacker is walked out of the box toward the flat he
+	# drops to, as the strong safety is on the other side.
 	p.positions["WLB"] = Vector2(-7.0, 4.8)
+	p.box.erase("WLB")
+	p.tech.erase("WLB")
 	p.assign["CB1"] = _zone(Vector2(-17.5, 15.0), true, 9.0)
 	p.assign["CB2"] = _zone(Vector2(17.5, 15.0), true, 9.0)
 	p.assign["FS"] = _zone(Vector2(0.0, 16.0), true, 9.0)
@@ -150,12 +184,14 @@ static func cover_1() -> DefPlayData:
 	p.assign["MLB"] = _man("RB")
 	p.assign["SLB"] = _zone(Vector2(0.0, 6.0), false, 6.0)
 	p.assign["FS"] = _zone(Vector2(0.0, 16.0), true, 14.0)
+	_goes_with_his_man(p, "WLB")
+	_goes_with_his_man(p, "MLB")
 	p.blurb = "Man to man with one safety deep and a linebacker in the middle."
 	return p
 
 
 static func man_blitz() -> DefPlayData:
-	var p := _base("Man Blitz")
+	var p := _pressure("Man Blitz")
 	p.id = "4_3_pressure.man_blitz"
 	p.align["CB1"] = {"over": "X", "depth": 2.5, "shade": 0.6}
 	p.align["CB2"] = {"over": "Z", "depth": 2.5, "shade": 0.6}
@@ -169,9 +205,8 @@ static func man_blitz() -> DefPlayData:
 	p.assign["WLB"] = _man("H")
 	p.assign["SS"] = _man("Y")
 	p.assign["FS"] = _man("RB")
-	p.assign["MLB"] = {"type": "rush"}
-	p.assign["SLB"] = {"type": "rush"}
-	p.formation = "4-3 Pressure"
+	_rush(p, WALKED_UP)
+	_goes_with_his_man(p, "WLB")
 	p.blurb = "Six rushers, man to man behind them, nobody deep."
 	return p
 
@@ -212,6 +247,8 @@ static func cover_2_man() -> DefPlayData:
 	p.assign["MLB"] = _man("RB")
 	p.assign["FS"] = _zone(Vector2(-12.5, 16.0), true, 13.0)
 	p.assign["SS"] = _zone(Vector2(12.5, 16.0), true, 13.0)
+	for role: String in ["WLB", "MLB", "SLB"]:
+		_goes_with_his_man(p, role)
 	p.blurb = "Tight man coverage with two safeties over the top."
 	return p
 
@@ -219,9 +256,8 @@ static func cover_2_man() -> DefPlayData:
 ## Everybody up tight for short yardage: six rushers and man coverage a step
 ## off the ball.
 static func goal_line() -> DefPlayData:
-	var p := _base("Goal Line")
+	var p := _pressure("Goal Line")
 	p.id = "4_3_pressure.goal_line"
-	p.formation = "4-3 Pressure"
 	p.positions = DefFormations.pressure()
 	p.positions["MLB"] = Vector2(-0.4, 1.9)
 	p.positions["SLB"] = Vector2(3.4, 1.9)
@@ -235,8 +271,8 @@ static func goal_line() -> DefPlayData:
 	p.assign["WLB"] = _man("H")
 	p.assign["SS"] = _man("Y")
 	p.assign["FS"] = _man("RB")
-	p.assign["MLB"] = {"type": "rush"}
-	p.assign["SLB"] = {"type": "rush"}
+	_rush(p, WALKED_UP)
+	_goes_with_his_man(p, "WLB")
 	p.blurb = "Short yardage. Everyone at the line; one mistake is a touchdown."
 	return p
 

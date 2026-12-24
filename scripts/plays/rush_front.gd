@@ -16,6 +16,9 @@ extends RefCounted
 ## A man who is given a technique lines up in it (see `spot`). For anybody
 ## else everything is worked out from where he stands, so a call made in the
 ## play designer gets gaps too. A `rush` assignment may name its own "gap".
+## The gaps a call names are drawn against a tight end: on a side that has
+## none there is no D gap, and the men sent outside the tackle there close in
+## (see `assign`).
 
 const GAP_X := {1: 0.7, 2: 2.1, 3: 3.6, 4: 5.2}
 const LETTERS := ["", "A", "B", "C", "D"]
@@ -24,6 +27,7 @@ const WIDE_X := 8.0
 const ON_LINE := 1.5             # this close to the ball he is a down rusher, not a blitzer
 const NO_TIGHT_END := 2.0        # how much less a D gap appeals with nobody to line up outside of
 const EDGE_GAP := 3
+const OUTSIDE_GAP := 4           # the D gap: it is only there with a tight end to be outside of
 
 ## Where each technique stands, in yards from the ball, against a line whose
 ## guards are 1.4 out, tackles 2.8 and tight end 4.3. A shade is half a man
@@ -35,9 +39,12 @@ const TECH_GAP := {"0": 1, "1": 1, "2i": 1, "2": 1, "3": 2, "4i": 2, "4": 2, "5"
 ## A man head up on a blocker has a gap on either side of him.
 const TWO_GAP := ["0", "2", "4", "6"]
 ## The same for a linebacker off the ball: over the center, in the A gap, over
-## the guard, in the B gap, over the tackle and in the C gap.
-const OFF_TECH_X := {"00": 0.0, "10": 0.7, "20": 1.4, "30": 2.1, "40": 2.8, "50": 3.6}
-const OFF_GAP := {"00": 1, "10": 1, "20": 1, "30": 2, "40": 3, "50": 3}
+## the guard, in the B gap, over the tackle, in the C gap, and outside the
+## tight end. That last one goes with the tight end as a 9 does.
+const OFF_TECH_X := {"00": 0.0, "10": 0.7, "20": 1.4, "30": 2.1, "40": 2.8, "50": 3.6, "90": 5.0}
+const OFF_GAP := {"00": 1, "10": 1, "20": 1, "30": 2, "40": 3, "50": 3, "90": 4}
+const OFF_EDGE := "90"           # the linebacker's technique that lines up on the tight end
+const OFF_EDGE_FROM := 4.2       # a linebacker this far out or further is in it
 ## How far from the tight end the three techniques that line up on him stand:
 ## inside shoulder, head up, outside shoulder.
 const TIGHT_END_SHADE := {"7": -0.4, "6": 0.0, "9": 0.7}
@@ -125,10 +132,10 @@ static func off_technique(at: Vector2) -> String:
 	if at.y <= ON_LINE or absf(at.x) > OFF_WIDE:
 		return ""
 	var x := absf(at.x)
-	for row: Array in [[0.35, "00"], [1.05, "10"], [1.75, "20"], [2.45, "30"], [3.2, "40"]]:
+	for row: Array in [[0.35, "00"], [1.05, "10"], [1.75, "20"], [2.45, "30"], [3.2, "40"], [OFF_EDGE_FROM, "50"]]:
 		if x < float(row[0]):
 			return row[1]
-	return "50"
+	return OFF_EDGE
 
 
 # ------------------------------------------------------------------ a technique as it is written
@@ -172,17 +179,17 @@ static func is_down(tech: String) -> bool:
 
 ## The gap a man in a technique plays when nobody has given him another, on
 ## the side he lines up on. With no tight end a 9 has no D gap to play: he
-## takes the C gap, outside the tackle.
+## takes the C gap, outside the tackle. So does a linebacker in a 90.
 static func default_gap(tech: String, side: float = 1.0, tight_end: bool = true) -> int:
 	var t := bare(tech)
 	var named := named_side(tech)
 	var way := named if named != 0 else (-1 if side < 0.0 else 1)
+	if not tight_end and (t == "9" or t == OFF_EDGE):
+		return way * EDGE_GAP
 	if OFF_TECH_X.has(t):
 		return way * int(OFF_GAP[t])
 	if not TECH_X.has(t):
 		return 0
-	if t == "9" and not tight_end:
-		return way * EDGE_GAP
 	return way * int(TECH_GAP[t])
 
 
@@ -198,11 +205,11 @@ static func default_gap(tech: String, side: float = 1.0, tight_end: bool = true)
 ## Returns {"at": the spot, "tech": the technique he is really in there,
 ## "note": something the player should be told, or ""}.
 ##
-## The 7, 6 and 9 line up on the tight end where he really is. With no tight
-## end on that side there is nobody to line up on: a 7 or a 6 lines up as a 5,
-## outside the tackle, and a 9 as a wide 9, and the note says so. A man who
-## would stand on somebody already there moves out a yard, and the note says
-## that.
+## The 7, 6 and 9 line up on the tight end where he really is, and so does a
+## linebacker's 90. With no tight end on that side there is nobody to line up
+## on: a 7 or a 6 lines up as a 5, outside the tackle, a 9 as a wide 9 and a 90
+## as a wide 90, and the note says so. A man who would stand on somebody
+## already there moves out a yard, and the note says that.
 static func spot(tech: String, side: float, at: Vector2, off_positions: Dictionary, who: String = "", taken: Dictionary = {}) -> Dictionary:
 	var t := bare(tech)
 	if not is_technique(tech):
@@ -217,6 +224,13 @@ static func spot(tech: String, side: float, at: Vector2, off_positions: Dictiona
 		x = float(OFF_TECH_X[t])
 		if at.y <= ON_LINE:
 			y = OFF_DEPTH
+		if t == OFF_EDGE:
+			var te := tight_end_x(way, off_positions)
+			if te > 0.0:
+				x = te + float(TIGHT_END_SHADE["9"])
+			else:
+				x = WIDE_NINE_X
+				note = "No tight end on the %s: %s lines up as a wide 90." % ["left" if way < 0.0 else "right", name]
 	else:
 		x = float(TECH_X[t])
 		if at.y > ON_LINE:
@@ -257,6 +271,10 @@ static func spot(tech: String, side: float, at: Vector2, off_positions: Dictiona
 ## role -> {"gap": int, "tech": String, "auto": bool}. "auto" is true for a
 ## gap worked out from where he stands and false for one the call gave him.
 ## Two men who are left to themselves share a gap only when every gap is taken.
+##
+## The gaps a call gives are drawn against a tight end. On a side with none
+## the men it sends outside the tackle close in (see `_close_edge`), and each
+## of those says so with "closed": true.
 static func assign(spots: Dictionary, jobs: Dictionary, off_positions: Dictionary) -> Dictionary:
 	var men: Array[String] = []
 	var out := {}
@@ -270,6 +288,9 @@ static func assign(spots: Dictionary, jobs: Dictionary, off_positions: Dictionar
 			used[gap] = true
 		else:
 			men.append(role)
+	for side: int in [-1, 1]:
+		if not has_tight_end(float(side), off_positions):
+			_close_edge(out, used, jobs, side)
 	# Down rushers choose first, then blitzers, each from the inside out.
 	men.sort_custom(func(a: String, b: String) -> bool:
 		var va: Vector2 = spots[a]
@@ -284,7 +305,7 @@ static func assign(spots: Dictionary, jobs: Dictionary, off_positions: Dictionar
 		for n: int in GAP_X:
 			for gap: int in [-n, n]:
 				var cost := absf(x - gap_x(gap))
-				if n == 4 and not has_tight_end(signf(gap), off_positions):
+				if n == OUTSIDE_GAP and not has_tight_end(signf(gap), off_positions):
 					cost += NO_TIGHT_END
 				if used.has(gap):
 					cost += 100.0
@@ -309,6 +330,38 @@ static func assign(spots: Dictionary, jobs: Dictionary, off_positions: Dictionar
 	for role: String in out:
 		out[role]["tech"] = technique(spots[role], off_positions)
 	return out
+
+
+## With no tight end on a side there is nothing outside the tackle there but
+## the C gap. A man the call sends through the D gap comes round the tackle
+## instead; a man it sends through the C gap goes inside the tackle to make
+## room for him, if nobody has that gap already. With no room, everybody keeps
+## the gap he was given. A man on a stunt goes where he is sent, whatever is
+## there.
+static func _close_edge(out: Dictionary, used: Dictionary, jobs: Dictionary, side: int) -> void:
+	var wide := _sent_through(out, jobs, side * OUTSIDE_GAP)
+	if wide == "":
+		return
+	if used.has(side * EDGE_GAP):
+		var inner := _sent_through(out, jobs, side * EDGE_GAP)
+		var inside := side * (EDGE_GAP - 1)
+		if inner == "" or used.has(inside):
+			return
+		out[inner]["gap"] = inside
+		out[inner]["closed"] = true
+		used[inside] = true
+	out[wide]["gap"] = side * EDGE_GAP
+	out[wide]["closed"] = true
+	used[side * EDGE_GAP] = true
+	used.erase(side * OUTSIDE_GAP)
+
+
+## The man the call sends through a gap who is not on a stunt, or "".
+static func _sent_through(out: Dictionary, jobs: Dictionary, gap: int) -> String:
+	for role: String in FC.DEF_ROLES:
+		if out.has(role) and int(out[role]["gap"]) == gap and not (jobs[role] as Dictionary).has("stunt"):
+			return role
+	return ""
 
 
 ## What is worth a second look in a front (the answer `assign` gave): two men

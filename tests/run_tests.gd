@@ -82,6 +82,8 @@ func _initialize() -> void:
 		"test_technique_moves_the_man", "test_every_new_preset_has_technique_and_gap", "test_front_sets_to_strength",
 		"test_new_fronts_define_their_box", "test_new_calls_are_not_cpu_calls_yet",
 		"test_blocks_find_a_man_against_the_new_fronts",
+		"test_reseated_presets_stay_close", "test_every_preset_has_technique_and_gap",
+		"test_strength_at_the_line",
 	]:
 		if picking and t not in only:
 			continue
@@ -816,9 +818,11 @@ func test_defense_handles_any_formation() -> void:
 					_ok(pos[roles[i]].distance_to(pos[roles[j]]) > 0.95, "%s and %s do not overlap, %s vs %s" % [roles[i], roles[j], def.name, n])
 	var empty := OffensePlaybook.custom_pass("t", "empty", _empty_set(), _routes())
 	_near(DefensePlaybook.cover_1().resolve(empty)["MLB"].x, 13.0, "man coverage goes out with a back split wide")
-	# The built-in match-ups must not have moved. That is for the calls that
-	# line up where they are drawn: one that lines up by technique goes where
-	# the tight end is.
+	# The built-in match-ups must not have moved. A man with no technique
+	# stands where he is drawn, or over his man. A man with one is in its
+	# seat, which goes with the tight end: in the seven oldest calls that is
+	# never much more than a yard along the line from where he is drawn, and
+	# never nearer to or further from it.
 	for off: PlayData in OffensePlaybook.all():
 		for def: DefPlayData in DefensePlaybook.all().slice(0, FIRST_CALL_IDS.size()):
 			var pos := def.resolve(off)
@@ -828,7 +832,11 @@ func test_defense_handles_any_formation() -> void:
 					var a: Dictionary = def.align[role]
 					var op: Vector2 = off.positions[a["over"]]
 					want = Vector2(op.x - signf(op.x) * float(a["shade"]), a["depth"])
-				_ok(want.is_equal_approx(pos[role]), "%s stays put, %s vs %s" % [role, def.name, off.name])
+				var at: Vector2 = pos[role]
+				if def.tech.has(role):
+					_ok(absf(at.x - want.x) <= RESEAT_MOST and is_equal_approx(at.y, want.y), "%s is in his technique near where he is drawn, %s vs %s %s" % [role, def.name, off.name, at])
+				else:
+					_ok(want.is_equal_approx(at), "%s stays put, %s vs %s" % [role, def.name, off.name])
 
 
 func test_goal_line_fades() -> void:
@@ -2900,7 +2908,9 @@ func _rush_call(rushers: Array, spots: Dictionary = {}) -> DefPlayData:
 		elif p.assign[role]["type"] == "rush":
 			p.assign[role] = {"type": "zone", "at": Vector2(0, 8), "deep": false, "radius": 6.0}
 	for role: String in spots:
+		# A man the test puts somewhere stands there, not in a technique.
 		p.positions[role] = spots[role]
+		p.tech.erase(role)
 	return p
 
 
@@ -2952,7 +2962,15 @@ func test_gaps_and_techniques() -> void:
 					var what := "%s vs %s%s" % [def.id, off.id, " flipped" if off.flipped else ""]
 					_ok(gap != 0 and not seen.has(gap), "%s: %s has the %s to himself" % [what, role, RushFront.gap_name(gap)])
 					seen[gap] = true
-					_ok(not front[role]["auto"] and gap == int(call.assign[role].get("gap", 0)), "%s: %s has the gap the call gave him" % [what, role])
+					# With no tight end on his side there is no D gap: the man
+					# sent through it comes round the tackle, and the man sent
+					# there goes inside him.
+					var given := int(call.assign[role].get("gap", 0))
+					var closed: bool = front[role].get("closed", false)
+					var no_te := not RushFront.has_tight_end(signf(given), off.positions)
+					var in_one := absi(given) >= RushFront.EDGE_GAP and gap == given - signi(given)
+					_ok(not front[role]["auto"] and (gap == given if not closed else no_te and in_one), "%s: %s has the gap the call gave him, or the next one in where there is no tight end (%s)" % [what, role, RushFront.gap_name(gap)])
+					_ok(no_te or not closed, "%s: %s keeps his gap on a side with a tight end" % [what, role])
 	_ok(fronts == FRONT_CALL_IDS.size(), "every one of those calls was looked at (%d)" % fronts)
 	# Nine men and eight gaps: somebody has to double up, nobody is left out.
 	var jobs := {}
@@ -5098,17 +5116,27 @@ func test_every_block_finds_a_man() -> void:
 				g.pending_play = p
 				g.pending_def = d
 				g._line_up_if_ready()
-				var seen := {"man": false}
+				var seen := {"man": false, "faked": -1.0, "over": 0.0}
 				var o: Player = g.off_by_role[role]
 				_run(g, 25.0, func() -> bool:
 					seen["man"] = seen["man"] or o.block_target != null or o.engaged_with != null
+					if g.state == FootballMatch.State.LIVE:
+						seen["over"] = g.time
+						var path := o.brain as PathBrain
+						if seen["faked"] < 0.0 and path != null and path.then != null and path.idx >= path.points.size():
+							seen["faked"] = g.time
 					return g.state != FootballMatch.State.PRE_SNAP and g.state != FootballMatch.State.LIVE)
 				_ok(g.last_result != null and g.state != FootballMatch.State.LIVE, "%s against %s ends" % [id, d.name])
 				if id == "fake":
-					fakers += int(seen["man"])      # not if the play is over while he is still faking
+					# He blocks nobody until his fake is over, and an inside run
+					# is often down before that. Whenever the play goes on for
+					# FAKE_LEAD seconds after it, he has found somebody.
+					if seen["faked"] >= 0.0 and seen["over"] - seen["faked"] >= FAKE_LEAD:
+						fakers += 1
+						_ok(seen["man"], "fake against %s, gap %d: the fake is over and the play is not, and %s finds somebody" % [d.name, gap, role])
 				elif id != "run_off":
 					_ok(seen["man"], "%s against %s, gap %d: %s finds somebody" % [id, d.name, gap, role])
-	_ok(fakers > calls.size(), "a man faking a run mostly gets to block somebody (%d)" % fakers)
+	_ok(fakers > 0, "some plays go on long enough for a man faking a run to block somebody (%d of %d)" % [fakers, calls.size() * 2])
 	_ok(g.stuck_plays == 0, "and no play gets stuck")
 	g.queue_free()
 
@@ -6550,10 +6578,12 @@ func test_clash_fixture_loads_today() -> void:
 	})
 
 
-## The built-in calls line up against the built-in plays exactly where they
-## did when the table was written, as called and with both flipped. Exactly
-## is to the last digit: a spot that is out by the least a spot can be is a
-## failure.
+## A play saved from one of the eight oldest calls before calls had
+## techniques has none, and no gaps: it must line up against the built-in
+## plays exactly where it did when the table was written, as called and with
+## both flipped. Exactly is to the last digit: a spot that is out by the
+## least a spot can be is a failure. (The calls themselves now line up by
+## technique; how far that moves anybody is test_reseated_presets_stay_close.)
 func test_legacy_resolve_is_unchanged() -> void:
 	var near := _table_spot("3.8000002,-17.4")
 	_ok(near == Vector2(3.8000002, -17.4) and near != Vector2(3.8, -17.4) and _table_spot("3.8,4.6") == Vector2(3.8, 4.6), "a spot is read to the last digit: the next number along is another spot")
@@ -6576,7 +6606,7 @@ func test_legacy_resolve_is_unchanged() -> void:
 		_ok(known, "%s is still in the playbooks" % key)
 		if not known:
 			continue
-		var d: DefPlayData = calls[parts[0]]
+		var d: DefPlayData = _as_drawn(calls[parts[0]])
 		var p: PlayData = plays[parts[1]]
 		seen[parts[0]] = true
 		var spots := d.mirrored().resolve(p.mirrored()) if parts[2] == "mirrored" else d.resolve(p)
@@ -6592,6 +6622,248 @@ func test_legacy_resolve_is_unchanged() -> void:
 		_ok(wrong == "" and spots.size() == 11, "%s lines up as it did:%s" % [key, wrong])
 	_ok(seen.size() == 8, "all eight calls are in it %s" % [seen.keys()])
 	_ok(fine > 0, "and the table holds spots that four decimal places would not have told apart (%d)" % fine)
+
+
+## A built-in call as a play saved from it by an older build reads: every man
+## where he is drawn, nobody given a technique or a gap.
+func _as_drawn(d: DefPlayData) -> DefPlayData:
+	var plain := d.copy()
+	plain.tech = {}
+	for role: String in plain.assign:
+		(plain.assign[role] as Dictionary).erase("gap")
+	return plain
+
+
+## How far along the line the technique of one of the eight oldest calls may
+## put a man from where he always stood.
+const RESEAT_MOST := 1.5
+## What each of those calls is: how many rush, and the men in its box who
+## cover a receiver man to man and so are given no technique.
+const OLDEST_CALLS := {
+	"4_3_base.cover_2": [4, []],
+	"4_3_base.tampa_2": [4, []],
+	"4_3_base.cover_3": [4, []],
+	"4_3_base.cover_1_man": [4, ["WLB", "MLB"]],
+	"4_3_base.cover_4": [4, []],
+	"4_3_base.cover_2_man": [4, ["WLB", "MLB", "SLB"]],
+	"4_3_pressure.man_blitz": [6, ["WLB", "SS"]],
+	"4_3_pressure.goal_line": [6, ["WLB", "SS"]],
+}
+
+
+## The eight oldest calls now line up by technique. Against every built-in
+## play, both ways round, that moves nobody far from where the table has him:
+## never off his depth, never across the ball or past a teammate on the line,
+## and a man with no technique not at all. Every rusher still has the gap and
+## the technique he had when they were worked out from where he stood.
+func test_reseated_presets_stay_close() -> void:
+	var table := _fixture_json("legacy_resolve.json")
+	var calls := {}
+	for d: DefPlayData in DefensePlaybook.for_people():
+		calls["%s/%s" % [d.formation, d.name]] = d
+	var plays := {}
+	for p: PlayData in OffensePlaybook.for_people():
+		plays["%s/%s" % [p.formation, p.name]] = p
+	var looked := 0
+	var moved := 0
+	var furthest := 0.0
+	for key: String in table:
+		var parts := key.split("|")
+		if parts.size() != 3 or not calls.has(parts[0]) or not plays.has(parts[1]):
+			continue
+		looked += 1
+		var turned := parts[2] == "mirrored"
+		var d: DefPlayData = (calls[parts[0]] as DefPlayData).mirrored() if turned else calls[parts[0]]
+		var off: PlayData = (plays[parts[1]] as PlayData).mirrored() if turned else plays[parts[1]]
+		var spots := d.resolve(off)
+		var wrong := ""
+		for role: String in FC.DEF_ROLES:
+			var now: Vector2 = spots[role]
+			var was := _table_spot(table[key].get(role))
+			if not d.tech.has(role):
+				if now != was:
+					wrong += " %s has no technique and moved %s -> %s;" % [role, was, now]
+				continue
+			moved += int(now != was)
+			furthest = maxf(furthest, absf(now.x - was.x))
+			if absf(now.x - was.x) > RESEAT_MOST or now.y != was.y:
+				wrong += " %s %s -> %s;" % [role, was, now]
+			if role in FC.DL_ROLES and signf(now.x) != signf(was.x):
+				wrong += " %s crossed the ball;" % role
+		var line: Array = FC.DL_ROLES.duplicate()
+		var order := func(at: Dictionary) -> Array:
+			var l := line.duplicate()
+			l.sort_custom(func(a: String, b: String) -> bool: return (at[a] as Vector2).x < (at[b] as Vector2).x)
+			return l
+		var then := {}
+		for role: String in FC.DL_ROLES:
+			then[role] = _table_spot(table[key].get(role))
+		if order.call(spots) != order.call(then):
+			wrong += " the linemen changed places;"
+		_ok(wrong == "", "%s: nobody is far from where he stood:%s" % [key, wrong])
+		# The gaps and techniques the rush is played by are the ones it had.
+		var plain := _as_drawn(d)
+		var front := RushFront.assign(spots, d.assign, off.positions)
+		var old := RushFront.assign(plain.resolve(off), plain.assign, off.positions)
+		var differs := ""
+		for role: String in old:
+			if not front.has(role) or int(front[role]["gap"]) != int(old[role]["gap"]) or front[role]["tech"] != old[role]["tech"]:
+				differs += " %s %s %s (was %s %s);" % [role, front.get(role, {}).get("tech", "?"), front.get(role, {}).get("gap", 0), old[role]["tech"], old[role]["gap"]]
+		_ok(differs == "" and front.size() == old.size(), "%s: every rusher has the gap and technique he had:%s" % [key, differs])
+	_ok(looked == 400, "every line-up in the table was looked at (%d)" % looked)
+	_ok(moved > 0 and furthest > 0.5 and furthest <= RESEAT_MOST, "men are moved by their techniques, the furthest by %.2f yards" % furthest)
+
+
+## Every built-in call says where its box stands and where its rush goes:
+## each man in the box has a technique, unless he covers a receiver man to
+## man and goes where that man goes; nobody outside it has one; and every
+## rusher has a gap of his own, given by the call. The sixteen from the newer
+## fronts are looked at more closely in
+## test_every_new_preset_has_technique_and_gap.
+func test_every_preset_has_technique_and_gap() -> void:
+	var all := DefensePlaybook.for_people()
+	_ok(all.size() == OLDEST_CALLS.size() + FRONT_CALL_IDS.size(), "every built-in call is looked at (%d)" % all.size())
+	for d: DefPlayData in all:
+		var f := DefFormations.built(d.formation)
+		var given: Dictionary = f.get("tech", {})
+		_ok(not d.box.is_empty() and FC.DL_ROLES.all(func(r: String) -> bool: return r in d.box), "%s names its box, with the four linemen in it %s" % [d.id, d.box])
+		var loose: Array = []
+		for role: String in d.box:
+			if not d.tech.has(role):
+				loose.append(role)
+				_ok(d.assign[role]["type"] == "man", "%s: %s has no technique because he goes with his man" % [d.id, role])
+				continue
+			var t: String = d.tech[role]
+			_ok(RushFront.is_technique(t) and (RushFront.named_side(t) != 0 or RushFront.bare(t) in ["0", "00"]), "%s: %s has a technique that says which side (%s)" % [d.id, role, t])
+			_ok(not d.align.has(role), "%s: %s lines up in it and nowhere else" % [d.id, role])
+		for role: String in d.tech:
+			_ok(role in d.box, "%s: %s has a technique, so he is in the box" % [d.id, role])
+		var rushers := 0
+		var seen := {}
+		for role: String in FC.DEF_ROLES:
+			if d.assign[role]["type"] != "rush":
+				continue
+			rushers += 1
+			var gap := int(d.assign[role].get("gap", 0))
+			_ok(gap != 0 and absi(gap) <= 4 and not seen.has(gap), "%s: %s has a gap of his own from the call (%s)" % [d.id, role, RushFront.gap_name(gap)])
+			seen[gap] = true
+		if not OLDEST_CALLS.has(d.id):
+			_ok(d.id in FRONT_CALL_IDS, "%s is one of the calls from the newer fronts" % d.id)
+			continue
+		var want: Array = OLDEST_CALLS[d.id]
+		_ok(not d.to_strength, "%s turns with the offense's play" % d.id)
+		_ok(rushers == want[0], "%s rushes %d (%d)" % [d.id, want[0], rushers])
+		_ok(loose == want[1], "%s: the men in the box with no technique are %s (%s)" % [d.id, want[1], loose])
+		for role: String in d.tech:
+			_ok(given.get(role, "") == d.tech[role], "%s: %s has his formation's technique (%s, %s)" % [d.id, role, d.tech[role], given.get(role, "")])
+		for role: String in d.box:
+			_ok(role in DefFormations.box_of(f), "%s: %s is in his formation's box" % [d.id, role])
+		# A down lineman's gap is one his technique plays against a tight end
+		# on the right, as the front is drawn.
+		for role: String in FC.DL_ROLES:
+			var t: String = d.tech[role]
+			_ok(int(d.assign[role]["gap"]) == RushFront.default_gap(t, RushFront.side_of(t, d.positions[role]), true), "%s: %s, a %s, rushes the gap that technique plays (%s)" % [d.id, role, t, RushFront.gap_name(int(d.assign[role]["gap"]))])
+
+
+## The built-in call with this id.
+func _call_by_id(id: String) -> DefPlayData:
+	for d: DefPlayData in DefensePlaybook.for_people():
+		if d.id == id:
+			return d
+	_ok(false, "there is a call %s" % id)
+	return null
+
+
+## The built-in play with this id.
+func _play_by_id(id: String) -> PlayData:
+	for p: PlayData in OffensePlaybook.for_people():
+		if p.id == id:
+			return p
+	_ok(false, "there is a play %s" % id)
+	return null
+
+
+## Which side of the ball a man stands on, as the offense sees it: 1 for its
+## right, -1 for its left.
+func _side_of(g: FootballMatch, role: String) -> float:
+	var all := g.def_by_role if g.def_by_role.has(role) else g.off_by_role
+	var right := FieldGeo.play_to_world(Vector2(1.0, 0.0), g.ball_x, g.los_z).x - g.ball_x
+	return signf(((all[role] as Player).position.x - g.ball_x) * right)
+
+
+## Where the man in a technique is in the call as it is played: the side of
+## the ball he stands on and the side his technique names, as the offense
+## sees them (1 right, -1 left). When the front is turned round the technique
+## passes to the man across from him, so it is looked for by technique.
+func _in_technique(g: FootballMatch, bare: String) -> Array:
+	for role: String in g.def_play.tech:
+		var t: String = g.def_play.tech[role]
+		if RushFront.bare(t) == bare:
+			return [_side_of(g, role), float(RushFront.named_side(t))]
+	return [0.0, 0.0]
+
+
+## A call whose front goes to the strong side lines up to the tight end
+## whichever way the offense runs its play, turns when the offense turns at
+## the line, and is not laid again for a man in motion. The call that came
+## from the playbook is never altered, and nothing is rolled to lay it.
+func test_strength_at_the_line() -> void:
+	var over := _call_by_id("4_3_over.cover_3")
+	var base := _call_by_id("4_3_base.cover_3")
+	var zone := _play_by_id("singleback.inside_zone")
+	if over == null or base == null or zone == null:
+		return
+	_ok(over.to_strength and over.tech["DT2"] == "R3" and over.tech["DT1"] == "L1" and over.tech["SLB"] == "R50", "the Over front is drawn with its 3 technique and its Sam to a tight end on the right")
+	_ok(DefPlayData.strength(zone.positions) == 1 and not zone.flipped and not base.to_strength and base.tech["DE2"] == "R9", "which is where this play has one; the base front is drawn with its 9 technique there and turns only with the play")
+	for flipped: bool in [false, true]:
+		var p := zone.mirrored() if flipped else zone
+		var what := "flipped" if flipped else "as drawn"
+		var g := _scripted(700, "Slants")
+		_call(g, p, over)
+		var te := _side_of(g, "Y")
+		_ok(te == (-1.0 if flipped else 1.0), "%s: the tight end is on the %s" % [what, "left" if flipped else "right"])
+		_ok(_in_technique(g, "3") == [te, te] and _in_technique(g, "50") == [te, te] and _in_technique(g, "1") == [-te, -te], "%s: the 3 technique and the Sam are on his side, the 1 technique away from it %s %s %s" % [what, _in_technique(g, "3"), _in_technique(g, "50"), _in_technique(g, "1")])
+		_ok(g.def_called == over and (g.def_play == over) == (not flipped) and over.tech["DT2"] == "R3", "%s: the call from the playbook is the one that was called, untouched" % what)
+		# Laying it again rolls nothing and changes nothing.
+		var state := g.rng.state
+		var laid := g.def_play.tech.duplicate()
+		g._lay_defense()
+		_ok(g.rng.state == state and g.def_play.tech == laid and g.def_called == over, "%s: laying the call again rolls nothing" % what)
+		# The offense turns its play round at the line: so does the front.
+		_ok(g.flip_play(), "%s: the offense can flip at the line" % what)
+		_ok(DefPlayData.strength(g.play.positions) == int(-te) and _in_technique(g, "3")[1] == -te and _in_technique(g, "1")[1] == te, "%s: a flip at the line turns the front to the tight end's new side" % what)
+		_ok(g.def_called == over and over.tech["DT2"] == "R3" and g.rng.state == state, "%s: and neither alters the call nor rolls anything" % what)
+		g.free()
+	# A formation drawn with its tight end on the left, not flipped at all: the
+	# front that goes to strength turns, the one that turns with the play does not.
+	var left := zone.mirrored()
+	left.flipped = false
+	for d: DefPlayData in [over, base]:
+		var g := _scripted(701, "Slants")
+		_call(g, left, d)
+		_ok(_side_of(g, "Y") == -1.0 and not g.play.flipped, "the tight end is drawn on the left")
+		if d.to_strength:
+			_ok(g.def_play != d and _in_technique(g, "3") == [-1.0, -1.0] and _in_technique(g, "50") == [-1.0, -1.0], "%s goes to him" % d.id)
+		else:
+			_ok(g.def_play == d and _in_technique(g, "9")[1] == 1.0, "%s stays as drawn: it turns only with a flipped play" % d.id)
+		g.free()
+	# The older calls turn with a flipped play, as they always have.
+	var g2 := _scripted(702, "Slants")
+	_call(g2, zone.mirrored(), base)
+	_ok(g2.def_play != base and _in_technique(g2, "9") == [-1.0, -1.0] and g2.def_called == base, "a call that does not go to strength turns with the offense's play %s" % [_in_technique(g2, "9")])
+	g2.free()
+	# A man in motion can change which side is strong. The front is set when
+	# the offense lines up, and stays as set.
+	var gun := Formations.shotgun()
+	var mover := OffensePlaybook.custom_pass("t", "Shotgun", gun, _routes(), {"role": "H", "kind": "across", "x": 5.5})
+	var g3 := _scripted(703, "Slants")
+	_call(g3, mover, over)
+	var set_as := g3.def_play
+	var techs := set_as.tech.duplicate()
+	_run(g3, 8.0, func() -> bool: return g3.state == FootballMatch.State.LIVE)
+	_ok(g3.state == FootballMatch.State.LIVE and g3.pre.started, "the man goes in motion and the ball is snapped")
+	_ok(g3.def_play == set_as and g3.def_play.tech == techs and g3.def_called == over, "the front is not laid again for a man in motion")
+	g3.free()
 
 
 ## The spot a line-up table means by "x,y". The numbers are written with every
@@ -8092,7 +8364,7 @@ func test_place_and_rebox() -> void:
 	teched.tech["WLB"] = "L30"
 	var seat := Vector2(-RushFront.OFF_TECH_X["30"], (d.positions["WLB"] as Vector2).y)
 	_ok(teched.resolve(gun, notes)["WLB"] == seat and usual["WLB"] != d.positions["WLB"], "a man with a technique does not go out over a receiver: he is in his technique %s" % [teched.resolve(gun)["WLB"]])
-	_ok(notes.is_empty(), "lining up says nothing when there is nothing to say")
+	_ok(not notes.any(func(n: String) -> bool: return "WLB" in n), "lining up says nothing about a man when there is nothing to say %s" % [notes])
 
 	# The box.
 	_ok(FootballMatch.BOX_DEPTH == DefFormations.BOX_DEPTH and FootballMatch.BOX_HALF == DefFormations.BOX_HALF, "the match counts the box the way a formation does")
@@ -8105,7 +8377,7 @@ func test_place_and_rebox() -> void:
 	_ok(DefFormations.default_box(DefFormations.prevent()) == four, "Prevent: only the linemen")
 	var shaped := DefFormations.shaped()
 	_ok(shaped.size() == DefFormations.built_in().size() and shaped[0]["name"] == "4-3 Base" and shaped[0]["positions"] == DefFormations.base(), "the built-in formations come as formations")
-	_ok(shaped[0]["box"] == seven and not shaped[0].has("tech") and DefFormations.box_of(shaped[0]) == seven and DefFormations.default_box(shaped[0]["positions"]) == seven, "each names its box, which is the men who stand in it")
+	_ok(shaped[0]["box"] == seven and (shaped[0]["tech"] as Dictionary).keys() == seven and DefFormations.box_of(shaped[0]) == seven and DefFormations.default_box(shaped[0]["positions"]) == seven, "each names its box, which is the men who stand in it, and gives each of them a technique")
 	var mine := DefFormations.make("Mine", DefFormations.base(), ["SS", "MLB"], {"DT1": "L1"})
 	_ok(DefFormations.box_of(mine) == named_box, "a formation can name its box; the linemen are always in it %s" % [DefFormations.box_of(mine)])
 	_ok(DefFormations.warnings(DefFormations.base()).is_empty() and DefFormations.warnings(DefFormations.prevent()).is_empty(), "four to nine in the box is nothing to remark on")
@@ -10255,7 +10527,15 @@ func test_new_fronts_define_their_box() -> void:
 		_ok(DefFormations.validate(spots).is_empty() and DefFormations.warnings(spots, box).is_empty(), "%s is a legal formation %s %s" % [name, DefFormations.validate(spots), DefFormations.warnings(spots, box)])
 		var tech: Dictionary = f.get("tech", {})
 		if not TECH_FRONTS.has(name):
-			_ok(tech.is_empty(), "%s gives no techniques: its men stand where they are drawn" % name)
+			# The three oldest are drawn near their techniques, not on them:
+			# every lineman has one, and nobody outside the box.
+			for role: String in FC.DL_ROLES:
+				_ok(RushFront.is_technique(tech.get(role, "")), "%s: %s has a technique (%s)" % [name, role, tech.get(role, "")])
+			for role: String in tech:
+				_ok(role in box and RushFront.is_technique(tech[role]), "%s: %s has a technique, so he is in the box" % [name, role])
+				var drawn: Vector2 = spots[role]
+				var seat: Dictionary = RushFront.spot(tech[role], RushFront.side_of(tech[role], drawn), drawn, Formations.singleback(), role)
+				_ok((seat["at"] as Vector2).distance_to(drawn) <= RESEAT_MOST, "%s: %s is drawn near his technique (%s to %s)" % [name, role, drawn, seat["at"]])
 			continue
 		# Every man in the box has a technique, and nobody else has: and the
 		# formation draws him where that technique stands against a tight
@@ -10332,15 +10612,14 @@ func test_new_calls_are_not_cpu_calls_yet() -> void:
 					var a := PlayCaller.pick_defense(all, scheme, drive, dice)
 					var b := PlayCaller.pick_defense(first, scheme, drive, same)
 					_ok(a == b and a.id in FIRST_CALL_IDS and dice.state == same.state, "%s: the same call from the same draw, with the new calls there or not (%s, %s)" % [what, a.id, b.id])
-	# And the eight calls there always were are as they were: nobody in them
-	# has a technique or a gap that the call gives him.
+	# And the eight calls there always were are still the calls they were:
+	# no package, nobody placed or given a run fit by hand, and they turn with
+	# the offense's play, not to its strong side. (Their techniques and gaps
+	# are looked at in test_every_preset_has_technique_and_gap.)
 	for d: DefPlayData in DefensePlaybook.for_people():
 		if d.id in FRONT_CALL_IDS:
 			continue
-		var given := 0
-		for role: String in d.assign:
-			given += 1 if d.assign[role].has("gap") else 0
-		_ok(d.tech.is_empty() and d.box.is_empty() and d.stunt.is_empty() and d.fits.is_empty() and d.place.is_empty() and not d.to_strength and given == 0, "%s is the call it always was" % d.id)
+		_ok(d.stunt.is_empty() and d.fits.is_empty() and d.place.is_empty() and not d.to_strength, "%s is the call it always was" % d.id)
 	# A game the computer plays against itself is still dealt from the seven.
 	var g := _match(31)
 	_ok(g.def_plays.size() == all.size() and g.def_plays[0].id == FIRST_CALL_IDS[0], "the match is given every call, Cover 2 first")

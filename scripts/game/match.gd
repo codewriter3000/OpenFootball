@@ -599,11 +599,21 @@ func _restore_roles() -> void:
 ## made. The package goes on before the call is turned round, so it stays on
 ## the call's strong side; with nothing chosen and nothing flipped `def_play`
 ## is the playbook's own call.
+##
+## A call whose front goes to the offense's strong side is turned by where
+## that side is as the offense stands now, whichever way its play was drawn:
+## it is turned when the strong side is the offense's left. With no strong
+## side to go by it turns with the play, as every other call does.
 func _lay_defense() -> void:
 	var base := def_called
 	if not def_overlay.keeps_the_call():
 		base = StuntPackage.apply(def_called, def_overlay.stunt, def_overlay.stunt_side)
-	def_play = base.mirrored() if _def_turned else base
+	var turned := _def_turned
+	if def_called.to_strength and play != null:
+		var strong := DefPlayData.strength(play.positions)
+		if strong != 0:
+			turned = strong < 0
+	def_play = base.mirrored() if turned else base
 	_def_laid = def_play
 
 
@@ -1112,8 +1122,10 @@ func flip_play() -> bool:
 	protection.flip()
 	protection.roll = -protection.roll
 	_def_turned = not _def_turned
-	_lay_defense()
+	# The offense first: a front that goes to the strong side is set against
+	# the play as it now stands.
 	_lay_calls()
+	_lay_defense()
 	run_aim_x = play.aim_x
 	var spots := {}
 	for role: String in play.positions:
