@@ -6,6 +6,7 @@ const GOLD := Color(1.0, 0.86, 0.3)
 const SOFT := Color(0.75, 0.80, 0.88)
 const DIM := Color(0.60, 0.66, 0.76)
 const WON := Color(0.36, 0.92, 0.48)
+const HALF := Color(1.0, 0.88, 0.2)
 const LOST := Color(1.0, 0.42, 0.36)
 const DARK := Color(0.05, 0.07, 0.11, 0.94)
 

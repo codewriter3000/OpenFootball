@@ -93,6 +93,10 @@ func wins() -> int:
 	return reps.filter(func(r: DrillRep) -> bool: return r.won).size()
 
 
+func halves() -> int:
+	return reps.filter(func(r: DrillRep) -> bool: return r.half).size()
+
+
 ## The average of a stat over the reps that have it, or NAN.
 func average(stat: String) -> float:
 	var sum := 0.0
@@ -375,3 +379,9 @@ func showing_ratings() -> bool:
 
 func can_call() -> bool:
 	return false
+
+
+func _ready_receiver(recv: Player) -> void:
+	if drill.stays_up() and recv != null and recv.grab.miss > CatchPlan.DIVE_FROM:
+		return
+	super(recv)

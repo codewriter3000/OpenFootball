@@ -3,6 +3,7 @@ extends RefCounted
 ## What came of one repetition of a drill.
 
 var won := false
+var half := false            # neither won nor lost: worth half
 var points := 0              # 0 to 100
 var title := ""              # what happened, in a word or two
 var why := ""                # and why, in one short sentence
@@ -16,6 +17,13 @@ static func win(p_points: float, p_title: String, p_why: String, p_stats: Dictio
 
 static func loss(p_points: float, p_title: String, p_why: String, p_stats: Dictionary = {}) -> DrillRep:
 	return _make(false, p_points, p_title, p_why, p_stats)
+
+
+## Half of what a rep can be worth, whatever else happened.
+static func split(p_title: String, p_why: String, p_stats: Dictionary = {}) -> DrillRep:
+	var r := _make(false, 50.0, p_title, p_why, p_stats)
+	r.half = true
+	return r
 
 
 static func _make(p_won: bool, p_points: float, p_title: String, p_why: String, p_stats: Dictionary) -> DrillRep:

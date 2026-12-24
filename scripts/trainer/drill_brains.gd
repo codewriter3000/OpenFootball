@@ -117,6 +117,33 @@ class Passer extends InputProvider:
 	var when := INF              # seconds after the snap
 	var looks := -1              # who he is looking at meanwhile
 
+	var _way := Vector2.ZERO
+	var _carrying := false
+
+	## Whoever catches it goes for the end zone, bending away from the man
+	## chasing him and in from the sideline.
+	func tick(g: FootballMatch, _dt: float) -> void:
+		_carrying = g.phase == FootballMatch.Phase.CARRIER and g.carrier != null and g.pass_caught
+		if not _carrying:
+			return
+		var c := g.carrier
+		var x := 0.0
+		for d: Player in g.defense:
+			var off := Steering.flat(c.position - d.position)
+			if d.act == Player.Act.FREE and off.z > -0.5 and off.length() < 6.0:
+				# He is in front or alongside: go round him.
+				x += signf(off.x if absf(off.x) > 0.05 else -c.position.x) * (6.0 - off.length()) * 0.3
+		var edge := FC.HALF_WIDTH - 3.0
+		if absf(c.position.x) > edge:
+			x = -signf(c.position.x) * maxf((absf(c.position.x) - edge) * 0.5, 0.2)
+		_way = Vector2(clampf(x, -1.5, 1.5), 1.0).normalized()
+
+	func move_vector() -> Vector2:
+		return _way if _carrying else Vector2.ZERO
+
+	func sprint_held() -> bool:
+		return _carrying
+
 	func eyeing() -> int:
 		return looks
 

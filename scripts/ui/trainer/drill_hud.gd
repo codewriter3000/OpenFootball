@@ -207,7 +207,7 @@ func _refresh() -> void:
 	for i in d.reps:
 		var col := Color(1, 1, 1, 0.16)
 		if i < game.reps.size():
-			col = TrainerUi.WON if game.reps[i].won else TrainerUi.LOST
+			col = _colour(game.reps[i])
 		elif i == game.reps.size():
 			col = Color(1, 1, 1, 0.5)
 		(_pips.get_child(i) as ColorRect).color = col
@@ -216,9 +216,13 @@ func _refresh() -> void:
 	_best.text = "best %d" % b["points"] if not b.is_empty() else ""
 
 
+func _colour(r: DrillRep) -> Color:
+	return TrainerUi.WON if r.won else (TrainerUi.HALF if r.half else TrainerUi.LOST)
+
+
 func _on_rep(r: DrillRep) -> void:
-	var col := TrainerUi.WON if r.won else TrainerUi.LOST
-	_verdict.text = "WON" if r.won else "LOST"
+	var col := _colour(r)
+	_verdict.text = "WON" if r.won else ("HALF POINTS" if r.half else "LOST")
 	_verdict.add_theme_color_override("font_color", col)
 	_title.text = r.title
 	_title.add_theme_color_override("font_color", col)
@@ -237,7 +241,7 @@ func _on_set() -> void:
 	var box: VBoxContainer = made[1]
 	box.custom_minimum_size.x = 520.0
 	TrainerUi.label(box, "%s   %s" % [d.title, Drill.LEVELS[d.level]], 18, TrainerUi.SOFT)
-	TrainerUi.label(box, "%d of %d won" % [game.wins(), game.reps.size()], 38)
+	TrainerUi.label(box, "%d of %d won" % [game.wins(), game.reps.size()] + (", %d for half" % game.halves() if game.halves() > 0 else ""), 38)
 	TrainerUi.label(box, "%d points out of %d" % [game.score(), game.reps.size() * 100], 21)
 	if new_best:
 		TrainerUi.label(box, "NEW PERSONAL BEST" + ("  (it was %d)" % before["points"] if not before.is_empty() else ""), 21, TrainerUi.GOLD)

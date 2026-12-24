@@ -50,6 +50,12 @@ func auto_catch() -> bool:
 	return false
 
 
+## True where a receiver stays on his feet for the ball: a diving catch would
+## end the rep with nobody having had to tackle him.
+func stays_up() -> bool:
+	return false
+
+
 ## True where the person has a block to get off, and is shown the button for it.
 func sheds() -> bool:
 	return false

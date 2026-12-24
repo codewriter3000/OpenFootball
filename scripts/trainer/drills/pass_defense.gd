@@ -6,7 +6,7 @@ const MAN_ROUTES := [["hitch", "curl", "out_5", "go"], ["slant", "in_10", "out_1
 const ZONE_ROUTES := [["curl", "in_10", "drag"], ["curl", "in_10", "crosser", "in_5"], ["in_10", "crosser", "skinny_post", "drag", "curl"]]
 const TOUGHER := [-26, -12, 2]            # the receiver and the quarterback, in rating points
 const LATE := [0.85, 0.45, 0.1]        # how long after the break the ball comes out
-const TO_GIVE := [3.0, 1.5, 0.3]         # yards after the catch that still count as stopping him
+const TOO_LONG := 14.0                   # seconds: nobody is getting anywhere
 
 var route := ""
 var _sep := -1.0             # how far off his man he was when the ball got there
@@ -21,7 +21,7 @@ func _init() -> void:
 	about = "A receiver runs a route and the quarterback throws to him. Stay close enough to have a play on the ball, then choose one: intercept it, knock it down, or hit him as he catches it."
 	variants = [
 		{"id": "man", "name": "Cornerback, man to man", "defense": true,
-			"goal": "Stay with your man through his break. A catch only counts as a stop if you have him down on the spot. When the ball is in the air, hold the button for what you want to do about it.",
+			"goal": "Stay with your man through his break. If he catches it, bring him down for half the points: miss him and he is gone. When the ball is in the air, hold the button for what you want to do about it.",
 			"controls": [["Before the snap: see his route (hold)", "routes"], ["Start", "snap"], ["Move", "move"], ["Sprint", "sprint"], ["Strafe (hold)", "strafe"], ["Ball in the air: intercept (hold)", "north"], ["  swat it down (hold)", "west"], ["  hit the receiver (hold)", "south"], ["Tackle", "hitstick"]]},
 		{"id": "zone", "name": "Linebacker, in a zone", "defense": true,
 			"goal": "You have the ground inside the ring. Let the receiver come to you, get under him, and break when the ball is thrown.",
@@ -89,6 +89,10 @@ func go(g: DrillMatch) -> void:
 	g.to_passer()
 
 
+func stays_up() -> bool:
+	return true
+
+
 func _recv(g: DrillMatch) -> Player:
 	return g.receivers[_passer.at]
 
@@ -115,8 +119,8 @@ func after(g: DrillMatch, _dt: float) -> void:
 	if g.pass_caught and _caught_t < 0.0:
 		_caught_t = g.time
 		_caught_z = g.carrier.position.z if g.carrier != null else g.ball.position.z
-	if _caught_t >= 0.0 and (_caught_z - _recv(g).position.z > 8.0 or g.time - _caught_t > 2.0):
-		g.finish(DrillRep.loss(0, "COMPLETE", "%s when he caught it, and he ran away from you" % _apart(), {"sep": _sep}))
+	if g.time > TOO_LONG:
+		g.finish(DrillRep.loss(0, "COMPLETE", "%s when he caught it" % _apart(), {"sep": _sep}))
 
 
 func _apart() -> String:
@@ -134,11 +138,13 @@ func whistle(g: DrillMatch, how: String, spot: Vector3) -> DrillRep:
 		if _sep < 2.5:
 			return DrillRep.win(65, "INCOMPLETE", "%s: he had no room to catch it" % _apart(), stats)
 		return DrillRep.loss(15, "INCOMPLETE", "He missed it: you were %.1f yards away" % _sep, stats)
-	var after := _caught_z - spot.z if _caught_t >= 0.0 else 0.0
-	var most: float = by_level(TO_GIVE)
-	if after <= most:
-		return DrillRep.win(50, "TACKLED AT THE CATCH", "He caught it, but got nothing more. %s" % _apart(), stats)
-	return DrillRep.loss(25.0 - 3.0 * after, "COMPLETE", "%s, and he made %.1f yards after the catch: %.1f is the most to give" % [_apart(), after, most], stats)
+	if how == "td":
+		_recv(g).celebrate = true
+		return DrillRep.loss(0, "TOUCHDOWN", "%s when he caught it, and nobody brought him down" % _apart(), stats)
+	var after := maxf(_caught_z - spot.z, 0.0) if _caught_t >= 0.0 else 0.0
+	if how == "tackle" and g._tally != null and g._tally.tackler != "":
+		return DrillRep.split("TACKLED AFTER THE CATCH", "He caught it and made %.0f more yard%s before you had him down" % [after, "" if roundf(after) == 1.0 else "s"] if after >= 0.5 else "He caught it, and you had him down on the spot", stats)
+	return DrillRep.loss(0, "COMPLETE", "%s when he caught it, and never touched him" % _apart(), stats)
 
 
 func averages() -> Array:
@@ -153,6 +159,7 @@ func props(g: DrillMatch) -> Array[Dictionary]:
 
 func view(g: DrillMatch) -> Dictionary:
 	if g.pass_caught:
-		return {"focus": g.me.position, "back": 16.0, "height": 9.0, "ahead": -6.0}
+		var c := _recv(g).position
+		return {"focus": c.lerp(g.me.position, 0.3) if FieldGeo.hdist(c, g.me.position) < 12.0 else c, "back": 16.0, "height": 9.0, "ahead": -6.0}
 	var f := Vector3(g.me.position.x * 0.6, 0.0, lerpf(g.los_z - 5.0, g.me.position.z, 0.5))
 	return {"focus": f, "back": 21.0, "height": 10.5, "ahead": -6.0}

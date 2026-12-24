@@ -22,7 +22,7 @@ func _initialize() -> void:
 	var ran := 0
 	for t: String in [
 		"test_drills_are_won_and_lost", "test_drill_levels_matter", "test_drill_sets", "test_drill_leaves_ratings_alone",
-		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names", "test_drill_routes_before_the_snap", "test_defender_timing", "test_oklahoma_sizes", "test_pocket_holds_the_ball", "test_drill_catches_are_automatic",
+		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names", "test_drill_routes_before_the_snap", "test_defender_timing", "test_drill_after_the_catch", "test_drill_break_no_catch", "test_oklahoma_sizes", "test_pocket_holds_the_ball", "test_drill_catches_are_automatic",
 		"test_trainer_records",
 		"test_field_geometry", "test_drive_first_down", "test_drive_turnover_on_downs",
 		"test_drive_touchdown_and_goal_to_go", "test_drive_safety_and_interception",
@@ -13546,6 +13546,16 @@ func test_drills_are_won_and_lost() -> void:
 func test_drill_levels_matter() -> void:
 	for d: Drill in DrillCatalog.all():
 		for v in d.variants.size():
+			if d.id == "pass_defense":
+				# Half points for a tackle: it is the score that tells.
+				var a := _drill(d.id, v, 0, 30, 0.5)
+				var b := _drill(d.id, v, 2, 30, 0.5)
+				_play_set(a)
+				_play_set(b)
+				_ok(b.score() < a.score() * 0.6, "%s as the %s: Rookie is worth more than All-Pro (%d and %d points)" % [d.title, d.variants[v]["name"], a.score(), b.score()])
+				a.queue_free()
+				b.queue_free()
+				continue
 			var easy := _drill_wins(d.id, v, 0, 30, 0.5)
 			var hard := _drill_wins(d.id, v, 2, 30, 0.5)
 			_ok(hard <= easy - 4, "%s as the %s: Rookie is won more often than All-Pro (%d and %d of 30)" % [d.title, d.variants[v]["name"], easy, hard])
@@ -13775,6 +13785,56 @@ func test_oklahoma_sizes() -> void:
 			_ok(g.wins() > 0 or n[0] < n[1], "%d on %d as the %s can be won" % [n[0], n[1], d.side()["name"]])
 			_ok(g.wins() < 12 or (v == 1 and n[1] > n[0]), "and lost")
 			g.free()
+
+
+## A receiver who catches it runs until he is tackled, for half the points, or
+## scores, for none, and has something to celebrate.
+func test_drill_after_the_catch() -> void:
+	var tackled := 0
+	var scored := 0
+	for v in 2:
+		var g := _drill("pass_defense", v, 1 + v, 30)
+		var b := DrillBot.new(0.4)
+		b.rng.seed = 9
+		g.you = b
+		var ok_half := true
+		var ok_td := true
+		var stayed_up := true
+		var steps := 0
+		while g.state != FootballMatch.State.GAME_OVER and steps < 40000:
+			var was := g.reps.size()
+			g.step(1.0 / 60.0)
+			steps += 1
+			if g.reps.size() == was:
+				continue
+			var r: DrillRep = g.reps.back()
+			var c: Player = (g.drill as PassDefenseDrill)._recv(g)
+			if r.half:
+				tackled += 1
+				ok_half = ok_half and r.points == 50 and not r.won and g.pass_caught and c.act == Player.Act.DOWN
+			elif r.title == "TOUCHDOWN":
+				scored += 1
+				ok_td = ok_td and r.points == 0 and not r.won and c.celebrate and c.position.z <= -FC.GOAL_Z + 1.0
+			elif g.pass_caught and not r.won:
+				stayed_up = stayed_up and absf(c.position.x) > FC.HALF_WIDTH - 1.0
+		_ok(ok_half, "a tackle after the catch is worth half and is not a win")
+		_ok(ok_td, "one who is missed runs into the end zone and celebrates, and it is worth nothing")
+		_ok(stayed_up, "a rep with a catch ends in no other way, but for one out of bounds")
+		g.queue_free()
+	_ok(tackled > 5 and scored > 5, "both happen (%d tackled, %d scored)" % [tackled, scored])
+
+
+## However good the break, a ball that is caught is worth nothing.
+func test_drill_break_no_catch() -> void:
+	var g := _drill("db_break", 0, 1, 1)
+	var d: DbBreakDrill = g.drill
+	d.reaction = 0.1
+	d.closest = 0.2
+	for how: String in ["complete", "tackle", "td", "oob"]:
+		var r := d._result(g, how)
+		_ok(not r.won and r.points == 0, "nothing for a receiver who catches it (%s)" % how)
+	_ok(d._result(g, "incomplete").won and d._result(g, "interception").won, "but for being there when he does not, yes")
+	g.queue_free()
 
 
 ## A press as the ring closes makes more of the ball. Holding the button from
