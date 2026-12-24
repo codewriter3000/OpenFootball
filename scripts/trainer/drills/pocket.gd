@@ -6,19 +6,37 @@ extends Drill
 ## Where a rusher can come from: play space, from the quarterback's spot.
 const FROM := [Vector2(-5.5, 6.0), Vector2(5.5, 6.0), Vector2(0.0, 7.5), Vector2(-8.0, 1.0), Vector2(8.0, 1.0), Vector2(-5.0, -6.0), Vector2(5.0, -6.0), Vector2(0.0, -7.5)]
 const BEHIND := 5            # from here on they come from behind him
+const HOLD := 3.0            # seconds he has to keep the ball before he may throw it
+## What the receivers run: [role, yards right of the ball, route]. Half the
+## time it is run to the other side. The first few are the ones Rookie sees.
+const CONCEPTS := [
+	{"name": "Curls", "men": [["X", -13.0, "curl"], ["Y", 6.0, "hitch"], ["Z", 14.0, "comeback"]]},
+	{"name": "Smash", "men": [["X", -14.0, "hitch"], ["H", -7.0, "corner"], ["Z", 13.0, "curl"]]},
+	{"name": "Levels", "men": [["X", -14.0, "in_5"], ["H", -8.0, "in_10"], ["Z", 13.0, "comeback"]]},
+	{"name": "Snag", "men": [["Z", 14.0, "snag"], ["Y", 7.0, "corner"], ["X", -13.0, "in_10"]]},
+	{"name": "Flood", "men": [["Z", 13.0, "corner"], ["Y", 6.0, "out_10"], ["X", -13.0, "crosser"]]},
+	{"name": "Dagger", "men": [["X", -13.0, "in_10"], ["H", -7.0, "skinny_post"], ["Z", 13.0, "curl"]]},
+	{"name": "Scissors", "men": [["Z", 14.0, "fat_post"], ["Y", 7.0, "corner"], ["X", -13.0, "curl"]]},
+	{"name": "Post and wheel", "men": [["X", -13.0, "skinny_post"], ["H", -7.0, "wheel"], ["Z", 13.0, "in_10"]]},
+	{"name": "Mesh", "men": [["X", -9.0, "drag"], ["Y", 7.0, "drag"], ["Z", 14.0, "comeback"]]},
+]
+const KNOWS := [4, 6, 9]                 # how many of them each level draws from
+const CLEARS := ["skinny_post", "wheel"]  # these pull the cover off the others: after three seconds they are out of reach
+const OTHER_SIDE := {"X": "Z", "Z": "X", "H": "Y", "Y": "H"}
 const RUSHERS := [2, 3, 4]
-const FIRST := [1.0, 0.85, 0.7]          # when the first of them sets off,
-const GAP := [1.5, 1.2, 0.95]          # and how long after him each of the others
-const PACE := [-34, -26, -17]            # how much slower than a game's rusher he is
+const FIRST := [2.4, 1.8, 1.5]          # when the first of them sets off,
+const GAP := [1.8, 1.6, 1.5]          # and how long after him each of the others
+const PACE := [-36, -28, -22]            # how much slower than a game's rusher he is
 const LOOK := [0.5, 0.4, 0.3]             # how often he looks again at where the quarterback is
-const OPEN_FROM := [1.5, 1.8, 2.1]       # when somebody comes open: between this
-const OPEN_TO := [2.2, 2.7, 3.2]         # and this
+const OPEN_FROM := [2.8, 3.1, 3.4]       # when somebody comes open: between this
+const OPEN_TO := [3.3, 3.9, 4.5]         # and this
 const QUICK := [25, 18, 10]              # and how much better than himself the quarterback is
 const COVER := [-4, 2, 8]
-const LIMIT := 6.5
+const LIMIT := 8.0
 const SPOT_Y := -6.0
 const NEAR := 2.4                        # a rusher who came this close and did not get him was avoided
 
+var concept := -1            # an index into CONCEPTS
 var open_man := -1
 var open_at := 0.0
 var dodged := 0
@@ -31,10 +49,10 @@ var _to := -1
 func _init() -> void:
 	id = "pocket"
 	title = "QB pocket awareness"
-	about = "Rushers come at you from every side, one after another, and nobody blocks them. Every receiver is covered until one of them comes open, and it is not the same one twice. Watch the rush and the field together."
+	about = "Rushers come at you from every side, one after another, and nobody blocks them. You have to hold the ball for three seconds. The receivers run a different concept every time, all of them covered until one comes open. Look at the routes before the snap, then watch the rush and the field together."
 	variants = [{"id": "passer", "name": "Quarterback", "defense": false,
-		"goal": "Stay on your feet until somebody comes open, then hit him. Small steps to move off the spot, and a sidestep away from the man who is about to get you.",
-		"controls": [["Snap", "snap"], ["Step in the pocket", "pocket_step"], ["Sidestep", "flick"], ["Escape", "move"], ["Throw", "throw"], ["Throw it away", "away"]]}]
+		"goal": "Stay on your feet for three seconds, find the man who comes open, and hit him. Small steps to move off the spot, and a sidestep away from the man who is about to get you.",
+		"controls": [["Before the snap: see the routes (hold)", "routes"], ["Snap", "snap"], ["Step in the pocket", "pocket_step"], ["Sidestep", "flick"], ["Escape", "move"], ["Throw", "throw"], ["Throw it away", "away"]]}]
 
 
 func has_routes() -> bool:
@@ -43,6 +61,30 @@ func has_routes() -> bool:
 
 func auto_catch() -> bool:
 	return true
+
+
+func may_throw(g: DrillMatch) -> bool:
+	return g.time >= HOLD
+
+
+## Another one than last time.
+func _pick_concept(g: DrillMatch) -> void:
+	var n: int = by_level(KNOWS)
+	var next := g.rng.randi() % n
+	if next == concept:
+		next = (next + 1 + g.rng.randi() % (n - 1)) % n
+	concept = next
+
+
+## The countdown to when he may throw, and that he may.
+func call_out(g: DrillMatch) -> String:
+	if g.state == FootballMatch.State.PRE_SNAP:
+		return (CONCEPTS[concept]["name"] as String).to_upper()
+	if g.phase != FootballMatch.Phase.QB:
+		return ""
+	if g.time < HOLD:
+		return "HOLD IT  %.1f" % (HOLD - g.time)
+	return "THROW" if g.time < HOLD + 1.0 else ""
 
 
 func line_up(g: DrillMatch) -> void:
@@ -57,16 +99,22 @@ func line_up(g: DrillMatch) -> void:
 	g.me = q
 	g.play.qb_drop = SPOT_Y
 	g.ball.give(q)
-	# Three receivers with a man on each. They run something short enough to
-	# be in the picture and stop.
-	var places := {"X": Vector2(-13.0, -0.8), "Y": Vector2(4.5, -0.8), "Z": Vector2(14.0, -0.8)}
+	_pick_concept(g)
+	var c: Dictionary = CONCEPTS[concept]
+	g.play.name = c["name"]
+	var flip := -1.0 if g.rng.randf() < 0.5 else 1.0
 	var men: Array[String] = []
-	men.assign(["X", "Z"] if level == 0 else ["X", "Y", "Z"])
 	var covers: Array[Player] = []
+	# Everybody is on the field before anybody is given his route: what a man
+	# may run goes by where the others are.
+	for m: Array in c["men"]:
+		var role: String = m[0] if flip > 0.0 else OTHER_SIDE[m[0]]
+		g.add_man(role, true, Vector2(float(m[1]) * flip, -0.8))
+		g.play.positions[role] = Vector2(float(m[1]) * flip, -0.8)
+		men.append(role)
 	for i in men.size():
-		var role := men[i]
-		var r := g.add_man(role, true, places[role])
-		r.brain = g.send(r, ["curl", "hitch", "curl"][i] if role != "Y" else "hitch", RouteLibrary.BUTTONS[role])
+		var r: Player = g.off_by_role[men[i]]
+		r.brain = g.send(r, c["men"][i][2], RouteLibrary.BUTTONS[men[i]])
 		var cb := g.add_man(["CB1", "SS", "CB2"][i], false, Vector2(r.position.x, 3.0))
 		DrillMatch.rate(cb, ["man_coverage", "speed", "awareness", "ball_skills"], by_level(COVER))
 		var b := DrillBrains.Buster.new()
@@ -75,6 +123,8 @@ func line_up(g: DrillMatch) -> void:
 		cb.brain = b
 		covers.append(cb)
 	var free := g.rng.randi() % men.size()
+	while c["men"][free][2] in CLEARS:
+		free = (free + 1) % men.size()
 	open_man = RouteLibrary.BUTTONS[men[free]]
 	open_at = g.rng.randf_range(by_level(OPEN_FROM), by_level(OPEN_TO))
 	var leaves := covers[free].brain as DrillBrains.Buster
@@ -148,7 +198,8 @@ func whistle(g: DrillMatch, how: String, _spot: Vector3) -> DrillRep:
 		var side := "from behind" if off.z > absf(off.x) else ("from your right" if off.x > absf(off.z) else ("from your left" if -off.x > absf(off.z) else "from the front"))
 		var late := g.time > open_at + 0.6
 		return DrillRep.loss(_lived(g), "SACKED", "He came %s after %.1f seconds%s" % [side, g.time, ", with %s open" % _name(g, open_man) if late else ""], _stats(g))
-	return _result(g, how)
+	# He can be tackled the moment he has it: it is a catch all the same.
+	return _result(g, "complete" if g.pass_caught and how != "incomplete" else how)
 
 
 ## Up to 40 points for time on his feet and rushers beaten.
@@ -174,6 +225,8 @@ func _result(g: DrillMatch, how: String) -> DrillRep:
 		return DrillRep.win(35.0 + _lived(g) + 25.0 * quick, "COMPLETE", "Out in %.1f seconds, with %s beaten" % [_thrown_at, "%d rusher%s" % [dodged, "" if dodged == 1 else "s"]] if _to == open_man else "Into coverage, and you got away with it", stats)
 	if _to < 0:
 		return DrillRep.loss(_lived(g) * 0.6, "THROWN AWAY", "Better than a sack, but %s was the one to find" % _name(g, open_man), stats)
+	if g.incomplete_why != "":
+		return DrillRep.loss(_lived(g) * 0.6, "OUT OF BOUNDS", "He ran out of room before it got there", stats)
 	var early := _thrown_at < open_at
 	if how == "interception":
 		return DrillRep.loss(0, "INTERCEPTED", "He was still covered: %s came open later" % _name(g, open_man) if early or _to != open_man else "He was open, but you threw it late", stats)

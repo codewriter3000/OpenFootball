@@ -31,6 +31,7 @@ var _points: Label
 var _pips: HBoxContainer
 var _over: Control
 var _pause: Control
+var _icons: ReceiverIcons
 var _style := -1
 
 
@@ -46,6 +47,7 @@ func _ready() -> void:
 		icons.camera = camera
 		icons.catching = not game.drill.auto_catch()
 		_root.add_child(icons)
+		_icons = icons
 	_build_top()
 	_build_banner()
 	game.state_changed.connect(_on_state)
@@ -262,7 +264,9 @@ func _process(_dt: float) -> void:
 		_card.visible = not game.showing_routes()       # out of the way of them
 	var live := game.state == FootballMatch.State.LIVE
 	var set_up := game.state == FootballMatch.State.PRE_SNAP
-	_call.text = game.drill.call_out(game) if live or (set_up and game.begun) else ""
+	_call.text = game.drill.call_out(game) if live or (set_up and (game.begun or game.showing_routes())) else ""
+	if _icons != null:
+		_icons.modulate.a = 0.35 if live and not game.drill.may_throw(game) else 1.0
 	var s := style()
 	var retry := "%s: start the set again      %s: pause" % [Glyphs.label("retry", s), Glyphs.label("pause", s)]
 	if set_up and game.begun:

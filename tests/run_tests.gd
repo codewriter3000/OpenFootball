@@ -22,7 +22,7 @@ func _initialize() -> void:
 	var ran := 0
 	for t: String in [
 		"test_drills_are_won_and_lost", "test_drill_levels_matter", "test_drill_sets", "test_drill_leaves_ratings_alone",
-		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names", "test_drill_routes_before_the_snap",
+		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names", "test_drill_routes_before_the_snap", "test_pocket_holds_the_ball", "test_drill_catches_are_automatic",
 		"test_trainer_records",
 		"test_field_geometry", "test_drive_first_down", "test_drive_turnover_on_downs",
 		"test_drive_touchdown_and_goal_to_go", "test_drive_safety_and_interception",
@@ -13694,6 +13694,52 @@ func test_drill_routes_before_the_snap() -> void:
 	g.free()
 	for id: String in ["oklahoma", "dog_fight", "db_break"]:
 		_ok(not DrillCatalog.make(id).has_routes(), "%s has no route to show" % id)
+
+
+func test_pocket_holds_the_ball() -> void:
+	for level in 3:
+		var g := _drill("pocket", 0, level, 12, 0.2)
+		var d: PocketDrill = g.drill
+		var seen := {}
+		var last := -1
+		var changed := true
+		var kept := true
+		var thrown := 0
+		var was := FootballMatch.State.GAME_OVER
+		for i in 12 * 1500:
+			if g.state == FootballMatch.State.PRE_SNAP and was != FootballMatch.State.PRE_SNAP:
+				changed = changed and d.concept != last
+				last = d.concept
+				seen[last] = true
+			was = g.state
+			if g.state == FootballMatch.State.LIVE and g.phase == FootballMatch.Phase.QB and g.time < PocketDrill.HOLD - 0.05:
+				g.throw_to(d.open_man, 0.7, FC.TOUCH)         # he tries to all the time
+				g.throw_away()
+				kept = kept and g.phase == FootballMatch.Phase.QB
+			g.step(1.0 / 60.0)
+			if g.pass_thrown and g.state == FootballMatch.State.LIVE:
+				thrown += 1
+			if g.state == FootballMatch.State.GAME_OVER:
+				break
+		_ok(kept, "level %d: the ball cannot be thrown in the first three seconds" % level)
+		_ok(thrown > 0, "level %d: and can after them" % level)
+		_ok(changed and seen.size() >= 3, "level %d: the concept is never the same twice running (%d of them)" % [level, seen.size()])
+		g.free()
+
+
+func test_drill_catches_are_automatic() -> void:
+	for id: String in ["qb_passing", "pocket"]:
+		var g := _drill(id, 0, 0, 4)
+		_ok(g.drill.auto_catch(), "%s leaves the catch to the receiver" % id)
+		_play_set(g)
+		g._call_catch(FC.CATCH_AGGRESSIVE)
+		_ok(g.catch_style == FC.CATCH_NONE, "%s: no button calls for a catch" % id)
+		g.free()
+	var g := _drill("qb_passing", 0, 0, 30, 0.25)
+	_play_set(g)
+	var dropped := g.reps.filter(func(r: DrillRep) -> bool: return not r.won and float(r.stats.get("miss", 9.0)) < 1.0 and r.title != "OUT OF BOUNDS")
+	_ok(dropped.is_empty(), "a good ball to a man with nobody on him is always caught")
+	g.free()
 
 
 class LookingInput extends InputProvider:

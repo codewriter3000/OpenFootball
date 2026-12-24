@@ -207,7 +207,7 @@ func _hang_in(g: DrillMatch) -> void:
 		_pocket = Vector2(side.x, -side.z)
 		if g.me.move_cd <= 0.0 and nd < 1.4 + _off:
 			_flicked = _pocket
-	if g.time >= d.open_at + 0.45 + react:
+	if g.time >= maxf(d.open_at + 0.45, PocketDrill.HOLD) + react:
 		_throw = {"index": d.open_man, "power": 0.7, "style": FC.BULLET}
 
 

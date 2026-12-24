@@ -335,6 +335,16 @@ func _watch_rush() -> void:
 	super()
 
 
+func throw_to(index: int, power: float, style: int = -1) -> void:
+	if drill.may_throw(self):
+		super(index, power, style)
+
+
+func throw_away() -> void:
+	if drill.may_throw(self):
+		super()
+
+
 ## In a throwing drill a button pressed with the ball in the air is not a catch.
 func _call_catch(style: int) -> void:
 	if not drill.auto_catch():

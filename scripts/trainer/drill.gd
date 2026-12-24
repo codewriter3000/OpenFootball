@@ -47,6 +47,11 @@ func auto_catch() -> bool:
 	return false
 
 
+## False while the quarterback has to hold on to the ball.
+func may_throw(_g: DrillMatch) -> bool:
+	return true
+
+
 ## Who runs the offense when the person does not. Null = nobody.
 func cpu_offense() -> InputProvider:
 	return null
