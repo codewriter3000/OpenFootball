@@ -1793,7 +1793,12 @@ func _control_chaser(dt: float) -> void:
 			# Go up for it as it gets to him.
 			var gap := FieldGeo.hdist(chaser.position, ball.position)
 			if gap < Steering.flat(ball.vel).length() * 0.3 + CatchResolver.HANDS_DEF_JUMP:
+				var grounded := chaser.jump_t <= 0.0
 				chaser.start_jump("catch_high" if on_ball == FC.PLAY_INT else "swat")
+				if grounded and chaser.jump_t > 0.0 and CatchResolver.timed(chaser) > 0.0:
+					# Well timed: he goes up to the ball, not wherever he was drifting.
+					chaser.vel = CatchPlan.leap(chaser, ball, CatchResolver.TIMED_LEAP * CatchResolver.timed(chaser))
+					chaser.want_vel = chaser.vel
 
 	match tackle:
 		FC.TACKLE_AGGRESSIVE:

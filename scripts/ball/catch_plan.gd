@@ -46,6 +46,30 @@ static func meet(p: Player, ball: Ball, base: float, jumping: bool, horizon: flo
 	return {}
 
 
+## The velocity a defender leaves the ground with to get his hands to the
+## ball: the one he has, changed by `most` at the outside. He goes for the
+## first place on its way that he can get to like that, or failing that the
+## one he would come nearest to.
+static func leap(d: Player, ball: Ball, most: float) -> Vector3:
+	var left := minf(ball.time_left(), Player.JUMP_TIME)
+	var now := Steering.flat(d.vel)
+	var best := now
+	var least := INF
+	var s := STEP
+	while s <= left + 0.0001:
+		var b := ball.point_in(s)
+		if b.y <= d.reach_in(s, true):
+			var more := Steering.flat(b - d.position) / s - now
+			var need := maxf(more.length() - CatchResolver.HANDS_DEF * 0.6 / s, 0.0)
+			if need < least:
+				least = need
+				best = now + more.normalized() * minf(need, most)
+				if need <= most:
+					break
+		s += STEP
+	return best.limit_length(maxf(d.top_speed(), now.length()))
+
+
 ## Seconds until a defender who goes up for this ball could have his hands on
 ## it, or until it comes down if it is not coming his way.
 static func gets_to(d: Player, ball: Ball) -> float:

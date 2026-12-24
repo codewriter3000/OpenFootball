@@ -291,6 +291,7 @@ static func hit_factor(d: Player) -> float:
 ## always was.
 const TIMED_INT := 0.35      # that share more picks,
 const TIMED_SWAT := 0.12     # this much more of a chance to knock it down
+const TIMED_LEAP := 8.5      # yards a second he can change his way by as he leaves the ground,
 const TIMED_HIT := 0.6       # and that share more balls hit loose
 
 static func timed(d: Player) -> float:
