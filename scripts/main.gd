@@ -3,7 +3,12 @@ extends Node3D
 ## camera and the HUD for whichever way of playing was chosen.
 ##
 ## Options after `--` on the command line:
-##   --mode=M          skip the menu: practice, 1p, 2p or franchise
+##   --mode=M          skip the menu: practice, 1p, 2p, franchise or trainer
+##   --drill=ID        with --mode=trainer, go straight to a drill: oklahoma,
+##                     pass_defense, qb_passing, pocket, dog_fight or db_break
+##   --side=ID         and the side to play it from: carrier or defender, man or
+##                     zone, rusher or blocker
+##   --level=N         and how hard: 1, 2 or 3
 ##   --quarter=N       quarter length in seconds (full games)
 ##   --team=N          which team player one takes: 0 or 1
 ##   --autoplay        the bot plays every side (a self-running demo)
@@ -12,6 +17,7 @@ extends Node3D
 ##   --quit-after=N    quit after N drives (used with --shots)
 ##   --playbook=PATH   use this file for custom plays instead of the saved one
 ##   --franchises=DIR  keep franchise saves in this folder instead of the usual one
+##   --trainer=PATH    keep the trainer's personal bests in this file instead
 ##   --overhead        debug camera looking straight down
 
 const P2_TINT := Color(0.3, 0.85, 1.0)
@@ -23,6 +29,9 @@ var hud: Hud
 var menu: MainMenu
 var franchise: FranchiseScreen
 var franchise_dir := Franchise.DIR
+var trainer: TrainerScreen
+var drill_hud: DrillHud
+var trainer_path := TrainerRecords.PATH
 var book_path := CustomPlaybook.DEFAULT_PATH
 var start_mode := ""             # "practice", "1p" or "2p" skips the menu
 var quarter_len := 300.0
@@ -36,6 +45,10 @@ var _shots := ""
 var _quit_after := 0
 var _seed := -1
 var _overhead := false
+var _drill := ""
+var _bests: TrainerRecords
+var _side := ""
+var _level := 0
 
 
 func _ready() -> void:
@@ -59,12 +72,25 @@ func _ready() -> void:
 			quarter_len = float(a.trim_prefix("--quarter="))
 		elif a.begins_with("--team="):
 			human_team = clampi(int(a.trim_prefix("--team=")), 0, 1)
+		elif a.begins_with("--trainer="):
+			trainer_path = a.trim_prefix("--trainer=")
+		elif a.begins_with("--drill="):
+			_drill = a.trim_prefix("--drill=")
+		elif a.begins_with("--side="):
+			_side = a.trim_prefix("--side=")
+		elif a.begins_with("--level="):
+			_level = int(a.trim_prefix("--level=")) - 1
 		elif a == "--overhead":
 			_overhead = true
 	if _autoplay and start_mode == "":
 		start_mode = "practice"
 	if start_mode == "franchise":
 		show_franchise()
+	elif start_mode == "trainer":
+		if _drill == "" and not _autoplay:
+			show_trainer()
+		else:
+			start_drill(_drill, DrillCatalog.side_index(_drill, _side), _level)
 	elif start_mode != "":
 		start({"mode": start_mode, "devices": devices, "team": human_team, "quarter": quarter_len})
 	else:
@@ -89,6 +115,14 @@ func _build_menus() -> void:
 	franchise.build()
 	franchise.play_requested.connect(start)
 	franchise.exit_requested.connect(show_menu)
+	menu.trainer_requested.connect(show_trainer)
+	trainer = TrainerScreen.new()
+	trainer.records = _records()
+	trainer.visible = false
+	_menu_layer.add_child(trainer)
+	trainer.build()
+	trainer.play_requested.connect(start_drill)
+	trainer.exit_requested.connect(show_menu)
 
 
 func show_menu() -> void:
@@ -97,6 +131,7 @@ func show_menu() -> void:
 	_build_menus()
 	_menu_layer.visible = true
 	franchise.visible = false
+	trainer.visible = false
 	menu.visible = true
 	menu.show_page(MainMenu.Page.MODES)
 
@@ -108,9 +143,87 @@ func show_franchise() -> void:
 	_build_menus()
 	_menu_layer.visible = true
 	menu.visible = false
+	trainer.visible = false
 	franchise.visible = true
 	if franchise.page != null:
 		franchise.page.focus()
+
+
+## The skills trainer's list of drills, on the one that was played last.
+func show_trainer() -> void:
+	get_tree().paused = false
+	_clear_world()
+	_build_menus()
+	_menu_layer.visible = true
+	menu.visible = false
+	franchise.visible = false
+	trainer.visible = true
+	trainer.show_list()
+
+
+func _records() -> TrainerRecords:
+	if _bests == null:
+		_bests = TrainerRecords.new(trainer_path)
+		_bests.load_file()
+	return _bests
+
+
+## Puts one drill on the field. It is a match of its own kind (DrillMatch):
+## none of what a game or a franchise keeps is touched.
+func start_drill(id: String, variant: int = 0, level: int = 0) -> void:
+	get_tree().paused = false
+	_clear_world()
+	if _menu_layer != null:
+		_menu_layer.visible = false
+	_world = Node3D.new()
+	_world.name = "World"
+	add_child(_world)
+	var g := DrillMatch.new()
+	g.name = "Match"
+	g.drill = DrillCatalog.make(id, variant, level)
+	if _seed >= 0:
+		g.rng.seed = _seed
+	else:
+		g.rng.randomize()
+	g.teams = DrillMatch.squads()
+	if _autoplay:
+		var bot := DrillBot.new()
+		bot.rng.seed = g.rng.randi()
+		g.you = bot
+	game = g
+	field = Field.new()
+	field.name = "Field"
+	_world.add_child(field)
+	field.build(g.teams[0], g.teams[1])
+	_world.add_child(g)
+	field.game = g
+	field.set_flipped(false)
+	var props := DrillProps.new()
+	props.name = "Props"
+	props.game = g
+	_world.add_child(props)
+	camera = DrillCamera.new()
+	camera.name = "Camera"
+	camera.game = g
+	_world.add_child(camera)
+	drill_hud = DrillHud.new()
+	drill_hud.name = "DrillHud"
+	drill_hud.game = g
+	drill_hud.camera = camera
+	drill_hud.records = _records()
+	drill_hud.keep_bests = not _autoplay
+	_world.add_child(drill_hud)
+	drill_hud.list_requested.connect(show_trainer, CONNECT_DEFERRED)
+	drill_hud.menu_requested.connect(show_menu, CONNECT_DEFERRED)
+	drill_hud.level_requested.connect(func(to: int) -> void:
+		if trainer != null:
+			trainer.level = to
+		start_drill(id, variant, to), CONNECT_DEFERRED)
+	if _shots != "":
+		var st := ShotTaker.new()
+		st.game = g
+		st.dir = _shots
+		_world.add_child(st)
 
 
 ## A franchise game has been played to the end: hand the score back.
@@ -142,6 +255,7 @@ func _clear_world() -> void:
 	field = null
 	camera = null
 	hud = null
+	drill_hud = null
 
 
 func _bot(seed_from: RandomNumberGenerator) -> BotInput:

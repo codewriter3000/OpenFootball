@@ -22,3 +22,12 @@ static func make(id: String, variant: int = 0, level: int = 0) -> Drill:
 	d.variant = clampi(variant, 0, d.variants.size() - 1)
 	d.level = clampi(level, 0, Drill.LEVELS.size() - 1)
 	return d
+
+
+## Which of a drill's sides goes by this id; the first if none does.
+static func side_index(id: String, side: String) -> int:
+	var d := make(id)
+	for i in d.variants.size():
+		if d.variants[i]["id"] == side:
+			return i
+	return 0
