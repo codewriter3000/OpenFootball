@@ -21,6 +21,8 @@ const LANE := 2.5                        # he may drift this far to the side on 
 const ASTRAY := 0.25                     # going any other way than back for this long is breaking early
 const GIVE_UP := 8.0                     # seconds to get there
 const SPARE := [0.60, 0.25, 0.05]        # seconds to react and still be there
+const HANDS := [35, 20, 10]              # a catch is worth nothing to the person, so with him there it
+const BALL := [20, 10, 4]               # has to be a hard one: worse hands, and a better man on them
 const FAKES := [0, 1, 2]                 # the most fakes on the way
 const FAKE_FOR := 0.42
 const LOOK_LEAST := 0.25                  # he looks at him this long at least before it goes
@@ -47,7 +49,7 @@ var _seen := -1
 func _init() -> void:
 	id = "db_break"
 	title = "DB break drill"
-	about = "Four receivers, one of you. Backpedal to the spot marked on the field. The moment you are there the quarterback turns to a receiver: plant, and get to that receiver before the ball. On the harder levels he looks off or pump fakes on your way back, but his shoulders only turn once."
+	about = "Four receivers, one of you. Backpedal to the spot marked on the field. The moment you are there the quarterback turns to a receiver: plant, get to that receiver before the ball, and do not let him catch it. On the harder levels he looks off or pump fakes on your way back, but his shoulders only turn once."
 	reps = 10
 	variants = [{"id": "reader", "name": "Defensive back", "defense": true,
 		"goal": "Backpedal to the marked spot. When you reach it, watch which receiver his shoulders turn to, and sprint there.",
@@ -76,9 +78,11 @@ func line_up(g: DrillMatch) -> void:
 		r.heading = atan2(-to.x, -to.z)
 		r.rotation.y = r.heading
 		r.brain = DrillBrains.SpotReceiver.new()
+		DrillMatch.rate(r, ["catching"], -int(by_level(HANDS)))
 		g.receivers[i] = r
 		g.eligible.append(r)
 	g.me = g.add_man("FS", false, Vector2(0.0, START))
+	DrillMatch.rate(g.me, ["ball_skills", "zone_coverage"], int(by_level(BALL)))
 	var b := DefenderBrain.new()
 	b.kind = DefenderBrain.Kind.ZONE
 	b.landmark = g.me.position
@@ -136,6 +140,10 @@ func _run_time(p: Player, from: Vector3, to: Vector3) -> float:
 	var t := p.time_to(way.limit_length(maxf(way.length() - IN_TIME, 0.0)))
 	p.vel = was
 	return t
+
+
+func stays_up() -> bool:
+	return true
 
 
 func go(g: DrillMatch) -> void:
@@ -266,6 +274,13 @@ func _result(g: DrillMatch, how: String) -> DrillRep:
 	if reaction < 0.0:
 		return DrillRep.loss(0, "NEVER BROKE", "His shoulders turned the moment you got to the spot, and you did not go")
 	var stats := {"reaction": reaction, "away": closest}
+	if how in ["complete", "tackle", "td", "oob"]:
+		# However good the break was, he caught it: going down in the same
+		# instant does not change that.
+		var gone := _went_to(g)
+		if gone >= 0 and gone != target:
+			return _wrong(stats)
+		return DrillRep.loss(0, "HE CAUGHT IT", "You were there: now play the ball as the ring closes" if closest >= 0.0 and closest <= IN_TIME else "Broke %.2f seconds after the look, and %.1f yards short" % [reaction, closest - IN_TIME], stats)
 	var said := "Broke %.2f seconds after the look" % reaction
 	var quick := clampf((0.75 - reaction) / 0.5, 0.0, 1.0)
 	var played := how == "interception" or g.me.grab.result == "deflect" or g.me.timed_anim == "break_up"
@@ -277,8 +292,12 @@ func _result(g: DrillMatch, how: String) -> DrillRep:
 		return DrillRep.win(55.0 + 30.0 * quick, "THERE IN TIME", said, stats)
 	var to := _went_to(g)
 	if to >= 0 and to != target:
-		return DrillRep.loss(0, "WRONG RECEIVER", "His shoulders turned to the %s one" % ["far left", "inside left", "inside right", "far right"][target], stats)
+		return _wrong(stats)
 	return DrillRep.loss(20.0 * clampf(1.0 - (closest - IN_TIME) / 5.0, 0.0, 1.0), "TOO LATE", "%s, and %.1f yards short" % [said, closest - IN_TIME], stats)
+
+
+func _wrong(stats: Dictionary) -> DrillRep:
+	return DrillRep.loss(0, "WRONG RECEIVER", "His shoulders turned to the %s one" % ["far left", "inside left", "inside right", "far right"][target], stats)
 
 
 func averages() -> Array:

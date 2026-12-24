@@ -152,8 +152,15 @@ func _cover(g: DrillMatch) -> void:
 		return
 	var at := _saw(g, r) + r.vel * minf(react, 0.2)
 	if g.ball.state == Ball.S.PASS:
-		if g.ball.t >= react:
+		if g.ball.t < react:
+			return
+		if CatchPlan.gets_to(g.me, g.ball) < 0.33:
 			_on_ball = FC.PLAY_INT if g.ball.checked.is_empty() and FieldGeo.hdist(g.me.position, r.position) > 1.0 else FC.PLAY_SWAT
+			return
+		# To where the ball can be got to, until the ring is in the green.
+		var cut := CatchResolver.cut_off(g.me, g.ball)
+		_sprint = true
+		_to(Steering.flat((cut["point"] if not cut.is_empty() else g.ball.land_point) - g.me.position) * 2.0)
 		return
 	# Under him in a zone, over him in man, a yard to the inside either way.
 	at += Vector3(-signf(r.position.x) * 0.6, 0.0, 1.0 if g.me.role == "MLB" else -0.8)
@@ -228,7 +235,13 @@ func _read_him(g: DrillMatch) -> void:
 		return
 	var r: Player = g.receivers[to]
 	_sprint = true
-	if g.ball.state == Ball.S.PASS and FieldGeo.hdist(g.me.position, r.position) < 2.2:
+	if g.ball.state == Ball.S.PASS and FieldGeo.hdist(g.me.position, r.position) < 3.0 \
+			and CatchPlan.gets_to(g.me, g.ball) < 0.33:
+		# In the green of the ring over his head.
 		_on_ball = FC.PLAY_SWAT
 	else:
-		_to(Steering.flat(r.position - g.me.position) * 2.0)
+		# In front of him, where the ball has to come past.
+		var front := r.position + Steering.flat(g.qb.position - r.position).normalized() * 1.0
+		var way := Steering.flat(front - g.me.position)
+		if way.length() > 0.4:
+			_to(way * 2.0)
