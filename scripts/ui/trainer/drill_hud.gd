@@ -257,6 +257,8 @@ func _process(_dt: float) -> void:
 	# Picking up another device changes the names on the card.
 	if _card != null and style() != _style:
 		_show_card(true)
+	if _card != null:
+		_card.visible = not game.showing_routes()       # out of the way of them
 	var live := game.state == FootballMatch.State.LIVE
 	var set_up := game.state == FootballMatch.State.PRE_SNAP
 	_call.text = game.drill.call_out(game) if live or (set_up and game.begun) else ""
@@ -266,6 +268,8 @@ func _process(_dt: float) -> void:
 		retry = ("Get ready" if game.drill.on_count() else "%s to snap it" % Glyphs.label("snap", s)) + "      " + retry
 	elif game.state == FootballMatch.State.POST_PLAY:
 		retry = "%s: next rep      " % Glyphs.label("confirm", s) + retry
+	if set_up and game.drill.has_routes():
+		retry = "%s (hold): see the routes      " % Glyphs.label("routes", s) + retry
 	_hint.text = "" if game.state == FootballMatch.State.GAME_OVER else retry
 
 

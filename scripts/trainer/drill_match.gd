@@ -18,6 +18,8 @@ const SPOT := 50.0               # every drill is run from midfield
 const RESULT_LEAST := 0.4        # seconds a result stays up before it can be skipped
 const COUNT_FROM := 0.8          # the computer's count: between these many seconds
 const COUNT_TO := 1.7
+const ROUTES_COUNT := 0.9        # and this much longer where there is a route to look at first
+const LOOKED := 0.7              # seconds from letting go of the routes to the snap, at least
 
 var drill: Drill
 var you: InputProvider           # the person, on whichever side he plays
@@ -167,6 +169,8 @@ func _line_up() -> void:
 	ball.visible = true
 	ball.place(Vector3(0.0, 0.13, los_z))
 	_count = rng.randf_range(COUNT_FROM, COUNT_TO)
+	if drill.has_routes():
+		_count += ROUTES_COUNT
 	drill.line_up(self)
 	_set_state(State.PRE_SNAP)
 
@@ -214,7 +218,9 @@ func ghost(at: Vector3) -> Player:
 ## Gives a receiver one of the game's own routes.
 func send(p: Player, route: String, button: int) -> RouteRunner:
 	play.positions[p.role] = Vector2(p.position.x - ball_x, los_z - p.position.z)
-	return _make_off_brain(p, RouteLibrary.build(route, p.role, play.positions, button)) as RouteRunner
+	var a := RouteLibrary.build(route, p.role, play.positions, button)
+	play.assign[p.role] = a          # for the art on the field
+	return _make_off_brain(p, a) as RouteRunner
 
 
 ## The ball is in the quarterback's hands and he is looking to throw.
@@ -298,12 +304,19 @@ func step(dt: float) -> void:
 			me.ring_color = you.tint
 
 
+## The routes are up: somebody is holding the button for them before the snap.
+func showing_routes() -> bool:
+	return state == State.PRE_SNAP and drill.has_routes() and (you.sprint_held() or you.show_art_held())
+
+
 ## The first rep of a set waits for a button, so that there is time to read
 ## what the drill is about. After that the computer's count starts a rep the
 ## person has to react to, and he starts his own.
 func _wants_to_start() -> bool:
 	var pressed := you.snap_pressed() or you.confirm_pressed()
 	if drill.on_count() and begun:
+		if showing_routes():
+			_count = maxf(_count, state_t + LOOKED)    # it waits for him to finish looking
 		return state_t >= _count
 	return pressed and state_t > 0.12
 

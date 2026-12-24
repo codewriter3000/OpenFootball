@@ -36,6 +36,11 @@ func on_count() -> bool:
 	return on_defense()
 
 
+## True when somebody runs a route, so that it can be looked at before the snap.
+func has_routes() -> bool:
+	return false
+
+
 ## Who runs the offense when the person does not. Null = nobody.
 func cpu_offense() -> InputProvider:
 	return null

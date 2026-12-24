@@ -22,7 +22,7 @@ func _initialize() -> void:
 	var ran := 0
 	for t: String in [
 		"test_drills_are_won_and_lost", "test_drill_levels_matter", "test_drill_sets", "test_drill_leaves_ratings_alone",
-		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names",
+		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names", "test_drill_routes_before_the_snap",
 		"test_trainer_records",
 		"test_field_geometry", "test_drive_first_down", "test_drive_turnover_on_downs",
 		"test_drive_touchdown_and_goal_to_go", "test_drive_safety_and_interception",
@@ -13669,6 +13669,38 @@ func test_drill_pass_choice() -> void:
 	var r := {"margins": margins, "values": values, "best": 0, "dist": 15.0}
 	_ok(PassRead.judge(r, FC.LOB) == PassRead.Verdict.RIGHT and PassRead.judge(r, FC.TOUCH) == PassRead.Verdict.FINE and PassRead.judge(r, FC.BULLET) == PassRead.Verdict.WRONG, "the best pass is right, one nearly as good is fine, the rest are wrong")
 	_ok(PassRead.because(r, FC.BULLET).contains("lob goes over him"), "a pass that does not fit comes with the reason")
+
+
+## Whoever is defending can look at the route for as long as he likes: the
+## computer does not snap it until he has let go.
+func test_drill_routes_before_the_snap() -> void:
+	var g := _drill("pass_defense", 0, 1, 2)
+	var bot := g.you
+	_ok(not g.showing_routes(), "the route is not shown until it is asked for")
+	var looking := LookingInput.new()
+	g.begun = true
+	g.you = looking
+	g.def_input = looking
+	for i in 600:
+		g.step(1.0 / 60.0)
+	_ok(g.showing_routes() and g.state == FootballMatch.State.PRE_SNAP, "with the button held it is shown, and the snap waits")
+	var drawn: Array = g.play.assign.values().filter(func(a: Dictionary) -> bool: return a["type"] == "route" and a["points"].size() > 0)
+	_ok(drawn.size() == 1, "and there is one to draw")
+	g.you = bot
+	g.def_input = bot
+	for i in 60:
+		g.step(1.0 / 60.0)
+	_ok(g.state == FootballMatch.State.LIVE and not g.showing_routes(), "it is snapped soon after he lets go")
+	g.free()
+	for id: String in ["oklahoma", "dog_fight", "db_break"]:
+		_ok(not DrillCatalog.make(id).has_routes(), "%s has no route to show" % id)
+
+
+class LookingInput extends InputProvider:
+	func manual_defense() -> bool:
+		return true
+	func sprint_held() -> bool:
+		return true
 
 
 func test_drill_controls_have_names() -> void:

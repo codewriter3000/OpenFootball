@@ -22,10 +22,10 @@ func _init() -> void:
 	variants = [
 		{"id": "man", "name": "Cornerback, man to man", "defense": true,
 			"goal": "Stay with your man through his break. A catch only counts as a stop if you have him down on the spot. When the ball is in the air, hold the button for what you want to do about it.",
-			"controls": [["Start", "snap"], ["Move", "move"], ["Sprint", "sprint"], ["Strafe (hold)", "strafe"], ["Ball in the air: intercept (hold)", "north"], ["  swat it down (hold)", "west"], ["  hit the receiver (hold)", "south"], ["Tackle", "hitstick"]]},
+			"controls": [["Before the snap: see his route (hold)", "routes"], ["Start", "snap"], ["Move", "move"], ["Sprint", "sprint"], ["Strafe (hold)", "strafe"], ["Ball in the air: intercept (hold)", "north"], ["  swat it down (hold)", "west"], ["  hit the receiver (hold)", "south"], ["Tackle", "hitstick"]]},
 		{"id": "zone", "name": "Linebacker, in a zone", "defense": true,
 			"goal": "You have the ground inside the ring. Let the receiver come to you, get under him, and break when the ball is thrown.",
-			"controls": [["Start", "snap"], ["Move", "move"], ["Sprint", "sprint"], ["Strafe (hold)", "strafe"], ["Ball in the air: intercept (hold)", "north"], ["  swat it down (hold)", "west"], ["  hit the receiver (hold)", "south"], ["Tackle", "hitstick"]]},
+			"controls": [["Before the snap: see his route (hold)", "routes"], ["Start", "snap"], ["Move", "move"], ["Sprint", "sprint"], ["Strafe (hold)", "strafe"], ["Ball in the air: intercept (hold)", "north"], ["  swat it down (hold)", "west"], ["  hit the receiver (hold)", "south"], ["Tackle", "hitstick"]]},
 	]
 
 
@@ -36,6 +36,10 @@ func zone() -> bool:
 func cpu_offense() -> InputProvider:
 	_passer = DrillBrains.Passer.new()
 	return _passer
+
+
+func has_routes() -> bool:
+	return true
 
 
 func line_up(g: DrillMatch) -> void:

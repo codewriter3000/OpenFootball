@@ -31,6 +31,7 @@ const NAMES := {
 	"juke": ["Q / E", "Right stick", "Right stick"],
 	"pocket": ["Q / E", "Right stick", "Right stick"],
 	"pocket_step": ["WASD / arrows (no sprint)", "Right stick", "Right stick"],
+	"routes": ["Shift", "RT", "R2"],       # before a drill's snap, where there is nobody to sprint
 	"flick": ["Q / E", "Flick right stick", "Flick right stick"],
 	"strafe": ["Space", "LT", "L2"],
 	"hitstick": ["J", "X / flick right stick", "Square / flick right stick"],

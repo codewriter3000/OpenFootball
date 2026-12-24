@@ -217,6 +217,10 @@ func start_drill(id: String, variant: int = 0, level: int = 0) -> void:
 	props.name = "Props"
 	props.game = g
 	_world.add_child(props)
+	var art := DrillArt.new()
+	art.name = "Art"
+	art.game = g
+	_world.add_child(art)
 	camera = DrillCamera.new()
 	camera.name = "Camera"
 	camera.game = g

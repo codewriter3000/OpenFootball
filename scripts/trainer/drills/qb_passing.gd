@@ -28,7 +28,11 @@ func _init() -> void:
 	reps = 9
 	variants = [{"id": "passer", "name": "Quarterback", "defense": false,
 		"goal": "Throw to the receiver who is running to the range that was called. Set your feet, wait for his break, and pick the pass that fits.",
-		"controls": [["Snap", "snap"], ["Throw", "throw"], ["  tap", "tap"], ["  press", "press"], ["  hold", "hold"], ["Step in the pocket", "pocket_step"], ["Move", "move"]]}]
+		"controls": [["Before the snap: see the routes (hold)", "routes"], ["Snap", "snap"], ["Throw", "throw"], ["  tap", "tap"], ["  press", "press"], ["  hold", "hold"], ["Step in the pocket", "pocket_step"], ["Move", "move"]]}]
+
+
+func has_routes() -> bool:
+	return true
 
 
 func line_up(g: DrillMatch) -> void:

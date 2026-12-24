@@ -37,6 +37,10 @@ func _init() -> void:
 		"controls": [["Snap", "snap"], ["Step in the pocket", "pocket_step"], ["Sidestep", "flick"], ["Escape", "move"], ["Throw", "throw"], ["Throw it away", "away"]]}]
 
 
+func has_routes() -> bool:
+	return true
+
+
 func line_up(g: DrillMatch) -> void:
 	dodged = 0
 	_near = {}
