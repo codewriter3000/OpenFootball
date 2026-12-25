@@ -97,6 +97,42 @@ class Buster extends DefenderBrain:
 		super(p, g, dt)
 
 
+## Covers his man until his moment comes, and then loses him: he goes the wrong
+## way for a while, and after that he is chasing.
+class Beaten extends DefenderBrain:
+	const WRONG_WAY := 0.4       # share of his speed he goes it at
+
+	var lost_at := INF
+	var lost_for := 0.8
+	var _way := Vector3.ZERO
+
+	func _init() -> void:
+		kind = Kind.MAN
+
+	func lost(now: float) -> bool:
+		return now >= lost_at
+
+	## The way his man's route goes from here: he has guessed the other one.
+	func _heading() -> Vector3:
+		var rr := man.brain as RouteRunner
+		if rr != null and not rr.points.is_empty():
+			var last := rr.points.size() - 1
+			var leg := Steering.flat(rr.points[last] - (rr.points[last - 1] if last > 0 else man.position))
+			if leg.length() > 0.1:
+				return leg.normalized()
+		return Vector3(0.0, 0.0, -1.0)
+
+	func tick(p: Player, g: FootballMatch, dt: float) -> void:
+		if lost(g.time) and g.time < lost_at + lost_for:
+			if _way == Vector3.ZERO:
+				_way = -_heading()
+				p.plant(_way)
+			p.want_vel = _way * p.top_speed() * WRONG_WAY
+			p.face_dir = Vector3.ZERO
+			return
+		super(p, g, dt)
+
+
 ## Stands on his spot, facing the passer, and goes for a ball thrown to him.
 class SpotReceiver extends RouteRunner:
 	func tick(p: Player, g: FootballMatch, dt: float) -> void:
@@ -126,7 +162,10 @@ class Passer extends InputProvider:
 		_carrying = g.phase == FootballMatch.Phase.CARRIER and g.carrier != null and g.pass_caught
 		if not _carrying:
 			return
-		var c := g.carrier
+		_way = upfield(g, g.carrier)
+
+	## The way upfield for `c`, bending round anybody in front of him.
+	static func upfield(g: FootballMatch, c: Player) -> Vector2:
 		var x := 0.0
 		for d: Player in g.defense:
 			var off := Steering.flat(c.position - d.position)
@@ -136,7 +175,7 @@ class Passer extends InputProvider:
 		var edge := FC.HALF_WIDTH - 3.0
 		if absf(c.position.x) > edge:
 			x = -signf(c.position.x) * maxf((absf(c.position.x) - edge) * 0.5, 0.2)
-		_way = Vector2(clampf(x, -1.5, 1.5), 1.0).normalized()
+		return Vector2(clampf(x, -1.5, 1.5), 1.0).normalized()
 
 	func move_vector() -> Vector2:
 		return _way if _carrying else Vector2.ZERO
@@ -152,3 +191,55 @@ class Passer extends InputProvider:
 			return {}
 		when = INF
 		return {"index": at, "power": 0.7, "style": style}
+
+
+## Somebody running with the ball to the outside: round the end first, and
+## then up the field, making whoever is there miss if he can.
+class EdgeRunner extends InputProvider:
+	const CORNER := 9.0          # how wide he goes before he turns up, in yards from the ball
+	const MOVES_AT := 2.4        # how near the man has to be for him to try something
+
+	var side := 1.0              # the side he is running to
+	var tricks := 0.0            # how often he has a move in him
+	var rng: RandomNumberGenerator
+	var _way := Vector2.ZERO
+	var _move: int = Player.Move.NONE
+	var _tried := false
+
+	func reset() -> void:
+		_way = Vector2.ZERO
+		_move = Player.Move.NONE
+		_tried = false
+
+	func tick(g: FootballMatch, _dt: float) -> void:
+		_move = Player.Move.NONE
+		if g.phase != FootballMatch.Phase.CARRIER or g.carrier == null:
+			_way = Vector2.ZERO
+			return
+		var c := g.carrier
+		var out := (c.position.x - g.ball_x) * side
+		var turned := out >= CORNER or c.position.z < g.los_z - 1.0
+		_way = Passer.upfield(g, c)
+		if not turned:
+			# Round the end, up a little more the nearer he is to it, or
+			# inside a man who has beaten him to the corner.
+			var there := false
+			for d: Player in g.defense:
+				there = there or (d.act == Player.Act.FREE and (d.position.x - c.position.x) * side > 0.5 and FieldGeo.hdist(d.position, c.position) < 4.5)
+			if not there:
+				_way = Vector2(side, clampf(0.1 + out / CORNER * 0.7, 0.1, 0.8)).normalized()
+		for d: Player in g.defense:
+			var off := d.position - c.position
+			if not _tried and d.act == Player.Act.FREE and FieldGeo.hdist(d.position, c.position) < MOVES_AT:
+				_tried = true
+				if rng.randf() < tricks:
+					_move = Player.Move.JUKE_L if off.x > 0.0 else Player.Move.JUKE_R
+
+	func move_vector() -> Vector2:
+		return _way
+
+	func sprint_held() -> bool:
+		return true
+
+	func carrier_move() -> int:
+		return _move

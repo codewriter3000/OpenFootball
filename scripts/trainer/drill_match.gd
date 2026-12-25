@@ -143,6 +143,7 @@ func _line_up() -> void:
 	runner = null
 	qb = ghost(Vector3(0.0, 0.0, los_z + 5.0))
 	returning = false
+	wind = Wind.new()            # none, unless the drill has some
 	time = 0.0
 	phase = Phase.DEAD
 	own_eyes = false
@@ -346,9 +347,17 @@ func _watch_rush() -> void:
 	super()
 
 
-func throw_to(index: int, power: float, style: int = -1) -> void:
+func throw_to(index: int, power: float, style: int = -1, height: int = FC.LEVEL) -> void:
 	if drill.may_throw(self):
-		super(index, power, style)
+		super(index, power, style, height)
+
+
+func may_place() -> bool:
+	return drill.places()
+
+
+func may_scramble() -> bool:
+	return drill.scrambles()
 
 
 func throw_away() -> void:

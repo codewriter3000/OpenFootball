@@ -175,8 +175,10 @@ func line_call(g: FootballMatch) -> Dictionary:
 	return {}
 
 
+## A person on the other side is waiting to see who comes on, so with one there
+## it calls at once.
 func pick_play(g: FootballMatch) -> PlayData:
-	if g.state_t < think:
+	if g.state_t < think and not g.is_human(g.def_input):
 		return null
 	var p: PlayData = null
 	if g.rules != null:

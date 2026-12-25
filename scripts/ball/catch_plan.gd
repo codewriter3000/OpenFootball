@@ -114,10 +114,11 @@ static func plan_receiver(p: Player, ball: Ball, style: int) -> void:
 	st.style = style
 	st.found = ball.t >= locate_time(p)
 	var attacking := style == FC.CATCH_AGGRESSIVE
+	var up := attacking or ball.height == FC.HIGH      # a high one has to be gone up for
 	var base := CatchResolver.hands(p, true, attacking)
 	if p.dive_t > 0.0:
 		base = CatchResolver.HANDS_DIVE
-	var m := meet(p, ball, base, attacking or p.jump_t > 0.0, 9.0)
+	var m := meet(p, ball, base, up or p.jump_t > 0.0, 9.0)
 	var miss := 0.0
 	if m.is_empty():
 		# It never comes to his hands: he plays it where it comes down.
@@ -131,7 +132,7 @@ static func plan_receiver(p: Player, ball: Ball, style: int) -> void:
 	st.miss = miss
 	st.vel = ball.vel + Vector3(0.0, -FC.GRAVITY * st.eta, 0.0)
 	if st.phase == CatchState.Phase.TRACK or st.eta > FREEZE:
-		st.kind = kind_for(p, st, attacking)
+		st.kind = kind_for(p, st, up)
 		st.hand = 0
 		if st.kind == CatchState.Kind.ONE_HAND:
 			st.hand = 1 if st.rel.dot(p.right_dir()) >= 0.0 else -1
@@ -189,6 +190,8 @@ static func kind_for(p: Player, st: CatchState, attacking: bool) -> int:
 		return CatchState.Kind.DIVE
 	if st.miss > 0.0 and FieldGeo.hdist(Vector3.ZERO, st.rel) > CatchResolver.HANDS + 0.3 and h >= 1.0:
 		return CatchState.Kind.ONE_HAND
+	if st.ball != null and st.ball.height == FC.LOW and h < LOW:
+		return CatchState.Kind.LOW
 	var fwd := p.forward()
 	var flat := Steering.flat(st.rel)
 	var way := Steering.flat(st.vel)

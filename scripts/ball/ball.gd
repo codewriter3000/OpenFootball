@@ -14,7 +14,9 @@ var from := Vector3.ZERO
 var land_point := Vector3.ZERO
 var target: Player = null       # intended receiver (PASS) or recipient (HOMING)
 var thrower: Player = null
+var height: int = FC.LEVEL      # where a pass was put: FC.LEVEL, HIGH or LOW
 var landed := 0                 # a kicked ball: how many times it has come down
+var wind := Vector3.ZERO        # and what the wind does to it until it first comes down (Wind.push)
 var keep := 0.4                 # and the share of its pace it kept the last time
 var checked := {}               # defenders who already had a play on this pass
 
@@ -104,7 +106,7 @@ func home_to(p: Player, from_pos: Vector3, time: float) -> void:
 
 
 ## A forward pass on a ballistic arc that lands on `to` after `time` seconds.
-func throw_pass(from_pos: Vector3, to: Vector3, time: float, recv: Player, by: Player) -> void:
+func throw_pass(from_pos: Vector3, to: Vector3, time: float, recv: Player, by: Player, put: int = FC.LEVEL) -> void:
 	_clear_holder()
 	state = S.PASS
 	position = from_pos
@@ -118,14 +120,15 @@ func throw_pass(from_pos: Vector3, to: Vector3, time: float, recv: Player, by: P
 		(to.z - from_pos.z) / T)
 	target = recv
 	thrower = by
+	height = put
 	checked = {}
 
 
 ## A kicked ball, or one that has been knocked loose from a kick. It flies,
 ## bounces and rolls until somebody has it. Whoever is running the kick
 ## changes `keep` and turns `vel` after a bounce: a football never comes up
-## the way it went down.
-func kick(from_pos: Vector3, how: Vector3) -> void:
+## the way it went down. `blown` is the push of the wind.
+func kick(from_pos: Vector3, how: Vector3, blown: Vector3 = Vector3.ZERO) -> void:
 	_clear_holder()
 	state = S.KICK
 	target = null
@@ -137,6 +140,7 @@ func kick(from_pos: Vector3, how: Vector3) -> void:
 	T = 60.0
 	landed = 0
 	checked = {}
+	wind = blown
 	land_point = falls_at(0.13)["at"]
 
 
@@ -145,7 +149,8 @@ func falls_at(y: float) -> Dictionary:
 	var up := maxf(position.y - y, 0.0)
 	var left := (vel.y + sqrt(vel.y * vel.y + 2.0 * FC.GRAVITY * up)) / FC.GRAVITY
 	left = maxf(left, 0.0)
-	return {"at": Vector3(position.x + vel.x * left, y, position.z + vel.z * left), "in": left}
+	var at := position + vel * left + wind * (0.5 * left * left)
+	return {"at": Vector3(at.x, y, at.z), "in": left}
 
 
 func go_loose() -> void:
@@ -185,10 +190,12 @@ func step(dt: float) -> void:
 				position += vel * dt
 				return
 			vel.y -= FC.GRAVITY * dt
+			vel += wind * dt
 			position += vel * dt
 			if position.y <= 0.13 and vel.y < 0.0:
 				position.y = 0.13
 				landed += 1
+				wind = Vector3.ZERO
 				vel = Vector3(vel.x * keep, -vel.y * 0.45 if vel.y < -2.2 else 0.0, vel.z * keep)
 				land_point = falls_at(0.13)["at"]
 		S.LOOSE:

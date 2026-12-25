@@ -15,6 +15,9 @@ extends Control
 ## with B / L or the "‹ Formations" button, step from formation to formation
 ## with LB / RB / Q / E, or use the mouse.
 ##
+## A defense calls second. Its panel says so until the offense has called, and
+## then says which backs, tight ends and receivers have come on for it.
+##
 ## A one-player game has a single panel across the bottom. A two-player game
 ## has one each, left and right, and each only listens to its own device.
 
@@ -28,6 +31,8 @@ const CARD_WIDE := 316.0         # a card on the panel that has the whole width
 const CARD_HALF := 292.0         # and on half a screen, where two fill the panel from side to side
 const ROWS_HEIGHT := 302.0       # two rows of cards; more than that scrolls
 const CRUMB_HEIGHT := 26.0       # the row that says which formation the cards are from
+const LOOK_HEIGHT := 30.0        # the row that says who the offense has sent on
+const NOT_YET := "WAITING FOR THE OFFENSE"
 const LEVEL_COOL := 0.15         # after the cards change, so one press cannot pick a formation and call a play
 const BUILD_COOL := 0.25         # after the list is made again: ignores the press that closed the designer
 const CALL_FROM := 0.3           # seconds the screen is up before anything can be picked
@@ -73,6 +78,7 @@ var _grid: GridContainer
 var _scroll: ScrollContainer
 var _ready_label: Label
 var _designer_button: Button
+var _look: Label                 # the defense: who the offense has sent on
 var _crumb_row: HBoxContainer
 var _crumb: Button               # back to the formations
 var _trail: Label                # which formation is open
@@ -171,6 +177,19 @@ func build() -> void:
 	head.add_child(_designer_button)
 	vb.add_child(head)
 
+	_look = Label.new()
+	_look.add_theme_font_size_override("font_size", 20 if where == Where.CENTRE else 17)
+	_look.clip_text = true
+	_look.custom_minimum_size.y = LOOK_HEIGHT
+	_look.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var lsb := StyleBoxFlat.new()
+	lsb.bg_color = Color(0.13, 0.17, 0.26)
+	lsb.set_corner_radius_all(5)
+	lsb.content_margin_left = 10
+	lsb.content_margin_right = 10
+	_look.add_theme_stylebox_override("normal", lsb)
+	_look.visible = false
+	vb.add_child(_look)
 	_build_crumb(vb)
 
 	_scroll = ScrollContainer.new()
@@ -263,7 +282,12 @@ func on_defense() -> bool:
 func _offered() -> Array:
 	var out: Array = []
 	if on_defense():
-		out.append_array(game.offered_against())
+		# Once the offense has called he can see whether a kicking team has
+		# come on, and which: the calls against the other one are no use.
+		var unit := game.pending_play.unit if game.pending_play != null else "?"
+		for d: DefPlayData in game.offered_against():
+			if unit == "?" or game.drive.is_kickoff or (d.unit == "fg_block" and unit in ["fg", "drop"]) or (d.unit == "punt_return" and unit == "punt"):
+				out.append(d)
 	else:
 		out.append_array(game.offered_specials())
 	return out
@@ -654,6 +678,18 @@ func _locked() -> bool:
 	return game.pending_def != null if _defense else game.pending_play != null
 
 
+## True for a defense that has nothing to answer yet: the offense has not
+## called. The cards can be looked through, but nothing can be called.
+func waiting() -> bool:
+	return _defense and game.pending_play == null
+
+
+## What the defense is told about the offense: that it has not made up its
+## mind, or who it has sent on.
+func look() -> String:
+	return "" if not _defense else (NOT_YET if waiting() else game.offense_seen())
+
+
 ## False in the first moments the panel is up, while a button that was
 ## pressed as the last play ended could still be taken for a choice.
 func _settled() -> bool:
@@ -677,6 +713,8 @@ func _call() -> void:
 	if _items[selected] is Dictionary:
 		return
 	if _defense:
+		if waiting():
+			return               # the offense goes first; what is under the cursor can wait
 		game.call_defense(_items[selected])
 	else:
 		game.call_play(_as_shown(_items[selected]))
@@ -826,6 +864,9 @@ func _process(dt: float) -> void:
 		title.text = "%s%s     %s %s" % [tag, what, "from the" if game.drive.is_kickoff else game.drive.down_text() + " at", FieldGeo.yard_line_text(game.drive.ball_on)]
 
 	var locked := _locked()
+	_look.visible = _defense
+	_look.text = look()
+	_look.add_theme_color_override("font_color", Color(0.72, 0.77, 0.88) if waiting() else Color(1.0, 0.86, 0.35))
 	_scroll.visible = not locked
 	_crumb_row.visible = not locked
 	_ready_label.visible = locked

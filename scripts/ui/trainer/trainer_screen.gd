@@ -10,6 +10,9 @@ signal exit_requested
 
 enum Page { LIST, SETUP }
 
+const COLUMNS := 2
+const WIDE := 420.0              # of a drill in the list, in pixels
+
 var records: TrainerRecords
 var page: int = Page.LIST
 var drills: Array[Drill] = []
@@ -35,7 +38,7 @@ func build() -> void:
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(centre)
 	_box = TrainerUi.panel(centre)
-	_box.custom_minimum_size = Vector2(760, 0)
+	_box.custom_minimum_size = Vector2(860, 0)
 
 
 ## The list, on the drill that was picked last.
@@ -52,8 +55,16 @@ func show_page(to: int, focus: int = 0) -> void:
 	if page == Page.LIST:
 		TrainerUi.label(_box, "SKILLS TRAINER", 38)
 		TrainerUi.label(_box, "One skill at a time. Pick a drill.", 16, TrainerUi.SOFT)
+		# Two to a row, so that they all fit.
+		var grid := GridContainer.new()
+		grid.columns = COLUMNS
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 8)
+		_box.add_child(grid)
 		for i in drills.size():
-			var b := TrainerUi.button(_box, drills[i].title, _pick.bind(i), 50.0)
+			var b := TrainerUi.button(grid, drills[i].title, _pick.bind(i), 50.0)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.custom_minimum_size.x = WIDE
 			var l := TrainerUi.label(b, _progress(drills[i]), 15, TrainerUi.DIM)
 			l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 14)
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT

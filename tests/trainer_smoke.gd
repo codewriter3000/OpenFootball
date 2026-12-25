@@ -14,6 +14,7 @@ extends SceneTree
 ## Takes about half a minute. Exits non-zero on failure.
 
 const TIMEOUT := 160.0
+const KICKS := ["field_goals", "coffin_corner", "wacky_kicks"]
 const PAD := 6
 
 var main: Node
@@ -97,6 +98,15 @@ func _choose(text: String) -> bool:
 	return stage_t >= 6.0
 
 
+func _find_buttons(n: Node) -> Array:
+	var out: Array = []
+	for c: Node in n.get_children():
+		if c is Button and (c as Button).is_visible_in_tree():
+			out.append(c)
+		out.append_array(_find_buttons(c))
+	return out
+
+
 func _drill() -> DrillMatch:
 	return main.get("game") as DrillMatch
 
@@ -119,6 +129,12 @@ func _process(dt: float) -> bool:
 		1:
 			if stage_t > 0.3:
 				_expect(trainer.is_visible_in_tree() and trainer.page == TrainerScreen.Page.LIST and not menu.visible, "the list of drills should be up")
+				var seen := root.get_visible_rect()
+				var shown := _find_buttons(trainer).filter(func(b: Button) -> bool: return seen.encloses(b.get_global_rect()))
+				_expect(shown.size() == DrillCatalog.all().size() + 1, "every drill and the way out should fit on the screen (%d do)" % shown.size())
+				_expect(by_pad or _focus() == DrillCatalog.all()[0].title, "the cursor should be on the first drill, not '%s'" % _focus())
+				var first := root.gui_get_focus_owner()
+				_expect(by_pad or first != null and (first.find_valid_focus_neighbor(SIDE_RIGHT) as Button).text == DrillCatalog.all()[1].title, "and right of it should be the second")
 				_press("back")
 				_next("went back")
 		2:
@@ -129,7 +145,7 @@ func _process(dt: float) -> bool:
 			if _choose("Skills Trainer"):
 				_next("in again")
 		4:
-			if _choose("Dog fight"):
+			if _choose("Pass Protection"):
 				_next("picked a drill")
 		5:
 			if _choose("Level"):
@@ -147,7 +163,7 @@ func _process(dt: float) -> bool:
 				_next("started it")
 		8:
 			if stage_t > 0.5:
-				_expect(g != null and g.drill.id == "dog_fight" and not trainer.is_visible_in_tree(), "the drill should be on the field")
+				_expect(g != null and g.drill.id == "pass_protection" and not trainer.is_visible_in_tree(), "the drill should be on the field")
 				if g == null:
 					return _finish()
 				_expect(hud._card != null and not g.begun, "it should wait, and say how to play it")
@@ -201,7 +217,7 @@ func _process(dt: float) -> bool:
 		17:
 			if stage_t > 0.4:
 				_expect(_drill() == null and not paused, "the drill should be over")
-				_expect(trainer.is_visible_in_tree() and trainer.page == TrainerScreen.Page.LIST and _focus().begins_with("Dog fight"), "the list should be back, on the drill that was played, not on '%s'" % _focus())
+				_expect(trainer.is_visible_in_tree() and trainer.page == TrainerScreen.Page.LIST and _focus().begins_with("Pass Protection"), "the list should be back, on the drill that was played, not on '%s'" % _focus())
 				_press("back")
 				_next("back at the list")
 		18:
@@ -248,7 +264,7 @@ func _process(dt: float) -> bool:
 				_expect(_metered, "%s: the presses never finished the meter" % g.drill.title)
 				notes.append("%5.1fs  %s, %s: %s" % [t, g.drill.title, "controller" if by_pad else "keyboard", g.reps[0].title])
 				each += 1
-				if each >= 4:
+				if each >= KICKS.size() * 2:
 					return _finish()
 				_start_kicks()
 			elif stage_t > 20.0:
@@ -270,9 +286,9 @@ func _process(dt: float) -> bool:
 
 
 func _start_kicks() -> void:
-	by_pad = each >= 2
+	by_pad = each >= KICKS.size()
 	_metered = false
-	main.call("start_drill", ["field_goals", "coffin_corner"][each % 2], 0, 0)
+	main.call("start_drill", KICKS[each % KICKS.size()], 0, 0)
 	stage_t = 0.0
 
 

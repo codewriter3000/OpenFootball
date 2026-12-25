@@ -80,10 +80,6 @@ class Hand extends InputProvider:
 	var fake := ""
 	var wave := false
 	var knee := false
-	var jump := false
-
-	func block_jump_pressed() -> bool:
-		return jump
 
 	func kick_aim(_g: FootballMatch) -> float:
 		return aim
@@ -691,29 +687,63 @@ func test_fake_at_the_line() -> void:
 
 
 func test_blocked_kicks() -> void:
-	# A hand in front of it.
-	var hits := [0, 0]
-	for i in 24:
-		var b := Hand.new()
-		var g := _game(20 + i, Hand.new(), b)
-		var k := _kick(g, "punt", "punt_return", 40.0)
-		g.snap()
-		_run(g, 3.0, func() -> bool: return g.ball.state == Ball.S.HELD)
-		var d: Player = g.def_by_role["DE1"]
-		d.release_block()
-		d.position = k.kicker.position + Vector3(0.0, 0.0, -1.2)
-		d.brain = Brain.new()
-		g.chaser = d
-		k.meter.power = 0.8
-		k.meter.stage = KickMeter.Stage.DONE
-		_run(g, 1.0, func() -> bool: return k.swinging())
-		b.jump = i % 2 == 1
-		_run(g, 2.0, func() -> bool: return k.stage != KickPlay.Stage.HELD or g.state != FootballMatch.State.LIVE)
-		_run(g, 0.4, func() -> bool: return k.stage != KickPlay.Stage.AWAY)
-		hits[i % 2] += int(k.blocked_by != null)
-		_done(g)
-	_ok(hits[0] >= 1 and hits[0] <= 8, "a man right in front of the kicker sometimes blocks it (%d of 12)" % hits[0])
-	_ok(hits[1] >= 9 and hits[1] > hits[0], "and a person who jumps as it is kicked usually does (%d of 12)" % hits[1])
+	# The chance of it goes by who is up against whom, and nothing else.
+	var g0 := _game(20, Hand.new(), Hand.new())
+	var kick := _kick(g0, "field_goal", "fg_safe", 72.0)
+	kick.from = kick.spot()
+	var line := ["LT", "LG", "RG", "RT", "C"]
+	for p: Player in g0.players:
+		p.act = Player.Act.FREE
+	var rush: Array[Player] = []
+	for role: String in g0.def_play.assign:
+		if g0.def_play.assign[role].get("type", "") == "rush":
+			rush.append(g0.def_by_role[role])
+	for i in rush.size():
+		var o: Player = g0.off_by_role[line[i]]
+		rush[i].position = Vector3(o.position.x, 0.0, g0.los_z)
+		rush[i].engaged_with = o
+		o.engaged_with = rush[i]
+		for key: String in ["pass_rush", "strength", "footwork", "power_move", "finesse_move", "agility", "speed", "accel", "block_shed"]:
+			rush[i].data.set(key, 70)
+		o.data.pass_block = 85
+	var even := kick.block_chance(kick.mismatches())
+	_ok(rush.size() == 5 and kick.mismatches().size() == 5 and even > 0.0 and even < 0.02, "with every blocker the better man it is a fluke (%.3f)" % even)
+	(rush[0].engaged_with as Player).data.pass_block = 45
+	(rush[0].engaged_with as Player).data.strength = 45
+	var beaten := kick.block_chance(kick.mismatches())
+	_ok(beaten > even * 1.5, "one blocker who is badly outmatched makes it likelier (%.3f)" % beaten)
+	rush[1].engaged_with.engaged_with = null
+	rush[1].engaged_with = null
+	for o: Player in g0.offense:
+		o.block_target = null
+	var loose := kick.block_chance(kick.mismatches())
+	_ok(loose > beaten * 1.3 and loose <= KickPlay.BLOCK_MOST, "and so does a man nobody has (%.3f)" % loose)
+	# The dice, a few thousand times.
+	var men := kick.mismatches()
+	var hits := {}
+	for i in 4000:
+		var d := kick._who_blocks()
+		if d != null:
+			hits[d] = int(hits.get(d, 0)) + 1
+	var all := 0
+	for d: Player in hits:
+		all += int(hits[d])
+	_near(all / 4000.0, kick.block_chance(men), "it happens as often as that", 0.02)
+	_ok(int(hits.get(rush[0], 0)) + int(hits.get(rush[1], 0)) > all * 0.7, "and it is mostly the two who had the better of it")
+	_done(g0)
+
+	# When it is, it goes into his hands and is anybody's.
+	var g1 := _game(4, Hand.new(), Hand.new())
+	var k1 := _kick(g1, "punt", "punt_block", 40.0)
+	var end: Player = g1.def_by_role["DE1"]
+	_hit(g1, 0.8)
+	k1.stage = KickPlay.Stage.AWAY
+	k1.away_t = 0.0
+	k1._hand = end
+	k1._into_his_hands(end)
+	_run(g1, 1.0, func() -> bool: return k1.stage != KickPlay.Stage.AWAY)
+	_ok(k1.blocked_by == end and k1.stage == KickPlay.Stage.LOOSE and FieldGeo.hdist(g1.ball.position, end.position) < 1.5, "off the foot, into his hands, and loose")
+	_done(g1)
 
 	# What becomes of it, by who gets it and where.
 	for c: Array in [[true, 6.0, "dead_behind", false], [true, -8.0, "downed", true], [false, 6.0, "down", true]]:
@@ -747,6 +777,60 @@ func test_blocked_kicks() -> void:
 	var res := _whistle(g)
 	_ok(res.outcome == "return_td" and res.points == 6 and g.rules.score == [0, 6], "all the way")
 	_done(g)
+
+
+func test_wind() -> void:
+	# What it does to a ball in the air, and that everybody knows where it will come down.
+	var b := Ball.new()
+	b.setup(false)
+	root.add_child(b)
+	for w: Wind in [Wind.new(), Wind.make(15.0, PI * 0.5), Wind.make(15.0, 0.0), Wind.make(15.0, PI)]:
+		b.kick(Vector3(0.0, 0.5, 20.0), Vector3(0.0, 20.0, -14.0), w.push())
+		var land := b.land_point
+		for i in 600:
+			b.step(DT)
+			if b.landed > 0:
+				break
+		_ok(FieldGeo.hdist(land, b.position) < 0.7, "%s: it comes down where it was going to (%.2f off)" % [w.says(), FieldGeo.hdist(land, b.position)])
+		_ok(b.wind == Vector3.ZERO, "and the wind leaves it alone on the ground")
+		match w.says():
+			"15 mph to the right":
+				_ok(land.x > 3.0, "blown to the right (%.1f)" % land.x)
+			"15 mph behind you":
+				_ok(land.z < 20.0 - 14.0 * 3.7 - 3.0, "carried further (%.1f)" % land.z)
+			"15 mph in your face":
+				_ok(land.z > 20.0 - 14.0 * 3.8 + 3.0, "held up (%.1f)" % land.z)
+	root.remove_child(b)
+	b.free()
+
+	# A try at goal: what it needs, and where to aim it.
+	var g := _game(3, Hand.new(), Hand.new())
+	var k := _kick(g, "field_goal", "fg_safe", 72.0)
+	g.wind = Wind.new()
+	var calm := k.power_needed()
+	g.wind = Wind.make(18.0, 0.0)
+	var behind := k.power_needed()
+	g.wind = Wind.make(18.0, PI)
+	var against := k.power_needed()
+	_ok(behind < calm - 0.02 and against > calm + 0.02, "the line on the meter moves with it: %.2f behind, %.2f calm, %.2f against" % [behind, calm, against])
+	var from := k.spot()
+	var who := k.kicker.data
+	for toward: float in [PI * 0.5, -PI * 0.5, 2.2]:
+		g.wind = Wind.make(18.0, toward)
+		var push := g.wind.push()
+		var power := k.power_needed() + 0.1
+		var plain := KickResolver.crosses(from, KickResolver.place_kick(who, from, k.yaw(), power, 0.0), push)
+		var off := KickResolver.allow_for(who, from, power, false, push)
+		var allowed := KickResolver.crosses(from, KickResolver.place_kick(who, from, k.yaw() + off, power, 0.0), push)
+		_ok(absf(plain.x) > 1.5 and absf(allowed.x) < 0.1 and allowed.y > KickResolver.BAR_HEIGHT, "aimed at the middle it is blown %.1f yards; allowing for it, %.2f" % [plain.x, allowed.x])
+	_done(g)
+
+	# The same seed has the same day, whatever else is going on.
+	var one := _game(8)
+	var two := _game(8, Hand.new())
+	_ok(one.wind.mph == two.wind.mph and one.wind.toward == two.wind.toward and one.wind.mph <= Wind.MOST, "a game has its own wind (%s)" % one.wind.says())
+	_done(one)
+	_done(two)
 
 
 func test_kickoff_opens_the_game() -> void:
@@ -1068,6 +1152,50 @@ func test_coffin_corner_scoring() -> void:
 		_done(g)
 
 
+func test_wacky_kicks() -> void:
+	for variant in 2:
+		for level in 3:
+			var g := _drill("wacky_kicks", variant, level)
+			var d := g.drill as WackyKicksDrill
+			var kinds := {}
+			var made := 0
+			var steady := true
+			var sharp := 0.0
+			var windy := true
+			var far := []
+			for i in 40:
+				var last := d.what
+				g._line_up()
+				kinds[d.what] = true
+				far.append(d.yards)
+				steady = steady and d.what != last
+				var gale: Array = WackyKicksDrill.GALE[level]
+				windy = windy and g.wind.mph >= float(gale[0]) - 0.01 and g.wind.mph <= float(gale[1]) + 0.01
+				var k := g.kicking
+				var drop := variant == 1
+				var push := g.wind.push()
+				var power := minf(k.power_needed() + KickCaller.LEG_ROOM, 1.0)
+				var off := KickResolver.allow_for(k.kicker.data, k.spot(), power, drop, push)
+				var at := KickResolver.crosses(k.spot(), KickResolver.place_kick(k.kicker.data, k.spot(), k.yaw() + off, power, 0.0, drop), push)
+				made += int(KickResolver.at_the_posts(at.x, at.y) == "good" and absf(off) < float(KickPlay.AIM_MOST[k.how]))
+				sharp = maxf(sharp, absf(float(d.view(g)["turn"])))
+				_ok(absf(g.ball_x) < FC.HALF_WIDTH - 2.0, "it is on the field")
+			_ok(made == 40, "%s, level %d: every one can be made by somebody who aims for the wind (%d of 40)" % [d.key(), level, made])
+			if level == 2:
+				far.sort()
+				_ok(far[0] < 62 - variant * 10 and far[-1] > 78 - variant * 13 and far[-1] - far[0] >= 20, "from anywhere a long way out (%d to %d yards)" % [far[0], far[-1]])
+				var lots := {}
+				for y: int in far:
+					lots[y] = true
+				_ok(lots.size() >= 15, "a different distance nearly every time (%d of them)" % lots.size())
+			else:
+				_ok(kinds.size() == WackyKicksDrill.SPOTS.size() and steady, "from every kind of place, and never the same kind twice running")
+			_ok(windy, "in a wind as strong as the level says")
+			_ok(sharp > (0.6 if level < 2 else 0.25), "some of them at a sharp angle, with the camera turned to the posts (%.2f)" % sharp)
+			_ok(g.defense.is_empty(), "and nobody rushes it")
+			_done(g)
+
+
 func test_field_goal_drill_scoring() -> void:
 	for variant in 2:
 		var seen := {}
@@ -1077,6 +1205,7 @@ func test_field_goal_drill_scoring() -> void:
 			g._line_up()
 			seen[d.yards] = true
 			_near(KickResolver.kick_length(g.drive.ball_on), d.yards, "the kick is as long as it says")
+			_ok(g.defense.is_empty() and g.offense.size() == (3 if variant == 0 else 2) and g.off_by_role.has("C") and g.kicking.block_chance(g.kicking.mismatches()) == 0.0, "there is only the snapper, whoever holds it and the kicker, and nobody to block it")
 		_ok(seen.size() >= 5, "from all sorts of places (%d in 20)" % seen.size())
 		_ok(g.kicking.how == ["place", "drop"][variant] and g.kicking.at_goal(), "%s" % d.variants[variant]["name"])
 		g.kicking.crossed = Vector2(0.1, 6.0)

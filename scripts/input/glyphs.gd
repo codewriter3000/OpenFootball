@@ -31,6 +31,7 @@ const NAMES := {
 	"juke": ["Q / E", "Right stick", "Right stick"],
 	"pocket": ["Q / E", "Right stick", "Right stick"],
 	"pocket_step": ["WASD / arrows (no sprint)", "Right stick", "Right stick"],
+	"pocket_walk": ["WASD / arrows", "Right stick", "Right stick"],     # where he cannot run
 	"routes": ["Shift", "RT", "R2"],       # before a drill's snap, where there is nobody to sprint
 	"flick": ["Q / E", "Flick right stick", "Flick right stick"],
 	"strafe": ["Space", "LT", "L2"],
@@ -47,6 +48,8 @@ const NAMES := {
 	"tap": ["tap: lob", "tap: lob", "tap: lob"],
 	"press": ["press: touch pass", "press: touch pass", "press: touch pass"],
 	"hold": ["hold: bullet", "hold: bullet", "hold: bullet"],
+	"pass_high": ["Space", "LB", "L1"],
+	"pass_low": ["Ctrl", "LT", "L2"],
 	"pedal": ["W or up arrow", "Left stick up", "Left stick up"],
 }
 ## The five receiver buttons in FC.BUTTON_ACTIONS order.

@@ -52,6 +52,9 @@ static func place_of(team: TeamData, p: PlayerData) -> String:
 	for role: String in team.roster:
 		if team.roster[role] == p:
 			return role
+	for place: String in team.bench:
+		if team.bench[place] == p:
+			return place
 	return FC.KICKER
 
 

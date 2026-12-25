@@ -5,6 +5,8 @@ extends RefCounted
 
 const PATH := "user://trainer.json"
 const VERSION := 1
+## Drills that have changed their name, and what their bests are kept under now.
+const RENAMED := {"dog_fight": "pass_protection"}
 
 var path := PATH
 var problem := ""                # why the file could not be read or written, or ""
@@ -33,7 +35,16 @@ func load_file() -> void:
 	for k: Variant in from:
 		var b: Variant = from[k]
 		if b is Dictionary and _number(b.get("points")) and _number(b.get("wins")) and _number(b.get("reps")):
-			_best[str(k)] = {"points": int(b["points"]), "wins": int(b["wins"]), "reps": int(b["reps"])}
+			var known := current_key(str(k))
+			if int(best(known).get("points", -1)) >= int(b["points"]):
+				continue         # there is one under the new name as well, and it is better
+			_best[known] = {"points": int(b["points"]), "wins": int(b["wins"]), "reps": int(b["reps"])}
+
+
+## The key a best is kept under today, given the one it was saved with.
+static func current_key(key: String) -> String:
+	var id := key.get_slice("/", 0)
+	return String(RENAMED.get(id, id)) + key.substr(id.length())
 
 
 static func _number(v: Variant) -> bool:

@@ -54,6 +54,30 @@ const JAR_PAR := 74.0
 const JAR_STEP := 0.035
 
 
+## Where the ball is put. One that is high goes over a man between the passer
+## and the receiver, and one that is low is out of reach of a man on the far
+## side of him. Put the wrong way it is easier for him than one at the chest.
+const PLACED_BEST := 0.12       # what a defender's play on it is worth when it is put where he is not,
+const PLACED_WORST := 2.6       # and when it is put where he is
+const PLACED_TIGHT := 0.5       # yards: nobody can throw it past a man this close to him,
+const PLACED_ROOM := 1.1        # and it takes this much to do it as well as it can be done
+const PLACED_COST := 0.05       # a receiver holds on to fewer of them
+
+
+## The share of his play on the ball that is left to a defender at `d_pos`,
+## for a pass from `from` that was put `height` and comes down at `spot`.
+static func placed_share(d_pos: Vector3, spot: Vector3, from: Vector3, height: int) -> float:
+	if height == FC.LEVEL or from == Vector3.INF:
+		return 1.0
+	var off := Steering.flat(d_pos - spot)
+	var dist := off.length()
+	if dist < 0.01:
+		return 1.0
+	var beyond := off.dot(Steering.flat(spot - from).normalized()) / dist     # 1 on the far side, -1 on the near one
+	var beaten := -beyond if height == FC.HIGH else beyond
+	return lerpf(1.0, lerpf(PLACED_WORST, PLACED_BEST, (beaten + 1.0) * 0.5), clampf((dist - PLACED_TIGHT) / (PLACED_ROOM - PLACED_TIGHT), 0.0, 1.0))
+
+
 ## How close the ball has to come for a man to get his hands on it.
 ##   target     he is the man it was thrown to
 ##   attacking  and he is going up to get it (an aggressive catch)
@@ -99,6 +123,8 @@ static func touches(pos: Vector3, fwd: Vector3, base: float, top: float, ball_po
 static func cut_off(p: Player, ball: Ball) -> Dictionary:
 	if ball.checked.has(p):
 		return {}           # he has had his go at it
+	if ball.height == FC.LOW and ball.target != null and Steering.flat(p.position - ball.target.position).dot(Steering.flat(ball.vel)) > 0.0:
+		return {}           # it is down at the feet of a man who is in his way
 	var left := ball.time_left()
 	var s := maxf(IN_HAND - ball.t, 0.0)
 	var best := {}
@@ -165,7 +191,7 @@ static func arrival_key(p: Player, ball_pos: Vector3, dir: Vector3, h: float) ->
 
 
 ## How much harder the defenders around `spot` make a catch there.
-static func pressure(spot: Vector3, defenders: Array[Player]) -> float:
+static func pressure(spot: Vector3, defenders: Array[Player], height: int = FC.LEVEL, from: Vector3 = Vector3.INF) -> float:
 	var pen := 0.0
 	for d: Player in defenders:
 		if d.act != Player.Act.FREE or d.engaged_with != null:
@@ -180,6 +206,7 @@ static func pressure(spot: Vector3, defenders: Array[Player]) -> float:
 			w = 1.3
 		elif d.ball_play == FC.PLAY_INT:
 			w = 0.7         # eyes on the ball, not on the man
+		w *= placed_share(d.position, spot, from, height)
 		pen += (1.0 - dd / CONTEST) * (0.34 + (DefenderBrain.cover_skill(d) - 70) * 0.006) * w
 	return pen
 
@@ -312,7 +339,8 @@ static func ball_edge(d: Player) -> float:
 ## A defender the ball has reached on its way. Returns "", "deflect" or "interception".
 ##   contested  the receiver is right there going for it too, so the defender
 ##              has a hand in the way rather than a clean look at it
-static func in_flight(d: Player, rng: RandomNumberGenerator, contested: bool = false) -> String:
+##   share      from `placed_share`
+static func in_flight(d: Player, rng: RandomNumberGenerator, contested: bool = false, share: float = 1.0) -> String:
 	var edge := ball_edge(d)
 	var clean_int := maxf(0.03, IN_FLIGHT_INT + edge * BALL_INT)
 	var p_int := clean_int
@@ -331,6 +359,8 @@ static func in_flight(d: Player, rng: RandomNumberGenerator, contested: bool = f
 			p_def = clampf((SWAT_CONTESTED if contested else SWAT) + edge * BALL_DEFLECT + TIMED_SWAT * timed(d), 0.2, 0.95)
 		FC.PLAY_RECEIVER:
 			return ""
+	p_int *= share
+	p_def *= share
 	var r := rng.randf()
 	if r < p_int:
 		return "interception"
@@ -349,8 +379,10 @@ static func in_flight(d: Player, rng: RandomNumberGenerator, contested: bool = f
 ##   played      men who have already had their go at this pass
 ##   recv_first  the ball reached the receiver before anyone else, however near they are
 ##   timing      how well the catch was called (CatchState.Grade)
+##   height      where it was put (FC.LEVEL, HIGH or LOW), and `from`: where it was thrown from
 static func at_arrival(recv: Player, spot: Vector3, defenders: Array[Player], rng: RandomNumberGenerator,
-		style: int = FC.CATCH_NONE, played: Dictionary = {}, recv_first: bool = false, timing: int = CatchState.Grade.NONE) -> Dictionary:
+		style: int = FC.CATCH_NONE, played: Dictionary = {}, recv_first: bool = false, timing: int = CatchState.Grade.NONE,
+		height: int = FC.LEVEL, from: Vector3 = Vector3.INF) -> Dictionary:
 	var out := {"result": "incomplete", "by": null, "reach": -1.0, "chance": 0.0, "first": null, "broken_by": null, "bobble": false}
 	if absf(spot.x) > FC.HALF_WIDTH - 0.15 or spot.z < -(FC.GOAL_Z + FC.END_DEPTH) + 0.15:
 		return out
@@ -372,12 +404,14 @@ static func at_arrival(recv: Player, spot: Vector3, defenders: Array[Player], rn
 			best_dd = dd
 			best_def = d
 	var best_c := 0.0 if best_def == null else 1.0 - best_dd / CONTEST
-	var pen := pressure(spot, defenders)
+	var pen := pressure(spot, defenders, height, from)
+	var share := 1.0 if best_def == null else placed_share(best_def.position, spot, from, height)
+	best_c *= share
 	var in_reach := rd <= REACH
 	out["reach"] = rd
 
 	# A defender who is clearly nearer the ball than the receiver plays it first.
-	var def_first := not recv_first and best_def != null and best_dd <= REACH and best_dd + FIRST_BY < rd
+	var def_first := not recv_first and best_def != null and best_dd <= REACH and best_dd + FIRST_BY / share < rd
 	if def_first:
 		out["first"] = best_def
 		var res := _first_play(best_def, best_c, not in_reach, rng)
@@ -391,7 +425,7 @@ static func at_arrival(recv: Player, spot: Vector3, defenders: Array[Player], rn
 		out["first"] = recv
 
 	if in_reach:
-		var p := receiver_chance(recv, rd, pen, style, timing)
+		var p := receiver_chance(recv, rd, pen, style, timing) - (0.0 if height == FC.LEVEL else PLACED_COST)
 		out["chance"] = p
 		var roll := rng.randf()
 		# A near thing either way is not clean: it is bobbled first.

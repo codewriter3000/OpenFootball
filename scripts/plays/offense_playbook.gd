@@ -30,7 +30,56 @@ static func all() -> Array[PlayData]:
 	var out := core()
 	out.append_array(repertoire())
 	out.append_array(RunPlays.options())
+	out.append_array(groupings())
 	return out
+
+
+## The plays that go with other men than the usual ones: two tight ends, two
+## backs or four receivers (see Personnel). Each grouping can run it and throw
+## it, so seeing who comes on says something but not everything.
+static func groupings() -> Array[PlayData]:
+	var out: Array[PlayData] = []
+	var ace := Formations.ace()
+	out.append(_run("ace.duo", "Duo", "Ace", ace, "dive", 1, "duo", "Double teams inside, with a tight end at each end of the line."))
+	out.append(_run("ace.outside_zone", "Outside Zone", "Ace", ace, "stretch", 4, "outside_zone", "Stretch it to the right and cut when there is a crease."))
+	out.append(_throw("ace.y_corner", "Y Corner", "Ace", ace, {"X": "in_10", "H": "flat", "Z": "go", "Y": "corner", "RB": "pass_block"}, "The tight end to the corner behind a deep route."))
+	out.append(_after_a_fake(_throw("ace.pa_crossers", "PA Crossers", "Ace", ace, {"X": "comeback", "H": "crosser", "Z": "curl", "Y": "drag", "RB": "pass_block"}, "Fake the run and send both tight ends across.")))
+
+	var eye := Formations.i_form()
+	out.append(_run("i_form.iso", "Iso", "I-Form", eye, "dive", 2, "iso", "The lead back takes the linebacker in the hole."))
+	out.append(_run("i_form.power", "Power", "I-Form", eye, "dive", 3, "power", "The lead back kicks out the end and a guard pulls through."))
+	out.append(_throw("i_form.fullback_flat", "Fullback Flat", "I-Form", eye, {"X": "go", "H": "flat", "Z": "curl", "Y": "crosser", "RB": "pass_block"}, "Clear out the left side and slip the lead back into the flat."))
+	out.append(_after_a_fake(_throw("i_form.pa_seam", "PA Seam", "I-Form", eye, {"X": "fat_post", "H": "pass_block", "Z": "comeback", "Y": "go", "RB": "pass_block"}, "Fake it up the middle with the lead back staying in, and throw over the top.")))
+
+	var wide := Formations.spread()
+	out.append(_run("spread.spread_zone", "Spread Zone", "Spread", wide, "zone", 1, "inside_zone", "Hand it off inside with the defense spread out."))
+	out.append(_run("spread.draw", "Draw", "Spread", wide, "dive", 1, "draw", "Show a pass, then give it to the back.", "draw"))
+	out.append(_throw("spread.slot_cross", "Slot Cross", "Spread", wide, {"X": "in_10", "H": "drag", "Z": "fat_post", "Y": "drag", "RB": "swing_left"}, "The two slots cross underneath, one off the other."))
+	out.append(_throw("spread.levels", "Levels", "Spread", wide, {"X": "in_10", "H": "in_5", "Z": "curl", "Y": "out_5", "RB": "bump"}, "Two crossing at different depths on the left."))
+	return out
+
+
+static func _run(id: String, name: String, formation: String, f: Dictionary, track: String, gap: int, blocks: String, blurb: String, type: String = "handoff") -> PlayData:
+	var p := RunPlays.build(name, formation, f, RunPlays._spec(type, "RB", track, gap, blocks, {}, {}, {}, f))
+	p.id = id
+	p.blurb = blurb
+	return p
+
+
+static func _throw(id: String, name: String, formation: String, f: Dictionary, routes: Dictionary, blurb: String) -> PlayData:
+	var p := custom_pass(name, formation, f, routes)
+	p.id = id
+	p.blurb = blurb
+	return p
+
+
+## The same pass off a fake handoff to the back, who slips out to the flat after it.
+static func _after_a_fake(p: PlayData) -> PlayData:
+	p.play_action = true
+	p.qb_drop = -7.6
+	p.assign["QB"] = {"type": "qb_pa", "mesh": Vector2(0.5, -3.8), "fake": 1.0}
+	p.assign["RB"] = Routes.absolute([Vector2(0.5, -3.6), Vector2(2.4, -1.3), Vector2(9.0, 2.0)], false, 4)
+	return p
 
 
 ## The plays the game started with.

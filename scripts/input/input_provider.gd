@@ -72,9 +72,15 @@ func show_art_held() -> bool:
 func ratings_held() -> bool:
 	return false
 
-## {} or {"index": receiver button, "power": 0..1} (low = lob, high = bullet).
+## {} or {"index": receiver button, "power": 0..1} (low = lob, high = bullet),
+## with "style" if he picked one, and "height" (FC.HIGH or LOW) if he put it there.
 func throw_request(_g: FootballMatch) -> Dictionary:
 	return {}
+
+## Where a pass thrown now would be put: FC.LEVEL, HIGH or LOW. It only counts
+## where the match lets him choose (FootballMatch.may_place).
+func pass_height() -> int:
+	return FC.LEVEL
 
 func throw_away_pressed() -> bool:
 	return false
@@ -87,6 +93,10 @@ func carrier_move() -> int:
 ## y = upfield, length 0..1. He keeps his eyes downfield and his feet set.
 func pocket_vector() -> Vector2:
 	return Vector2.ZERO
+
+## False when there is no right stick to do it with: a person at the keyboard.
+func has_right_stick() -> bool:
+	return true
 
 ## A flick of the right stick this tick, as a direction, else zero. A passer
 ## sidesteps that way; a defender throws himself that way at the runner.
@@ -139,10 +149,6 @@ func fair_catch_pressed() -> bool:
 
 ## With a kick in his own end zone: down on one knee.
 func knee_pressed() -> bool:
-	return false
-
-## Rushing a kick: jump with his hands up.
-func block_jump_pressed() -> bool:
 	return false
 
 

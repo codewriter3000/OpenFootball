@@ -27,17 +27,19 @@ const TOO_LATE := 2.3            # seconds after the snap from which the holder 
 const SET_OFF := 0.95            # seconds before the cover on a kickoff is on its way
 const FREE_AT := 10.0            # yards a kickoff has to go before the kicking side may have it
 
-## Getting a hand on it. The ball has to be near enough and low enough: what a
-## man can reach is his arms, his jump, and a stretch for how good he is at it.
-const BLOCK_NEAR := 0.62
-const BLOCK_REACH := 2.8
-const BLOCK_JUMP := 0.9
-const BLOCK_TIME := 0.75         # after this it is over everybody
-const BLOCK_CHANCE := 0.6
-const PUNT_BLOCK := 0.5          # as a share of that for a punt, which is on its way up at once
-const TIMED_BLOCK := 0.9         # for a person who got there and is in the air as it goes by
-const FOOT_TIME := 0.12          # a punt can be smothered this soon after it leaves the foot,
-const FOOT_NEAR := 0.9           # by a man this near
+## Getting a hand on it. It is luck: any kick somebody is rushing can be
+## blocked, and none of them often. What makes it likelier is a rusher who is
+## clearly better than the man in front of him, and most of all one with
+## nobody in front of him.
+const BLOCK_LUCK := {"punt": 0.003, "goal": 0.005}       # the chance with nobody outmatched,
+const BLOCK_CLEAR := 8.0         # a rusher this many rating points better than his blocker is a mismatch,
+const BLOCK_STEP := {"punt": 0.0008, "goal": 0.0005}     # and each point past that is worth this much more
+const BLOCK_EDGE := 30.0         # but no more points than this, for any one man
+const BLOCK_FREE := 38.0         # how many points better it counts as if nobody has him
+const BLOCK_MOST := 0.25
+const BLOCK_ROOM := 7.0          # yards from the ball's way out: a man further off is not rushing it
+const BLOCK_ARMS := 2.7          # how high he gets his hands,
+const BLOCK_PACE := 24.0         # and how fast the ball gets to them, in yards a second
 
 ## Fielding it.
 const HANDS := 1.15              # yards from the returner a ball can be caught at,
@@ -76,7 +78,6 @@ var fair_t := 0.0                # and this long ago
 var from := Vector3.ZERO         # where it was kicked
 var away_t := 0.0                # seconds since then
 var distance := 0.0              # a try at goal: yards from the kick to the posts
-var jumper: Player = null        # a person has sent this man up to block it
 var blocked_by: Player = null
 var touched := false             # the receiving side has touched it: anybody may have it
 var muffed := false
@@ -85,6 +86,8 @@ var verdict := ""                # a try at goal: "good", "wide" or "short"
 var fielded := NAN               # yard line it was picked up at, in the kicking side's yards
 var hang := 0.0
 var ending := ""                 # how it finished: see PlayResult.ending
+var _hand: Player = null         # it is on its way into this man's hands,
+var _hand_at := 0.0              # and gets there this long after it was kicked
 var _swing := -1.0
 var _keep: Array = [0.0, 0.0]
 var _bounces := 0
@@ -176,8 +179,7 @@ func difficulty() -> float:
 func power_needed() -> float:
 	if not at_goal():
 		return -1.0
-	var at := spot()
-	return KickResolver.power_for(kicker.data, Vector2(at.x, at.z - POSTS_Z).length(), how == "drop")
+	return KickResolver.power_in(kicker.data, spot(), yaw() - aim, how == "drop", g.wind.push())
 
 
 func turn(by: float, dt: float) -> void:
@@ -254,11 +256,15 @@ func _kick() -> void:
 		var out := KickResolver.long_kick(kicker.data, how, from, hit, meter.power, miss)
 		v = out["vel"]
 		_keep = out["keep"]
-	g.ball.kick(from, v)
-	g.ball.keep = lerpf(_keep[0], _keep[1], g.rng.randf())
 	stage = Stage.AWAY
 	away_t = 0.0
 	_was = from
+	_hand = _who_blocks()
+	if _hand != null:
+		_into_his_hands(_hand)
+		return
+	g.ball.kick(from, v, g.wind.push())
+	g.ball.keep = lerpf(_keep[0], _keep[1], g.rng.randf())
 	g._note("%s kicked: power %.2f, off by %.2f, coming down at %s" % [how, meter.power, miss, g.ball.land_point])
 	g.kicked.emit()
 	if not at_goal():
@@ -344,7 +350,9 @@ func _steered() -> bool:
 func _step_away(dt: float) -> void:
 	away_t += dt
 	var ball := g.ball
-	if away_t < BLOCK_TIME and not g.play.teed and _blocked():
+	if _hand != null:
+		if away_t >= _hand_at:
+			_blocked()
 		return
 	if at_goal():
 		_watch_posts()
@@ -388,31 +396,81 @@ func _bounce() -> void:
 	ball.land_point = ball.falls_at(0.13)["at"]
 
 
-## Whether somebody gets a hand on it on its way over the line.
-func _blocked() -> bool:
-	var ball := g.ball
+## The men who could block this kick, and by how many rating points past an
+## even match each has the better of whoever is on him: [Player, points].
+func mismatches() -> Array:
+	var out: Array = []
+	if g.play.teed or g.play.free:
+		return out
 	for d: Player in g.defense:
-		if d.act != Player.Act.FREE or ball.checked.has(d):
+		var job: Dictionary = g.def_play.assign.get(d.role, {}) if g.def_play != null else {}
+		if job.get("type", "") != "rush" or d.act != Player.Act.FREE:
 			continue
-		var at_foot := is_punt() and how != "rugby" and away_t < FOOT_TIME      # he throws himself in front of it
-		if FieldGeo.hdist(d.position, ball.position) > (FOOT_NEAR if at_foot else BLOCK_NEAR):
+		if d.position.z > from.z + 1.0 or absf(d.position.x - from.x) > BLOCK_ROOM:
 			continue
-		var up := (FOOT_NEAR if at_foot else 0.0) + BLOCK_REACH + BLOCK_JUMP * maxf(d.jump_lift(), pow(g.rng.randf(), 2.0) if d != jumper else 0.0)
-		if ball.position.y > up:
-			continue
-		ball.checked[d] = true
-		var sure := BLOCK_CHANCE * (PUNT_BLOCK if is_punt() else 1.0)
-		if d == jumper and d.jump_lift() > 0.0:
-			sure = TIMED_BLOCK
-		if g.rng.randf() > sure:
-			continue
-		blocked_by = d
-		g._note("%s blocks it" % d.role)
-		d.play_timed("swat", 0.4)
-		var out := Vector3(g.rng.randf_range(-3.5, 3.5), g.rng.randf_range(1.5, 4.0), g.rng.randf_range(1.0, 6.0))
-		_come_loose(ball.position, out)
-		return true
-	return false
+		out.append([d, clampf(_better(d) - BLOCK_CLEAR, 0.0, BLOCK_EDGE)])
+	return out
+
+
+## How much better a rusher is than the man in front of him.
+func _better(d: Player) -> float:
+	var o := d.engaged_with
+	if o == null:
+		for p: Player in g.offense:
+			if p.block_target == d and p.act == Player.Act.FREE:
+				o = p
+	if o == null:
+		return BLOCK_FREE
+	# Men who are not linemen have not been taught to do it, but they are strong.
+	return BlockSystem.pass_skill(d) - maxf(o.data.pass_block, o.data.strength - 8.0)
+
+
+## The chance that this kick is blocked, for the men rushing it.
+func block_chance(men: Array) -> float:
+	if men.is_empty():
+		return 0.0
+	var what := "punt" if is_punt() else "goal"
+	var c: float = BLOCK_LUCK[what]
+	for m: Array in men:
+		c += float(m[1]) * float(BLOCK_STEP[what])
+	return minf(c, BLOCK_MOST)
+
+
+## Rolls for it as the ball leaves the foot: the man who blocks it, or null.
+## The bigger a man's mismatch the likelier it is him.
+func _who_blocks() -> Player:
+	var men := mismatches()
+	if g.rng.randf() >= block_chance(men):
+		return null
+	var total := 0.0
+	for m: Array in men:
+		total += 1.0 + float(m[1])
+	var r := g.rng.randf() * total
+	for m: Array in men:
+		r -= 1.0 + float(m[1])
+		if r <= 0.0:
+			return m[0]
+	return men[-1][0]
+
+
+## Off the foot and straight into a man's hands.
+func _into_his_hands(d: Player) -> void:
+	var up := Vector3(0.0, BLOCK_ARMS, 0.0)
+	_hand_at = maxf(from.distance_to(d.position + up) / BLOCK_PACE, 0.05)
+	var at := d.position + Steering.flat(d.vel) * _hand_at + up
+	var v := (at - from) / _hand_at
+	v.y += 0.5 * FC.GRAVITY * _hand_at
+	d.play_timed("swat", _hand_at + 0.35)
+	d.start_jump("swat")
+	g.ball.kick(from, v)
+	g.kicked.emit()
+
+
+func _blocked() -> void:
+	blocked_by = _hand
+	_hand = null
+	g._note("%s blocks it" % blocked_by.role)
+	_come_loose(g.ball.position, Vector3(g.rng.randf_range(-3.5, 3.5), g.rng.randf_range(1.5, 4.0), g.rng.randf_range(1.0, 6.0)))
 
 
 ## The ball is anybody's.

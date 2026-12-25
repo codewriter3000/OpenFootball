@@ -1,4 +1,4 @@
-class_name DogFightDrill
+class_name PassProtectionDrill
 extends Drill
 ## One-on-one pass rush: a blocker, a rusher, and a dummy where the
 ## quarterback would be standing.
@@ -23,8 +23,8 @@ var _dice := RandomNumberGenerator.new()    # of its own: how he does it must no
 
 
 func _init() -> void:
-	id = "dog_fight"
-	title = "Dog fight"
+	id = "pass_protection"
+	title = "Pass Protection"
 	about = "One pass rusher against one blocker. The dummy stands where the quarterback would. The rusher has to get to it before time runs out; the blocker has to see that he does not."
 	variants = [
 		{"id": "rusher", "name": "Pass rusher", "defense": true,

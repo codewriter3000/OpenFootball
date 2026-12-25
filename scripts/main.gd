@@ -5,9 +5,11 @@ extends Node3D
 ## Options after `--` on the command line:
 ##   --mode=M          skip the menu: practice, 1p, 2p, franchise or trainer
 ##   --drill=ID        with --mode=trainer, go straight to a drill: oklahoma,
-##                     pass_defense, qb_passing, pocket, dog_fight or db_break
+##                     pursuit, pass_defense, defending_seams, db_break,
+##                     jump_ball (Dogfight), pass_protection, pocket, qb_passing,
+##                     field_goals, coffin_corner or wacky_kicks
 ##   --side=ID         and the side to play it from: carrier or defender, man or
-##                     zone, rusher or blocker
+##                     zone, rusher or blocker, place or drop
 ##   --level=N         and how hard: 1, 2 or 3
 ##   --quarter=N       quarter length in seconds (full games)
 ##   --team=N          which team player one takes: 0 or 1

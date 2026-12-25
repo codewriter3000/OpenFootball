@@ -193,6 +193,7 @@ const ROLE_POS := {
 	"DE1": "DE", "DE2": "DE", "DT1": "DT", "DT2": "DT",
 	"WLB": "LB", "MLB": "LB", "SLB": "LB", "CB1": "CB", "CB2": "CB", "FS": "S", "SS": "S",
 	"K": "K",
+	"RB2": "RB", "TE2": "TE", "WR4": "WR",      # and the men who come on for another grouping
 }
 
 

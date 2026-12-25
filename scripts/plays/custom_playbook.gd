@@ -1047,7 +1047,10 @@ func _source(e: Dictionary, version: int, own: Array[Dictionary], formations_key
 	var said: Variant = e.get("in")
 	if version >= VERSION and said is String and said in SRCS:
 		return said
-	return source_of(e["formation"], own, built[formations_key])
+	var names: Array = built[formations_key]
+	if version < VERSION and formations_key == "formations":
+		names = names.filter(func(n: String) -> bool: return n not in Formations.LATER)
+	return source_of(e["formation"], own, names)
 
 
 ## Why something already in a file cannot keep its name, or "". Only what

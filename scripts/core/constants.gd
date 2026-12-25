@@ -36,6 +36,11 @@ const LOB := 0
 const TOUCH := 1
 const BULLET := 2
 
+# And where it is put: at his chest, up where he has to go and get it, or down by his knees
+const LEVEL := 0
+const HIGH := 1
+const LOW := -1
+
 # How a receiver goes for the ball
 const CATCH_NONE := 0
 const CATCH_AGGRESSIVE := 1      # goes up for it: wins in a crowd, lands flat-footed

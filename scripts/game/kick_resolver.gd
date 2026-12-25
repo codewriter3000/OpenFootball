@@ -98,6 +98,53 @@ static func long_kick(k: PlayerData, how: String, from: Vector3, yaw: float, pow
 		(land.x - from.x) / hang, (land.y - from.y) / hang + 0.5 * FC.GRAVITY * hang, (land.z - from.z) / hang)}
 
 
+## Where a try at goal leaves `from` at `vel` crosses the line of the posts with
+## the wind pushing it: x along the bar and y off the ground. One that comes
+## down or is blown to a stop before it gets there is under the ground.
+static func crosses(from: Vector3, vel: Vector3, push: Vector3) -> Vector2:
+	var far := from.z + FC.GOAL_Z + FC.END_DEPTH      # yards to the posts
+	var pace := -vel.z
+	var gain := -push.z
+	var t := far / maxf(pace, 0.01)
+	if absf(gain) > 0.0001:
+		var under := pace * pace + 2.0 * gain * far
+		if under < 0.0:
+			return Vector2(from.x, -1.0)
+		t = (sqrt(under) - pace) / gain
+	return Vector2(from.x + vel.x * t + 0.5 * push.x * t * t, from.y + vel.y * t - 0.5 * FC.GRAVITY * t * t)
+
+
+## The power a try at goal needs with the wind behind it or against it. What
+## the wind does across the kick is for whoever is aiming to see to.
+static func power_in(k: PlayerData, from: Vector3, yaw: float, drop: bool, push: Vector3) -> float:
+	var way := line_of(yaw)
+	var along := way * push.dot(way)
+	var plain := power_for(k, Vector2(from.x, from.z + FC.GOAL_Z + FC.END_DEPTH).length(), drop)
+	if along.length() < 0.001:
+		return plain
+	var low := plain - 0.8
+	var high := plain + 0.8
+	for i in 14:
+		var mid := (low + high) * 0.5
+		if crosses(from, place_kick(k, from, yaw, mid, 0.0, drop), along).y >= BAR_HEIGHT + POST_THICK:
+			high = mid
+		else:
+			low = mid
+	return high
+
+
+## How far off the middle of the posts, in radians, a try at goal has to be
+## aimed for the wind to bring it back there.
+static func allow_for(k: PlayerData, from: Vector3, power: float, drop: bool, push: Vector3) -> float:
+	var far := from.z + FC.GOAL_Z + FC.END_DEPTH
+	var straight := atan2(-from.x, far)
+	var off := 0.0
+	for i in 5:
+		var at := crosses(from, place_kick(k, from, straight + off, power, 0.0, drop), push)
+		off -= atan2(at.x, far) * cos(straight) * cos(straight)
+	return off
+
+
 ## A ball crossing the plane of the posts at `x`, `y`: "good", "wide", "short",
 ## or "post" or "bar" when it hits one.
 static func at_the_posts(x: float, y: float) -> String:

@@ -33,6 +33,7 @@ const OPEN_TO := [3.3, 3.9, 4.5]         # and this
 const QUICK := [25, 18, 10]              # and how much better than himself the quarterback is
 const COVER := [-4, 2, 8]
 const LIMIT := 8.0
+const STAY := 0.8                        # yards behind the line that he is held at
 const SPOT_Y := -6.0
 const NEAR := 2.4                        # a rusher who came this close and did not get him was avoided
 
@@ -49,10 +50,10 @@ var _to := -1
 func _init() -> void:
 	id = "pocket"
 	title = "QB pocket awareness"
-	about = "Rushers come at you from every side, one after another, and nobody blocks them. You have to hold the ball for three seconds. The receivers run a different concept every time, all of them covered until one comes open. Look at the routes before the snap, then watch the rush and the field together."
+	about = "Rushers come at you from every side, one after another, and nobody blocks them. You have to hold the ball for three seconds. The receivers run a different concept every time, all of them covered until one comes open. Look at the routes before the snap, then watch the rush and the field together. There is no scrambling: your feet are on the right stick."
 	variants = [{"id": "passer", "name": "Quarterback", "defense": false,
-		"goal": "Stay on your feet for three seconds, find the man who comes open, and hit him. Small steps to move off the spot, and a sidestep away from the man who is about to get you.",
-		"controls": [["Before the snap: see the routes (hold)", "routes"], ["Snap", "snap"], ["Step in the pocket", "pocket_step"], ["Sidestep", "flick"], ["Escape", "move"], ["Throw", "throw"], ["Throw it away", "away"]]}]
+		"goal": "Stay on your feet for three seconds, find the man who comes open, and hit him. Small steps on the right stick to move off the spot, and a flick of it to sidestep the man who is about to get you. You cannot run.",
+		"controls": [["Before the snap: see the routes (hold)", "routes"], ["Snap", "snap"], ["Move in the pocket", "pocket_walk"], ["Sidestep", "flick"], ["Throw", "throw"], ["Throw it away", "away"]]}]
 
 
 func has_routes() -> bool:
@@ -61,6 +62,10 @@ func has_routes() -> bool:
 
 func auto_catch() -> bool:
 	return true
+
+
+func scrambles() -> bool:
+	return false
 
 
 func may_throw(g: DrillMatch) -> bool:
@@ -158,6 +163,14 @@ func go(g: DrillMatch) -> void:
 	g.to_passer()
 
 
+## He stays behind the line, whatever he does with his feet.
+func blocks(g: DrillMatch, _dt: float) -> void:
+	if g.phase == FootballMatch.Phase.QB and g.qb.position.z < g.los_z + STAY:
+		g.qb.position.z = g.los_z + STAY
+		g.qb.vel.z = maxf(g.qb.vel.z, 0.0)
+		g.qb.want_vel.z = maxf(g.qb.want_vel.z, 0.0)
+
+
 func before(g: DrillMatch, _dt: float) -> void:
 	for i in _start.size():
 		var d: Player = g.def_by_role[FC.DL_ROLES[i]]
@@ -180,10 +193,7 @@ func after(g: DrillMatch, _dt: float) -> void:
 		_thrown_at = g.time
 		_to = g.receivers.find(g.ball.target) if g.ball.target != null else -1
 	if g.phase == FootballMatch.Phase.CARRIER:
-		if g.pass_caught:
-			g.finish(_result(g, "complete"))
-		else:
-			g.finish(DrillRep.loss(_lived(g) * 0.5, "YOU LEFT THE POCKET", "The rush is beaten with small steps: stay behind the line and throw", _stats(g)))
+		g.finish(_result(g, "complete"))
 	elif g.time > LIMIT and _thrown_at < 0.0:
 		g.finish(DrillRep.loss(_lived(g), "HELD IT TOO LONG", "%s was open from %.1f seconds" % [_name(g, open_man), open_at], _stats(g)))
 

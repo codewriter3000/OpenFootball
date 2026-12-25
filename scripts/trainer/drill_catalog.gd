@@ -5,9 +5,12 @@ extends RefCounted
 ## A fresh one of each.
 static func all() -> Array[Drill]:
 	var out: Array[Drill] = [
-		OklahomaDrill.new(), PassDefenseDrill.new(), QbPassingDrill.new(),
-		PocketDrill.new(), DogFightDrill.new(), DbBreakDrill.new(),
-		FieldGoalDrill.new(), CoffinCornerDrill.new(),
+		OklahomaDrill.new(), PursuitDrill.new(),
+		PassDefenseDrill.new(), DefendingSeamsDrill.new(),
+		DbBreakDrill.new(), DogfightDrill.new(),
+		PassProtectionDrill.new(), PocketDrill.new(),
+		QbPassingDrill.new(), FieldGoalDrill.new(),
+		CoffinCornerDrill.new(), WackyKicksDrill.new(),
 	]
 	return out
 

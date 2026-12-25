@@ -41,7 +41,12 @@ func _ready() -> void:
 	_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_root)
-	if not game.drill.on_defense():
+	if game.drill.jumps():
+		var jump := JumpPrompt.new()
+		jump.game = game
+		jump.camera = camera
+		_root.add_child(jump)
+	elif not game.drill.on_defense():
 		var icons := ReceiverIcons.new()
 		icons.game = game
 		icons.camera = camera

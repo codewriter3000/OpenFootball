@@ -11,6 +11,7 @@ const GREEN := Color(0.30, 0.85, 0.42)
 const PALE := Color(0.95, 0.80, 0.30)
 const RED := Color(0.95, 0.30, 0.26)
 const SIDE := 44.0               # how far in from the right: the kicker is in the middle
+const ARROW := 21.0              # the wind's, from end to end when it blows as hard as it ever does in a game
 const BACK := Color(0.03, 0.05, 0.09, 0.82)
 
 var game: FootballMatch
@@ -98,11 +99,45 @@ func _draw() -> void:
 		col = GREEN if m.verdict() == "PERFECT" else (PALE if m.verdict() == "GOOD" else RED)
 	_text(Vector2(along.position.x, o.y + 62.0), prompt(k), 28, col)
 	_text(Vector2(along.position.x, o.y + 90.0), _line(k), 15, Color(1, 1, 1, 0.8))
+	_draw_wind(Vector2(along.end.x - 26.0, o.y + 24.0))
+
+
+## Which way it is blowing as this person sees the field, and how hard.
+func _draw_wind(at: Vector2) -> void:
+	var w := game.wind
+	draw_circle(at, 25.0, Color(1, 1, 1, 0.08))
+	draw_arc(at, 25.0, 0.0, TAU, 40, Color(1, 1, 1, 0.35), 1.5, true)
+	var font := ThemeDB.fallback_font
+	var text := "Calm" if w.is_still() else "%d mph" % int(round(w.mph))
+	var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	_text(at + Vector2(-34.0 - wide, 5.0), text, 15, Color.WHITE)
+	_text(at + Vector2(-34.0 - wide, -11.0), "WIND", 11, Color(1, 1, 1, 0.65))
+	if w.is_still():
+		return
+	var way := screen_way(w.toward, get_viewport().get_camera_3d())
+	var half := ARROW * clampf(w.mph / Wind.MOST, 0.45, 1.0)
+	var tip := at + way * half
+	var side := way.orthogonal()
+	var col := GREEN if w.mph < 8.0 else (PALE if w.mph <= Wind.MOST else RED)
+	draw_line(at - way * half, tip - way * 6.0, col, 4.0, true)
+	draw_colored_polygon(PackedVector2Array([tip, tip - way * 11.0 + side * 8.0, tip - way * 11.0 - side * 8.0]), col)
+
+
+## The way something heading `toward` on the field (0 upfield, positive to the
+## right) goes across a screen seen from `cam`, with away from it as up.
+static func screen_way(toward: float, cam: Camera3D) -> Vector2:
+	var way := KickResolver.line_of(toward)
+	if cam == null:
+		return Vector2(way.x, way.z)
+	var right := Steering.flat(cam.global_basis.x).normalized()
+	return Vector2(way.dot(right), -way.dot(Vector3.UP.cross(right))).normalized()
 
 
 ## What is being kicked, in one line.
 func _line(k: KickPlay) -> String:
 	if k.at_goal():
+		if game is DrillMatch and (game as DrillMatch).drill is FieldGoalDrill:
+			return "%d yards: past the white line" % ((game as DrillMatch).drill as FieldGoalDrill).yards
 		return "%d yards: past the white line" % int(floor(KickResolver.kick_length(game.drive.ball_on, game.play.free) + 0.5))
 	var off := rad_to_deg(k.yaw())
 	return "straight" if absf(off) < 1.0 else "%d degrees %s" % [int(round(absf(off))), "right" if off > 0.0 else "left"]

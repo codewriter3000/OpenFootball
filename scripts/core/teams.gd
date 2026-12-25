@@ -23,6 +23,7 @@ const ARCH := {
 	"RB": {"speed": 87, "accel": 92, "agility": 90, "strength": 74, "awareness": 80, "catching": 72, "break_tackle": 84, "pass_block": 58, "run_block": 50, "route_running": 76},
 	"WR": {"speed": 92, "accel": 91, "agility": 90, "strength": 60, "awareness": 82, "catching": 90, "break_tackle": 66, "run_block": 50, "route_running": 88},
 	"SLOT": {"speed": 91, "accel": 92, "agility": 93, "strength": 56, "awareness": 82, "catching": 87, "break_tackle": 68, "run_block": 46, "route_running": 88},
+	"FB": {"speed": 82, "accel": 86, "agility": 80, "strength": 82, "awareness": 80, "catching": 70, "break_tackle": 78, "pass_block": 68, "run_block": 74, "route_running": 66},
 	"TE": {"speed": 77, "accel": 81, "agility": 75, "strength": 80, "awareness": 80, "catching": 83, "break_tackle": 76, "pass_block": 68, "run_block": 74, "route_running": 80},
 	"OL": {"speed": 56, "accel": 66, "agility": 56, "strength": 90, "awareness": 80, "pass_block": 85, "run_block": 85, "footwork": 82},
 	"DE": {"speed": 64, "accel": 86, "agility": 72, "strength": 84, "awareness": 78, "tackle": 80, "pass_rush": 85, "man_coverage": 35, "zone_coverage": 35, "footwork": 85},
@@ -39,6 +40,7 @@ const ROLE_ARCH := {
 	"DE1": "DE", "DE2": "DE", "DT1": "DT", "DT2": "DT",
 	"WLB": "LB", "MLB": "LB", "SLB": "LB", "CB1": "CB", "CB2": "CB", "FS": "S", "SS": "S",
 	"K": "K",
+	"RB2": "FB", "TE2": "TE", "WR4": "SLOT",
 }
 
 const ROLE_NUMBER := {
@@ -47,6 +49,7 @@ const ROLE_NUMBER := {
 	"DE1": 94, "DT1": 97, "DT2": 92, "DE2": 91,
 	"WLB": 52, "MLB": 54, "SLB": 58, "CB1": 24, "CB2": 21, "FS": 31, "SS": 43,
 	"K": 3,
+	"RB2": 44, "TE2": 88, "WR4": 17,
 }
 
 ## Ratings that came later. They are drawn from a stream of their own, so the
@@ -98,6 +101,11 @@ static func _fill_rest(t: TeamData, rng: RandomNumberGenerator) -> void:
 		if not t.roster.has(role):
 			roles.append(role)
 	_fill(t, roles, extra)
+	# And the men who come on for a play now and then, from dice of their own.
+	var more := RandomNumberGenerator.new()
+	more.seed = hash([rng.seed, t.abbr, "bench"])
+	for place: String in Personnel.BENCH:
+		t.bench[place] = make_player(place, more)
 
 
 static func _fill(t: TeamData, roles: Array, rng: RandomNumberGenerator) -> void:

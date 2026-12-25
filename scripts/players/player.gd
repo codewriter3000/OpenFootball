@@ -9,12 +9,13 @@ enum Move { NONE, JUKE_L, JUKE_R, SPIN, TRUCK, DIVE, SIDESTEP }
 
 const MOVE_TIME := {
 	Move.JUKE_L: 0.34, Move.JUKE_R: 0.34, Move.SPIN: 0.46, Move.TRUCK: 0.5, Move.DIVE: 0.38,
-	Move.SIDESTEP: 0.25,
+	Move.SIDESTEP: 0.28,
 }
 const MOVE_COOLDOWN := {
 	Move.JUKE_L: 0.85, Move.JUKE_R: 0.85, Move.SPIN: 1.2, Move.TRUCK: 1.0, Move.DIVE: 9.0,
-	Move.SIDESTEP: 0.8,
+	Move.SIDESTEP: 0.7,
 }
+const DODGE_TIME := 0.55         # seconds from the start of a sidestep that a rusher has to reach for him
 const STAND_REACH := 2.6          # how high he can get his hands, in yards
 const JUMP_REACH := 3.2
 const JUMP_TIME := 0.5
@@ -73,6 +74,7 @@ var move: int = Move.NONE
 var move_t := 0.0
 var move_cd := 0.0
 var move_dir := Vector3.ZERO      # which way a sidestep goes
+var dodge_left := 0.0             # and how long the man it was away from is still off balance
 var tackle_cd := 0.0
 var lunge_t := 0.0                # a user's dive tackle in progress
 var lunge_cd := 0.0
@@ -86,6 +88,7 @@ var gather := 1.0                 # the share of his top speed he can hold while
 var land_slow := 1.0              # what is left of his speed when he comes down from a jump
 var strafing := false             # square to the ball, shuffling
 var reading := false              # a passer set in the pocket, going through his reads
+var quick_feet := false          # he is on small steps in the pocket: they are quick for all that
 var heeded := Vector3.ZERO        # the velocity he is acting on: `want_vel`, a moment late in a cut
 var turn_t := 0.0                 # how long he has been asked to go another way
 var cuts := 0                     # how many times he has cut on this play
@@ -133,7 +136,7 @@ func setup(p_data: PlayerData, p_role: String, offense: bool, p_team: TeamData, 
 static func bulk_of(p_role: String) -> float:
 	if p_role in FC.OL_ROLES or p_role in ["DT1", "DT2"]:
 		return 1.22
-	return 1.1 if p_role in ["DE1", "DE2", "Y", "WLB", "MLB", "SLB"] else 1.0
+	return 1.1 if p_role in ["DE1", "DE2", "Y", "TE2", "RB2", "WLB", "MLB", "SLB"] else 1.0
 
 
 ## Puts a different man in this spot (the kicker coming on for the quarterback).
@@ -244,6 +247,8 @@ func reset_for_play(pos: Vector3, face: float, p_stance: String) -> void:
 	chipped_t = 0.0
 	rocked = false
 	reading = false
+	quick_feet = false
+	dodge_left = 0.0
 	look_yaw = 0.0
 	look_body = 0.0
 	has_ball = false
@@ -335,6 +340,7 @@ func start_move(mv: int, dir: Vector3 = Vector3.ZERO) -> void:
 		if d.length() < 0.1:
 			return
 		move_dir = d.normalized()
+		dodge_left = DODGE_TIME
 	move = mv
 	move_t = MOVE_TIME[mv]
 	move_cd = MOVE_COOLDOWN[mv]
@@ -468,6 +474,7 @@ func evading() -> bool:
 
 func integrate(dt: float) -> void:
 	move_cd = maxf(0.0, move_cd - dt)
+	dodge_left = maxf(0.0, dodge_left - dt)
 	tackle_cd = maxf(0.0, tackle_cd - dt)
 	block_cd = maxf(0.0, block_cd - dt)
 	chipped_t = maxf(0.0, chipped_t - dt)
@@ -549,7 +556,7 @@ func _integrate_free(dt: float) -> void:
 	# to go (quicker with agility) and loses pace in the cut. From a crawl,
 	# or when asked to reverse, he simply brakes and accelerates.
 	var rate := accel_rate()
-	if reading:
+	if reading and not quick_feet:
 		rate *= READ_QUICK
 	var sp := vel.length()
 	var tl := target.length()
@@ -582,7 +589,7 @@ func _integrate_free(dt: float) -> void:
 		position.x += side * (4.5 + data.agility * 0.03) * clampf(move_t / total, 0.0, 1.0) * dt
 	elif move == Move.SIDESTEP:
 		var hop: float = MOVE_TIME[move]
-		position += move_dir * (10.5 + data.agility * 0.03) * clampf(move_t / hop, 0.0, 1.0) * dt
+		position += move_dir * (12.0 + data.agility * 0.03) * clampf(move_t / hop, 0.0, 1.0) * dt
 
 	var fd := look_dir if timed_anim == "break_up" and timed_left > 0.0 else face_dir
 	if fd.length_squared() < 0.01 and vel.length() > 0.7:

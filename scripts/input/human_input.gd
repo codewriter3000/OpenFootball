@@ -9,7 +9,8 @@ extends InputProvider
 ##
 ## Passing: tap a receiver's button for a lob, hold it for a bullet, anything
 ## in between is a touch pass. The ball leaves on release, or as soon as the
-## button has been held long enough to be a bullet.
+## button has been held long enough to be a bullet. Where the match allows it,
+## holding the high or the low button as it leaves puts it up high or down low.
 ##
 ## The right stick is for small, quick things: held, the passer walks about
 ## the pocket; flicked, he sidesteps, or on defense throws himself at the
@@ -244,11 +245,16 @@ func throw_request(g: FootballMatch) -> Dictionary:
 			if not Input.is_action_pressed(action):
 				var style := style_for_hold(_hold[i])
 				_hold[i] = -1.0
-				return {"index": i, "power": 0.2 if style == FC.LOB else 0.7, "style": style}
+				return {"index": i, "power": 0.2 if style == FC.LOB else 0.7, "style": style, "height": pass_height()}
 			if _hold[i] >= PassTuning.bullet_from:
 				_hold[i] = -1.0
-				return {"index": i, "power": 1.0, "style": FC.BULLET}
+				return {"index": i, "power": 1.0, "style": FC.BULLET, "height": pass_height()}
 	return {}
+
+
+## Held as the ball leaves his hand. Both at once is neither.
+func pass_height() -> int:
+	return int(Input.is_action_pressed(prefix + "pass_high")) * FC.HIGH + int(Input.is_action_pressed(prefix + "pass_low")) * FC.LOW
 
 
 func throw_away_pressed() -> bool:
@@ -273,6 +279,10 @@ func carrier_move() -> int:
 
 func pocket_vector() -> Vector2:
 	return Input.get_vector(prefix + "rs_left", prefix + "rs_right", prefix + "rs_down", prefix + "rs_up")
+
+
+func has_right_stick() -> bool:
+	return using_gamepad
 
 
 func flick() -> Vector2:
@@ -323,10 +333,6 @@ func fair_catch_pressed() -> bool:
 
 func knee_pressed() -> bool:
 	return _pressed("btn_west")
-
-
-func block_jump_pressed() -> bool:
-	return _pressed("btn_north")
 
 
 # ------------------------------------------------------------------ defense

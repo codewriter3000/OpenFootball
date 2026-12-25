@@ -574,7 +574,7 @@ func _live_kick_hint(who: InputProvider, human: HumanInput) -> String:
 			var next: String = {KickMeter.Stage.WAIT: "Start the kick", KickMeter.Stage.POWER: "Set the power", KickMeter.Stage.ACCURACY: "Set the accuracy"}.get(k.meter.stage, "")
 			var line := "%s: %s" % [_g(human, "snap"), next] if next != "" else ""
 			return line + "   ·   %s: Run with it" % _g(human, "move") if k.seems.moves and next != "" else line
-		return "%s: Jump to block it   ·   %s: Switch" % [_g(human, "north"), _g(human, "east")]
+		return "%s: Switch" % _g(human, "east")
 	if game.def_input == who and k.stage == KickPlay.Stage.AWAY and not k.at_goal():
 		return "%s: Fair catch   ·   %s: Move under it   ·   %s: Switch" % [_g(human, "north"), _g(human, "move"), _g(human, "east")]
 	return ""

@@ -1,12 +1,11 @@
 class_name FieldGoalDrill
 extends KickingDrill
 ## Field goals from a different place every time: off the ground with a holder,
-## or a drop kick.
+## or a drop kick. There is nobody but the snapper, the holder and the kicker.
 
 const NEAR := [22, 32, 40]       # yards, for each level: from here
 const FAR := [38, 48, 55]        # to here
 const LEG := [12, 0, -12]        # how much better than himself the kicker is
-const PACE := [0.0, 0.58, 0.66]  # and how fast the man off the edge comes (0 = there is none)
 const MADE := 60.0               # points for one that is good,
 const CENTRED := 40.0            # and up to this many more the nearer it was to the middle
 
@@ -16,7 +15,7 @@ var yards := 30
 func _init() -> void:
 	id = "field_goals"
 	title = "Field goals"
-	about = "Ten kicks from a different spot each time. Three presses: one to start the meter, one for the power and one as the marker crosses the green. The longer the kick, the narrower the green and the quicker the marker. From Starter on somebody is coming off the edge."
+	about = "Ten kicks from a different spot each time. Three presses: one to start the meter, one for the power and one as the marker crosses the green. The longer the kick, the narrower the green and the quicker the marker. From Starter on there is a wind: an arrow by the bar shows which way it blows."
 	reps = 10
 	var controls := [["Aim (it starts out in the middle)", "move"], ["Start, power, accuracy", "snap"]]
 	variants = [
@@ -39,12 +38,12 @@ func place_ball(g: DrillMatch) -> Vector2:
 func line_up(g: DrillMatch) -> void:
 	_men(g, OffensePlaybook.field_goal() if variant == 0 else OffensePlaybook.drop_kick(), by_level(LEG))
 	g.play.moves = false
-	if by_level(PACE) > 0.0:
-		var side := -1.0 if g.rng.randf() < 0.5 else 1.0
-		var d := g.add_man("DE1", false, Vector2(side * 6.0, 0.9), "stance3")
-		var b := Rusher.new()
-		b.pace = by_level(PACE)
-		d.brain = b
+	_blow(g, by_level(WIND))
+
+
+## The snapper is the only one on the line.
+func up_front() -> Array:
+	return ["C"]
 
 
 func call_out(g: DrillMatch) -> String:
@@ -61,7 +60,12 @@ func _judge(g: DrillMatch, end: String, _spot: Vector3) -> DrillRep:
 		return DrillRep.loss(0, "OFF THE UPRIGHT", fault(k.meter))
 	if k.verdict == "short":
 		return DrillRep.loss(0, "SHORT", "It needed more power: past the white line on the bar.")
-	return DrillRep.loss(0, "WIDE %s" % ("RIGHT" if g.ball.position.x > 0.0 else "LEFT"), fault(k.meter))
+	var right := k.crossed.x > 0.0
+	var why := fault(k.meter)
+	if k.meter.verdict() == "PERFECT" and not g.wind.is_still():
+		var blown := (g.wind.push().x > 0.0) == right
+		why = "You hit it well, and the wind took it: aim further into it." if blown else "You hit it well, and aimed too far into the wind."
+	return DrillRep.loss(0, "WIDE %s" % ("RIGHT" if right else "LEFT"), why)
 
 
 func averages() -> Array:

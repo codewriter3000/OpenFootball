@@ -32,6 +32,7 @@ func line_up(g: DrillMatch) -> void:
 	_men(g, p, by_level(LEG))
 	for role: String in ["X", "Z"]:
 		g.add_man(role, true, p.positions[role])
+	_blow(g, by_level(WIND))
 
 
 func go(g: DrillMatch) -> void:

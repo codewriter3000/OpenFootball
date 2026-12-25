@@ -13,6 +13,11 @@ const NAMES := ["lob", "touch pass", "bullet"]
 ## this many yards off, as [up to, lob, touch, bullet].
 const RANGES := [[12.0, 0.0, 0.18, 0.30], [23.0, 0.05, 0.30, 0.22], [99.0, 0.30, 0.24, 0.0]]
 
+const ALONE := 3.0           # yards: with nobody this near him it does not matter how high it is,
+const LOOSE := 2.0           # and with nobody this near him the chest will do
+const COMES_BACK := 1.0      # yards nearer the passer he will catch it than he is, if he is on his way back
+const BESIDE := 0.35         # a man less than this share in front of him or behind is beside him: either way is right
+
 enum Verdict { RIGHT, FINE, WRONG }
 
 
@@ -89,3 +94,45 @@ static func because(r: Dictionary, style: int) -> String:
 	if float(r["dist"]) < 12.0:
 		return "It is a short throw: a %s gets there sooner" % NAMES[best]
 	return "From that far off a %s is easier to run under" % NAMES[best]
+
+
+## Where a pass to `recv` ought to be put as things stand: {"best": FC.LEVEL,
+## HIGH or LOW, "near": yards to the nearest defender, "beside": he is neither
+## in front of him nor behind}. In front is between him and the passer.
+static func place(g: FootballMatch, recv: Player) -> Dictionary:
+	var near := INF
+	var rel := Vector3.ZERO
+	# A man who stops and comes back is not going to catch it where he is now.
+	var at := recv.position
+	var spot: Vector3 = g.solve_pass(recv, FC.TOUCH)["point"]
+	if FieldGeo.hdist(spot, g.qb.position) < FieldGeo.hdist(at, g.qb.position) - COMES_BACK:
+		at = spot
+	for d: Player in g.defense:
+		var off := Steering.flat(d.position - at)
+		if d.act == Player.Act.FREE and d.engaged_with == null and off.length() < near:
+			near = off.length()
+			rel = off
+	if near > ALONE:
+		return {"best": FC.LEVEL, "near": near, "beside": false}
+	var beyond := rel.dot(Steering.flat(at - g.qb.position).normalized()) / maxf(near, 0.01)
+	return {"best": FC.LOW if beyond > 0.0 else FC.HIGH, "near": near, "beside": absf(beyond) < BESIDE}
+
+
+static func judge_place(r: Dictionary, height: int) -> int:
+	if int(r["best"]) == FC.LEVEL:
+		return Verdict.RIGHT if height == FC.LEVEL else Verdict.FINE
+	if height == int(r["best"]) or (r["beside"] and height != FC.LEVEL):
+		return Verdict.RIGHT
+	return Verdict.FINE if height == FC.LEVEL and float(r["near"]) >= LOOSE else Verdict.WRONG
+
+
+## Why it ought to have been there, in a few words, or "" when he was alone.
+static func because_place(r: Dictionary, height: int) -> String:
+	if int(r["best"]) == FC.LEVEL:
+		return ""
+	var right := judge_place(r, height) == Verdict.RIGHT
+	if r["beside"]:
+		return "%s, away from the man beside him" % ("High" if height == FC.HIGH else "Low") if right else "The man was right beside him: put it high or low, not at his chest"
+	if int(r["best"]) == FC.HIGH:
+		return "High, over the man in front of him" if right else "The man was in front of him: throw it high, over his hands"
+	return "Low, where the man behind him could not reach" if right else "The man was behind him: throw it low, where only he can get it"

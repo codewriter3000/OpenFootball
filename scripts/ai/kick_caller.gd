@@ -8,6 +8,7 @@ const SPREAD_BEST := 0.112       # how far from the middle of the accuracy bar t
 const SPREAD_STEP := 0.0052      # and more for each point of accuracy short of 99
 const SPREAD_HARD := 0.8         # and more the quicker the marker goes
 const POWER_SPREAD := 0.022
+const WIND_READ := 0.18          # how far out its guess at the wind may be, as a share of it
 const LEG_ROOM := 0.12           # it hits a try at goal this much harder than it has to
 const RUGBY_KICK := 1.15         # seconds after the snap that a punter on the run kicks it,
 const RUGBY_KEEP := 7.0          # unless nobody is within this many yards of where he is going
@@ -44,6 +45,7 @@ func plan(g: FootballMatch) -> void:
 	match k.how:
 		"place", "drop":
 			power = clampf(k.power_needed() + LEG_ROOM, 0.35, 1.0)
+			aim = KickResolver.allow_for(k.kicker.data, k.spot(), power, k.how == "drop", _reads(g))
 		"punt", "rugby":
 			power = 0.92
 			_aim_punt(g, k, room)
@@ -51,7 +53,7 @@ func plan(g: FootballMatch) -> void:
 			_aim_punt(g, k, room)
 		"deep":
 			power = rng.randf_range(0.68, 0.92)
-			aim = rng.randf_range(-0.12, 0.12)
+			aim = rng.randf_range(-0.12, 0.12) - _blown(g, k)
 		"squib":
 			power = rng.randf_range(0.7, 0.92)
 			aim = rng.randf_range(-0.15, 0.15)
@@ -59,6 +61,21 @@ func plan(g: FootballMatch) -> void:
 			power = rng.randf_range(0.45, 0.8)
 			aim = rng.randf_range(-0.1, 0.1)
 	power = clampf(power + rng.randfn(0.0, POWER_SPREAD), 0.15, 1.0)
+
+
+## The wind as it takes it to be.
+func _reads(g: FootballMatch) -> Vector3:
+	return g.wind.push() * rng.randf_range(1.0 - WIND_READ, 1.0 + WIND_READ) if not g.wind.is_still() else Vector3.ZERO
+
+
+## How far round a long kick will be blown, in radians to the right.
+func _blown(g: FootballMatch, k: KickPlay) -> float:
+	if g.wind.is_still():
+		return 0.0
+	var out := KickResolver.long_kick(k.kicker.data, k.how, k.spot(), g.play.aim, power, 0.0)
+	var t: float = out["time"]
+	var far: float = Steering.flat(out["land"] - k.spot()).length()
+	return atan2(_reads(g).x * 0.5 * t * t, far)
 
 
 ## Away from the middle of the field, and with less behind it when there is
@@ -70,10 +87,13 @@ func _aim_punt(g: FootballMatch, k: KickPlay, room: float) -> void:
 	var least: float = t["far"][0]
 	var most: float = float(t["far"][1]) + (k.kicker.data.kick_power - 85) * float(t["leg"])
 	var want := from + room - 8.0
+	if not g.wind.is_still():
+		var up: float = lerpf(t["hang"][0], t["hang"][1], 0.75)
+		want -= -_reads(g).z * 0.5 * up * up
 	power = clampf((want - least) / (most - least), 0.2, 0.92)
 	var side := signf(g.ball_x) if absf(g.ball_x) > 0.5 else (1.0 if rng.randf() < 0.5 else -1.0)
 	var wide := side * 15.0 - g.ball_x
-	aim = clampf(atan2(wide, lerpf(least, most, power)), -0.4, 0.4)
+	aim = clampf(atan2(wide, lerpf(least, most, power)) - _blown(g, k), -0.55, 0.55)
 
 
 ## Which way to turn the aim this tick.

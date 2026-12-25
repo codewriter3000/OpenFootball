@@ -1,29 +1,27 @@
 class_name KickingDrill
 extends Drill
-## What the two kicking drills have in common: a line to stand behind, a snap,
-## and the match's own kick (see KickPlay).
+## What the kicking drills have in common: men to snap and hold it, and the
+## match's own kick (see KickPlay). Nobody rushes it.
 
 const LINE := ["LT", "LG", "C", "RG", "RT"]
+const WIND := [[0.0, 0.0], [3.0, 8.0], [4.0, 15.0]]    # miles an hour, between these, at each level
 const TIME := 5.0                # seconds he has to get rid of it
 
 var kicker: Player = null
 
 
-## Goes for where the ball is kicked from, at whatever pace the level has.
-class Rusher extends Brain:
-	var pace := 0.6
-
-	func tick(p: Player, g: FootballMatch, _dt: float) -> void:
-		p.face_dir = Vector3.ZERO
-		if g.phase == FootballMatch.Phase.DEAD or g.ball.state == Ball.S.KICK:
-			p.want_vel = Vector3.ZERO
-			return
-		var to := g.kicking.spot() + Vector3(0.0, 0.0, -1.2)
-		p.want_vel = Steering.arrive(p.position, to, p.top_speed() * pace, 6.0)
-
-
 func kicks() -> bool:
 	return true
+
+
+## Who is up on the line for it.
+func up_front() -> Array:
+	return LINE
+
+
+## A wind for this kick, from any side.
+func _blow(g: DrillMatch, between: Array) -> void:
+	g.wind = Wind.make(g.rng.randf_range(between[0], between[1]), g.rng.randf_range(-PI, PI))
 
 
 ## The men a kick needs, with the play it is lined up in. `leg` is how much
@@ -32,7 +30,7 @@ func _men(g: DrillMatch, play: PlayData, leg: int) -> void:
 	g.play = play
 	g.called = play
 	g.def_play = DefPlayData.new()
-	for role: String in LINE:
+	for role: String in up_front():
 		g.add_man(role, true, play.positions[role], "stance3")
 	var foot := "RB" if play.unit == "fg" else "QB"
 	if play.unit == "fg":
@@ -68,11 +66,9 @@ func after(g: DrillMatch, _dt: float) -> void:
 func whistle(g: DrillMatch, how: String, spot: Vector3) -> DrillRep:
 	var k := g.kicking
 	if how != "kick":
-		return DrillRep.loss(0, "NEVER KICKED", "They got to you first.")
+		return DrillRep.loss(0, "NEVER KICKED", "The ball has to be off your foot.")
 	var end := k.ending
 	k.stage = KickPlay.Stage.DONE
-	if k.blocked_by != null:
-		return DrillRep.loss(0, "BLOCKED", "It took too long. Be quicker with the meter.")
 	return _judge(g, end, spot)
 
 

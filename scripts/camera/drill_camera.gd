@@ -1,7 +1,10 @@
 class_name DrillCamera
 extends GameCamera
-## The game's camera, told by the drill where to look from. It always looks
-## the way it does in a game, so that the stick means the same in both.
+## The game's camera, told by the drill where to look from. It looks the way
+## it does in a game, so that the stick means the same in both, unless the
+## drill turns it to face something and there is nobody to run about.
+
+var turn := 0.0
 
 
 func _process(dt: float) -> void:
@@ -19,5 +22,7 @@ func _process(dt: float) -> void:
 	back = lerpf(back, v["back"], w)
 	height = lerpf(height, v["height"], w)
 	ahead = lerpf(ahead, v["ahead"], w)
-	position = focus + Vector3(0.0, height, back)
-	look_at(focus + Vector3(0.0, 1.0, ahead), Vector3.UP)
+	turn = lerp_angle(turn, float(v.get("turn", 0.0)), w)
+	var round := Basis(Vector3.UP, -turn)
+	position = focus + round * Vector3(0.0, height, back)
+	look_at(focus + round * Vector3(0.0, 1.0, ahead), Vector3.UP)

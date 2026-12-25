@@ -4,6 +4,18 @@ extends RefCounted
 
 const RELEASE_HEIGHT := 2.0
 const CATCH_HEIGHT := 1.45
+const HIGH_AT := 2.9             # a high pass gets there over anybody's standing reach,
+const LOW_AT := 0.55             # and a low one below his knees
+
+
+## How high off the ground a pass put there (FC.LEVEL, HIGH or LOW) arrives.
+static func arrives_at(height: int) -> float:
+	match height:
+		FC.HIGH:
+			return HIGH_AT
+		FC.LOW:
+			return LOW_AT
+	return CATCH_HEIGHT
 
 
 ## Horizontal ball speed in yards per second for a pass style (see PassTuning).

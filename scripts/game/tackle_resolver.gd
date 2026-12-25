@@ -39,10 +39,11 @@ static func chance(c: Player, d: Player, in_pocket: bool, recent_break: bool, st
 	var rel := Steering.flat(d.position - c.position)
 	if in_pocket:
 		p = 0.94
-		# A sidestep only works if it goes away from the man coming.
-		if c.move == Player.Move.SIDESTEP and c.evading():
+		# A sidestep only works if it goes away from the man coming. It goes
+		# on working until he is by: all he can do is stick an arm out.
+		if c.dodge_left > 0.0 or (c.move == Player.Move.SIDESTEP and c.evading()):
 			if rel.length() > 0.01 and rel.normalized().dot(c.move_dir) < 0.25:
-				p *= clampf(1.0 - c.data.agility * 0.006, 0.4, 0.75)
+				p *= clampf(1.0 - c.data.agility * 0.0075, 0.28, 0.7)
 				if c.reading:
 					p *= 0.8       # set and looking, he feels it coming
 	else:

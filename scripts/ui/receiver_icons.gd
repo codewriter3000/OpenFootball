@@ -85,8 +85,14 @@ func _draw() -> void:
 		if held >= 0.0:
 			# How long the button has been down, and what letting go now throws.
 			var kind := PassTuning.style_for_hold(held * PassTuning.bullet_from)
+			var put := human.pass_height() if game.may_place() else FC.LEVEL
 			draw_arc(p, 22.0, -PI * 0.5, -PI * 0.5 + TAU * held, 32, PASS_COLORS[kind], 5.0, true)
-			_word(PASS_NAMES[kind], p + Vector2(0, -30), 13, PASS_COLORS[kind])
+			_word(pass_word(kind, put), p + Vector2(0, -30), 13, PASS_COLORS[kind])
+
+
+## "BULLET", "HIGH TOUCH", "LOW LOB".
+static func pass_word(style: int, height: int) -> String:
+	return {FC.HIGH: "HIGH ", FC.LOW: "LOW "}.get(height, "") + PASS_NAMES[style]
 
 
 ## The keep and pitch buttons: over the man who can be pitched to, or over
@@ -145,7 +151,7 @@ func _draw_catch(style: int) -> void:
 	if camera.is_position_behind(world):
 		return
 	var p := camera.unproject_position(world)
-	_word(PASS_NAMES[game.pass_style], p + Vector2(0, -44), 13, PASS_COLORS[game.pass_style])
+	_word(pass_word(game.pass_style, game.ball.height), p + Vector2(0, -44), 13, PASS_COLORS[game.pass_style])
 	for n in CATCHES.size():
 		var c: Array = CATCHES[n]
 		var at := p + Vector2((n - 1) * 46.0, 0)

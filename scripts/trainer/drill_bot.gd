@@ -5,9 +5,15 @@ extends BotInput
 ## them `react` seconds late; one that is `idle` starts the reps and does
 ## nothing else.
 
+const BRINGS_ROUND := 9.0    # radians a second
+
 var react := 0.25
 var idle := false
+var dodge_at := 1.4          # how near it lets a rusher come before it steps out of his way
+var walk_at := 5.0           # and how near before it starts to move off the spot
 var fooled := 0.0            # how often it goes for a fake in the break drill
+var rounds := true           # it brings the stick round to change its mind, and does not throw it across
+var always_put := 99         # throwing: every pass goes here (FC.LEVEL, HIGH or LOW), or 99 to read it
 
 var _shed := false
 var _strafe := false
@@ -18,6 +24,8 @@ var _pocket := Vector2.ZERO
 var _seen: Array = []        # [time, position of the man it watches]
 var _tap_t := 0.0
 var _bites := false
+var _way := Vector3.ZERO     # where its stick is, while it brings it round
+var _dt := 0.0
 var _off := 0.0              # how far out it is with a sidestep this rep, in yards
 
 
@@ -67,7 +75,7 @@ func _line_up_kick(m: DrillMatch) -> void:
 	k.plan(m)
 	k.err *= 0.45 + react
 	if m.drill.id != "coffin_corner":
-		return
+		return                   # it reads the wind as the computer's kicker does
 	# Out of bounds a few yards short of the goal line, on the nearer side.
 	var side := 1.0 if m.ball_x > 0.0 else -1.0
 	var from := m.kicking.spot()
@@ -80,6 +88,7 @@ func _line_up_kick(m: DrillMatch) -> void:
 func reset() -> void:
 	super()
 	_seen.clear()
+	_way = Vector3.ZERO
 	_tap_t = 0.0
 	_bites = rng.randf() < fooled
 	_off = rng.randf_range(-1.0, 1.0) * react
@@ -98,6 +107,7 @@ func tick(g: FootballMatch, dt: float) -> void:
 	_tackle = FC.TACKLE_NONE
 	_flicked = Vector2.ZERO
 	_pocket = Vector2.ZERO
+	_dt = dt
 	var m := g as DrillMatch
 	if m != null and m.kicking != null and not idle:
 		_line_up_kick(m)
@@ -110,7 +120,7 @@ func tick(g: FootballMatch, dt: float) -> void:
 				_get_him(m, m.rb)
 			elif m.phase == FootballMatch.Phase.CARRIER:
 				_carrier(m, dt)
-		"dog_fight":
+		"pass_protection":
 			if m.drill.on_defense():
 				_rush_passer(m)
 			else:
@@ -123,10 +133,28 @@ func tick(g: FootballMatch, dt: float) -> void:
 			_hang_in(m)
 		"db_break":
 			_read_him(m)
+		"defending_seams":
+			_read_seams(m)
+		"pursuit":
+			_run_him_down(m)
+		"jump_ball":
+			_go_up(m)
 
 
 func _to(way: Vector3) -> void:
 	_mv = Vector2(way.x, -way.z).limit_length(1.0)
+
+
+## The same with a man at speed under it: the stick comes round to `way` over a
+## moment, unless this one throws it straight there.
+func _bend(way: Vector3) -> void:
+	way = Steering.flat(way)
+	if way.length() < 0.05:
+		return
+	if rounds and _way.length() > 0.5:
+		way = _way.normalized().rotated(Vector3.UP, clampf(_way.signed_angle_to(way, Vector3.UP), -BRINGS_ROUND * _dt, BRINGS_ROUND * _dt))
+	_way = way.normalized()
+	_to(_way)
 
 
 ## Where somebody was `react` seconds ago.
@@ -145,6 +173,64 @@ func _get_him(g: DrillMatch, c: Player) -> void:
 		_tap()
 	elif FieldGeo.hdist(c.position, g.me.position) < 1.5:
 		_tackle = FC.TACKLE_CONSERVATIVE
+
+
+## In the middle until it sees his head turn, and then to whoever he is looking
+## at, a little ahead of him.
+func _read_seams(g: DrillMatch) -> void:
+	var d: DefendingSeamsDrill = g.drill
+	var at := -1
+	for l: Array in d.looks:
+		if g.time >= float(l[0]) + react:
+			at = l[1]
+	if at < 0:
+		return
+	var r: Player = g.receivers[at]
+	_sprint = true
+	if g.ball.state == Ball.S.PASS and FieldGeo.hdist(g.me.position, g.ball.land_point) < 3.5 and CatchPlan.gets_to(g.me, g.ball) < 0.33:
+		_on_ball = FC.PLAY_SWAT
+		return
+	var to := r.position + r.vel * 1.1
+	if g.ball.state == Ball.S.PASS and at == d.target and g.ball.t > react:
+		var cut := CatchResolver.cut_off(g.me, g.ball)
+		to = cut["point"] if not cut.is_empty() else g.ball.land_point
+	var way := Steering.flat(to - g.me.position)
+	if way.length() > 0.4:
+		_bend(way)
+
+
+## To where he will be when it gets there, going by where it last saw him. A
+## man running wide is going to turn up the field, so it stays in front of that.
+func _run_him_down(g: DrillMatch) -> void:
+	var c := g.ball.holder
+	if c == null or (c == g.qb and g.phase != FootballMatch.Phase.CARRIER):
+		return
+	var at := _saw(g, c) + c.vel * react * 0.7
+	var going := c.vel
+	going.z = minf(going.z, -c.top_speed() * 0.45)
+	var pace := g.me.top_speed() * 0.92
+	var to := at
+	for i in range(1, 40):
+		var t := i * 0.08
+		to = at + going * t
+		if FieldGeo.hdist(to, g.me.position) <= pace * t:
+			break
+	_to(Steering.flat(to - g.me.position).normalized())
+	_sprint = true
+	if FieldGeo.hdist(c.position, g.me.position) < 1.6:
+		_tackle = FC.TACKLE_CONSERVATIVE
+
+
+## Under it, and up when it is time, a little out by how quick it is.
+func _go_up(g: DrillMatch) -> void:
+	var d: DogfightDrill = g.drill
+	if g.time < react:
+		return
+	var way := Steering.flat(d.lands - g.me.position)
+	_sprint = way.length() > 1.0
+	_to(way * 2.0)
+	if d.due(g) <= DogfightDrill.JUMP_LEAD + _off * 0.4:
+		_catch = FC.CATCH_AGGRESSIVE
 
 
 func _tap() -> void:
@@ -201,23 +287,36 @@ func _cover(g: DrillMatch) -> void:
 	_to(Steering.flat(at - g.me.position) * 1.5)
 
 
+## Finds the man whose defender has lost him, `react` seconds behind what is
+## going on, and throws to him. With time nearly up it throws to whoever has
+## the most room.
 func _pass(g: DrillMatch) -> void:
 	if g.phase != FootballMatch.Phase.QB:
 		return
 	var d: QbPassingDrill = g.drill
-	var r: Player = g.receivers[d.target]
-	var rr := r.brain as RouteRunner
-	var last := rr.points.size() - 1
-	var broke := rr.idx >= last if last > 0 else g.time > 1.1
-	if broke and _tap_t < -90.0:
-		_tap_t = react
-	elif not broke:
-		_tap_t = -99.0
-	elif _tap_t <= 0.0:
-		var best := int(PassRead.read(g, r)["best"])
-		if rng.randf() < react * 0.7:
-			best = rng.randi() % 3
-		_throw = {"index": d.target, "power": 0.7, "style": best}
+	var room := {}
+	for i: int in [d.target, d.covered]:
+		var r: Player = g.receivers[i]
+		var near := INF
+		for x: Player in g.defense:
+			near = minf(near, FieldGeo.hdist(r.position, x.position))
+		room[i] = near
+	_seen.append([g.time, room])
+	while _seen.size() > 1 and float(_seen[1][0]) <= g.time - react:
+		_seen.pop_front()
+	var saw: Dictionary = _seen[0][1]
+	var best: int = d.target if float(saw[d.target]) >= float(saw[d.covered]) else d.covered
+	# Until the breaks a gap is only the cushion they line up with, and a man
+	# who stops needs longer to get back to where the ball will be.
+	if d.broke_at() < 0.0 or g.time < d.broke_at() + maxf(react, 0.9 if d.route in d.STOPS else 0.35) or (float(saw[best]) < float(d.by_level(d.WINDOW)) and g.time < d.limit() - 0.25):
+		return
+	var style := int(PassRead.read(g, g.receivers[best])["best"])
+	if rng.randf() < react * 0.7:
+		style = rng.randi() % 3
+	var put := int(PassRead.place(g, g.receivers[best])["best"])
+	if rng.randf() < react * 0.7:
+		put = rng.randi_range(-1, 1)
+	_throw = {"index": best, "power": 0.7, "style": style, "height": put if always_put == 99 else always_put}
 
 
 func _hang_in(g: DrillMatch) -> void:
@@ -225,7 +324,7 @@ func _hang_in(g: DrillMatch) -> void:
 		return
 	var d: PocketDrill = g.drill
 	var near: Player = null
-	var nd := 5.0
+	var nd := walk_at
 	for x: Player in g.defense:
 		if x.act != Player.Act.FREE or x.brain is DrillBrains.Buster or x.vel.length() < 1.0:
 			continue
@@ -240,7 +339,7 @@ func _hang_in(g: DrillMatch) -> void:
 		if side.dot(g.me.position - Vector3(0.0, 0.0, g.los_z + 6.0)) > 0.0:
 			side = -side
 		_pocket = Vector2(side.x, -side.z)
-		if g.me.move_cd <= 0.0 and nd < 1.4 + _off:
+		if g.me.move_cd <= 0.0 and nd < dodge_at + _off:
 			_flicked = _pocket
 	if g.time >= maxf(d.open_at + 0.45, PocketDrill.HOLD) + react:
 		_throw = {"index": d.open_man, "power": 0.7, "style": FC.BULLET}
@@ -258,7 +357,11 @@ func _read_him(g: DrillMatch) -> void:
 				from = l[0] + react
 				to = l[2]
 				break
-	if g.time < from:
+	if d.bit != "":
+		# It has been had. It sees that once he turns, and goes back for the real one.
+		if g.time >= d.look_at + react:
+			to = d.target
+	elif g.time < from:
 		_mv = Vector2(0, 1)
 		return
 	var r: Player = g.receivers[to]
@@ -272,4 +375,7 @@ func _read_him(g: DrillMatch) -> void:
 		var front := r.position + Steering.flat(g.qb.position - r.position).normalized() * 1.0
 		var way := Steering.flat(front - g.me.position)
 		if way.length() > 0.4:
-			_to(way * 2.0)
+			if d.bit != "" or _bites:
+				_bend(way)
+			else:
+				_to(way * 2.0)

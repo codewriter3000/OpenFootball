@@ -54,6 +54,7 @@ var sub := 0                   # how far through a stage that takes several pres
 var off_pick: PlayData = null  # the cards the two players called
 var def_pick: DefPlayData = null
 var _walked := 0
+var _cycled := false             # the next-formation button has been seen to work
 var _confirms := 0
 
 
@@ -357,8 +358,11 @@ func _process(dt: float) -> bool:
 			var pd := _panel(def)
 			match sub:
 				0:
-					if stage_t > 0.3:
-						_expect(_on_card(po) == "Singleback" and pd.selected == 1, "the next-formation button should step the offense's cursor round to Singleback (on %s; the defense's at %d)" % [_on_card(po), pd.selected])
+					if stage_t > 0.3 and not _cycled:
+						_cycled = true
+						_expect(_on_card(po) == "Ace" and pd.selected == 1, "the next-formation button should step the offense's cursor on to Ace (on %s; the defense's at %d)" % [_on_card(po), pd.selected])
+					elif _cycled and _walk(off, "Singleback", "cycle"):
+						_expect(pd.selected == 1, "going round the formations moved the defense's cursor")
 						_press(off, "confirm")
 						_step()
 				1:
@@ -578,15 +582,20 @@ func _process(dt: float) -> bool:
 				_plays_before = game.play_log.size()
 				_press(def, "confirm")
 				_confirms = 0
-				_next("defense confirmed on its new play")
+				_next("defense tried to call its new play before the offense had called")
 		23:  # The offense calls whatever its cursor leads to: a formation opens first.
 			if stage_t > 0.4:
-				if game.pending_play != null or game.state != FootballMatch.State.PLAY_CALL:
+				if game.state != FootballMatch.State.PLAY_CALL:
 					_next("both players confirmed")
+				elif game.pending_play != null:
+					_expect(_panel(def).look().contains("PERSONNEL"), "the defense is not told who the offense sent on (%s)" % _panel(def).look())
+					_press(def, "confirm")
+					_next("offense called; the defense sees %s and confirms" % _panel(def).look())
 				elif _confirms >= 4:
 					_fail("the offense could not call a play with the confirm button")
 					_next("gave up")
 				else:
+					_expect(game.pending_def == null, "the defense called before the offense had")
 					_confirms += 1
 					stage_t = 0.0
 					_press(off, "confirm")

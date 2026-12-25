@@ -61,6 +61,22 @@ func sheds() -> bool:
 	return false
 
 
+## True where there is a ball in the air to go up for, and he has to be shown when.
+func jumps() -> bool:
+	return false
+
+
+## True where the passer chooses to put it high or low as well.
+func places() -> bool:
+	return false
+
+
+## False where the quarterback has to stay in the pocket: nothing but his small
+## steps and his sidestep moves him.
+func scrambles() -> bool:
+	return true
+
+
 ## True where the ball is kicked, and there is a meter to show.
 func kicks() -> bool:
 	return false
@@ -172,6 +188,8 @@ func props(_g: DrillMatch) -> Array[Dictionary]:
 	return []
 
 
-## Where the camera looks from: {"focus", "back", "height", "ahead"} (see GameCamera).
+## Where the camera looks from: {"focus", "back", "height", "ahead"} (see
+## GameCamera), and "turn": radians to the right of upfield, for one that does
+## not look straight up the field.
 func view(g: DrillMatch) -> Dictionary:
 	return {"focus": Vector3(g.ball_x, 0.0, g.los_z), "back": 18.0, "height": 9.0, "ahead": -6.0}

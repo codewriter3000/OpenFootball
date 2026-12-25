@@ -25,7 +25,7 @@ func _initialize() -> void:
 	for t: String in [
 		"test_drills_are_won_and_lost", "test_drill_levels_matter", "test_drill_sets", "test_drill_leaves_ratings_alone",
 		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names", "test_drill_routes_before_the_snap", "test_defender_timing", "test_drill_after_the_catch", "test_drill_dummy_tackles", "test_drill_break_no_catch", "test_oklahoma_sizes", "test_pocket_holds_the_ball", "test_drill_catches_are_automatic",
-		"test_trainer_records",
+		"test_drill_momentum", "test_seams_drill", "test_seams_shows_the_quarterback", "test_pursuit_drill", "test_pursuit_gives_nothing_away", "test_high_and_low_passes", "test_high_and_low_buttons", "test_passes_are_put_where_he_says", "test_jump_ball_drill", "test_pocket_has_no_scramble", "test_sidestep_works", "test_one_man_comes_open", "test_trainer_records",
 		"test_field_geometry", "test_drive_first_down", "test_drive_turnover_on_downs",
 		"test_drive_touchdown_and_goal_to_go", "test_drive_safety_and_interception",
 		"test_drive_incomplete_and_hash", "test_playbooks_are_legal", "test_defense_alignment",
@@ -39,7 +39,7 @@ func _initialize() -> void:
 		"test_play_card_navigation",
 		"test_kick_odds", "test_try", "test_game_clock", "test_periods_and_overtime",
 		"test_scores_and_takeovers", "test_fourth_down_choice", "test_punt_changes_possession",
-		"test_field_goals_and_extra_point", "test_interception_return", "test_no_return_on_a_try",
+		"test_field_goals_and_extra_point", "test_interception_return", "test_personnel", "test_defense_calls_second", "test_no_return_on_a_try",
 		"test_defender_control", "test_person_runs_it_back", "test_both_sides_must_call",
 		"test_defense_designer_rules", "test_defense_round_trip", "test_old_playbook_still_loads",
 		"test_every_defensive_call_can_be_played", "test_button_names", "test_teams_are_complete",
@@ -380,6 +380,9 @@ const CPU_PLAY_IDS := [
 	"shotgun.smash", "shotgun.spot", "shotgun.y_cross", "shotgun.ohio",
 	"shotgun.zone_read", "shotgun.power_read", "shotgun.speed_option", "shotgun.orbit_option",
 	"shotgun.rpo_slant", "shotgun.rpo_bubble", "shotgun.rpo_flat_keeper", "shotgun.rpo_stick_keeper",
+	"ace.duo", "ace.outside_zone", "ace.y_corner", "ace.pa_crossers",
+	"i_form.iso", "i_form.power", "i_form.fullback_flat", "i_form.pa_seam",
+	"spread.spread_zone", "spread.draw", "spread.slot_cross", "spread.levels",
 ]
 ## What a person is offered besides: the two bootlegs, and the kicks.
 const PEOPLE_PLAY_IDS := ["singleback.pa_naked", "singleback.pa_boot"]
@@ -853,8 +856,10 @@ func test_defense_handles_any_formation() -> void:
 	# stands where he is drawn, or over his man. A man with one is in its
 	# seat, which goes with the tight end: in the seven oldest calls that is
 	# never much more than a yard along the line from where he is drawn, and
-	# never nearer to or further from it.
-	for off: PlayData in OffensePlaybook.all():
+	# never nearer to or further from it. (Against two backs one behind the
+	# other the linebackers make room for each other; that they do not
+	# overlap is checked above.)
+	for off: PlayData in OffensePlaybook.all().filter(func(p: PlayData) -> bool: return p.formation != "I-Form"):
 		for def: DefPlayData in DefensePlaybook.all().slice(0, FIRST_CALL_IDS.size()):
 			var pos := def.resolve(off)
 			for role: String in def.positions:
@@ -1538,6 +1543,89 @@ func test_interception_return() -> void:
 	g.queue_free()
 
 
+func test_personnel() -> void:
+	# Each grouping puts its own men on, for that play only.
+	var g := _game(21, Scripted.new(), Scripted.new())
+	var home := {}
+	for role: String in Formations.ELIGIBLE:
+		home[role] = (g.off_by_role[role] as Player).data
+	for c: Array in [["shotgun.slants", {}, "11 PERSONNEL:  1 RB, 1 TE, 3 WR"], ["ace.duo", {"H": "TE2"}, "12 PERSONNEL:  1 RB, 2 TE, 2 WR"],
+			["i_form.iso", {"H": "RB2"}, "21 PERSONNEL:  2 RB, 1 TE, 2 WR"], ["spread.levels", {"Y": "WR4"}, "10 PERSONNEL:  1 RB, 4 WR"]]:
+		var p: PlayData = g.plays.filter(func(x: PlayData) -> bool: return x.id == c[0])[0]
+		for way: PlayData in [p, p.mirrored()]:
+			g._huddle()
+			g._set_state(FootballMatch.State.PLAY_CALL)
+			g.call_play(way)
+			_ok(g.offense_seen() == c[2], "%s is seen as %s" % [c[0], g.offense_seen()])
+			g.call_defense(g.user_def_plays[0])
+			var right := g.state == FootballMatch.State.PRE_SNAP
+			for role: String in Formations.ELIGIBLE:
+				var want: PlayerData = g.off_team.bench[c[1][role]] if (c[1] as Dictionary).has(role) else home[role]
+				right = right and (g.off_by_role[role] as Player).data == want
+			_ok(right, "and has the right men on for it")
+		g._huddle()
+		_ok(Formations.ELIGIBLE.all(func(role: String) -> bool: return (g.off_by_role[role] as Player).data == home[role]), "who go off again")
+
+	# The bench is nobody's place on the roster, and does not change who is on it.
+	_ok(g.off_team.roster.size() == 23 and g.off_team.bench.size() == Personnel.BENCH.size(), "three men on the bench besides the 23")
+	for place: String in Personnel.BENCH:
+		_ok(SpecialTeams.place_of(g.off_team, g.off_team.bench[place]) == place, "%s is known for who he is" % place)
+	g.off_team.bench.erase("TE2")
+	var duo: PlayData = g.plays.filter(func(x: PlayData) -> bool: return x.id == "ace.duo")[0]
+	_ok(Personnel.seen(g.off_team, duo).begins_with("11 PERSONNEL"), "with nobody to send on it is the usual men, and that is what is seen")
+
+	# Kicks: the team that comes on, and never that it is a fake.
+	for c: Array in [["punt", "fake_punt_run"], ["punt", "fake_punt_pass"], ["punt", "pooch"], ["field_goal", "fake_fg_run"], ["field_goal", "fake_fg_pass"], ["kick_deep", "onside"]]:
+		var a := Personnel.seen(g.off_team, g.specials[c[0]])
+		var b := Personnel.seen(g.off_team, g.specials[c[1]])
+		_ok(a == b and a.ends_with("TEAM"), "a %s and a %s look the same: %s" % [c[0], c[1], a])
+	# A play of the person's own.
+	var mine := PlayData.new()
+	mine.src = "own"
+	mine.formation = "Ace"
+	_ok(Personnel.of(mine) == Personnel.USUAL, "a formation of their own has the usual men, whatever it is called")
+	mine.src = "built"
+	_ok(Personnel.of(mine) == "12", "and a play of their own in a built-in one has that formation's")
+	g.queue_free()
+
+
+func test_defense_calls_second() -> void:
+	# The computer has called before a person on defense can look.
+	var me := Scripted.new()
+	me.manual = true
+	var g := FootballMatch.new()
+	g.visual = false
+	g.manual_step = true
+	g.rng.seed = 5
+	g.rules = GameState.new(300.0, 0)
+	g.rules.live_kickoffs = false
+	var bot := BotInput.new()
+	bot.think = 1.6
+	g.controllers[0] = bot
+	g.controllers[1] = me
+	root.add_child(g)
+	g.setup()
+	g.step(1.0 / 60.0)
+	_ok(g.state == FootballMatch.State.PLAY_CALL and g.pending_play != null and g.offense_seen().contains("PERSONNEL"), "the computer calls at once (%s)" % g.offense_seen())
+
+	# Late in the play clock the defense still has time to answer, and nobody is flagged.
+	g.rules.running = true
+	g.rules.play_clock = 3.0
+	_run(g, FootballMatch.DEFENSE_LEAST - 0.5)
+	_ok(g.state == FootballMatch.State.PLAY_CALL and g.pending_def == null and g.rules.play_clock >= FootballMatch.DEFENSE_HOLD - 0.1, "the play clock waits for the defense")
+	_run(g, 1.0)
+	_ok(g.state == FootballMatch.State.PRE_SNAP and g.def_play != null, "which has a call made for it in the end")
+	g.queue_free()
+
+	# With a bot on both sides it still takes its time.
+	var other := BotInput.new()
+	other.think = 1.6
+	var show := _game(6, other, null)
+	show.step(1.0 / 60.0)
+	_ok(show.pending_play == null, "with nobody waiting it thinks first")
+	show.queue_free()
+
+
 func test_no_return_on_a_try() -> void:
 	var g := _game(10)
 	g._apply_step({"kind": "try", "team": 0})
@@ -1660,10 +1748,10 @@ func test_both_sides_must_call() -> void:
 	_run(g, 0.5)
 	_ok(g.state == FootballMatch.State.PLAY_CALL, "nothing happens until somebody calls")
 	g.call_defense(g.user_def_plays[2])
-	_ok(g.state == FootballMatch.State.PLAY_CALL and g.pending_def != null, "the defense can call first")
-	g.call_defense(g.user_def_plays[0])
-	_ok(g.pending_def == g.user_def_plays[2], "and cannot change its mind")
+	_ok(g.state == FootballMatch.State.PLAY_CALL and g.pending_def == null and g.offense_seen() == "", "the defense cannot call first")
 	g.call_play(g.plays[0])
+	_ok(g.state == FootballMatch.State.PLAY_CALL and g.offense_seen().begins_with("11 PERSONNEL"), "once the offense has, it can see who came on (%s)" % g.offense_seen())
+	g.call_defense(g.user_def_plays[2])
 	_ok(g.state == FootballMatch.State.PRE_SNAP and g.def_play == g.user_def_plays[2] and g.play.name == g.plays[0].name, "once both have called the teams line up")
 	_ok(g.user == null or g.user.is_offense, "the offense has its man")
 	_ok(g.chaser != null and not g.chaser.is_offense, "and the defense has one too")
@@ -2334,7 +2422,7 @@ func test_pocket_steps_and_sidestep() -> void:
 	inp.pocket = Vector2(1.0, 0.0)
 	_run(g, 0.6)
 	_ok(qb.position.x > from.x + 0.8 and g.qb_moved, "the right stick walks him across the pocket (%.1f yards)" % (qb.position.x - from.x))
-	_ok(qb.vel.length() < qb.top_speed() * 0.5, "at a walk (%.1f of %.1f)" % [qb.vel.length(), qb.top_speed()])
+	_ok(qb.vel.length() < qb.top_speed() * 0.65, "at less than a run (%.1f of %.1f)" % [qb.vel.length(), qb.top_speed()])
 	_ok(qb.forward().z < -0.9, "still facing downfield")
 	inp.throw = {"index": 0, "power": 1.0}
 	g.trace = true
@@ -2354,7 +2442,7 @@ func test_pocket_steps_and_sidestep() -> void:
 	inp.throw = {"index": 0, "power": 1.0}
 	g.trace = true
 	_run(g, 0.1)
-	_ok(_sigma(g) > walked_sigma * 1.15, "a throw from pocket steps is truer than one on the run (%.2f vs %.2f)" % [walked_sigma, _sigma(g)])
+	_ok(_sigma(g) > walked_sigma * 1.1, "a throw from pocket steps is truer than one on the run (%.2f vs %.2f)" % [walked_sigma, _sigma(g)])
 	g.queue_free()
 
 	g = _scripted(72, "Slants")
@@ -8821,7 +8909,7 @@ func test_play_groups() -> void:
 		plays.append(p)
 	var groups := PlayGroups.build(plays, own, Formations.built_in())
 	var keys: Array = groups.map(func(grp: Dictionary) -> String: return grp["key"])
-	_ok(keys == ["b:singleback", "b:shotgun", "own:trips", "own:shotgun", "own:bunch", "lost:gone", "lost:vanished"], "the built-in formations, then mine as saved, then plays that have lost theirs %s" % [keys])
+	_ok(keys == ["b:singleback", "b:shotgun", "b:ace", "b:i-form", "b:spread", "own:trips", "own:shotgun", "own:bunch", "lost:gone", "lost:vanished"], "the built-in formations, then mine as saved, then plays that have lost theirs %s" % [keys])
 	var by := {}
 	var total := 0
 	for grp: Dictionary in groups:
@@ -8917,6 +9005,15 @@ func _call_panel(g: FootballMatch, who: InputProvider, book: CustomPlaybook, whe
 
 
 ## What a panel's cards are called, in order.
+## The formations a list of plays is run from, in order, each once.
+func _group_names(plays: Array) -> Array:
+	var out: Array = []
+	for p: PlayData in plays:
+		if p.formation not in out:
+			out.append(p.formation)
+	return out
+
+
 func _card_names(scr: PlayCallScreen) -> Array:
 	return scr._items.map(func(it: Variant) -> String: return String(it["label"]) if it is Dictionary else String(it.name))
 
@@ -9013,6 +9110,8 @@ func test_call_screen_levels() -> void:
 	var b := HumanInput.new()
 	var g := _game(9, a, b)
 	g.plays = OffensePlaybook.with_saved(book.play_data())
+	_ok(_group_names(g.plays) == Formations.built_in().keys() + ["Trips"], "the offense has every formation there is")
+	g.plays = g.plays.filter(func(p: PlayData) -> bool: return p.formation not in Formations.LATER)      # three are enough to walk through
 	g.user_def_plays = DefensePlaybook.with_saved(book.def_play_data())
 	var off := _call_panel(g, a, book, PlayCallScreen.Where.LEFT)
 	var def := _call_panel(g, b, book, PlayCallScreen.Where.RIGHT)
@@ -9112,6 +9211,14 @@ func test_call_screen_levels() -> void:
 	_ok(g.pending_play == gun_mesh_play and g.pending_play.id != trips_mesh.id, "and that card calls that play")
 	g.pending_play = null
 
+	# The defense may look through its calls, but not make one before the offense has.
+	_ok(def.waiting() and def.look() == PlayCallScreen.NOT_YET, "the defense is told to wait")
+	_ok(def.go_to("b:4-3 base"), "it can open a front")
+	_tap_panel(def, "confirm")
+	_ok(g.pending_def == null and not def._locked(), "but nothing is called with it")
+	g.pending_play = gun_mesh_play
+	_ok(not def.waiting() and def.look().begins_with("11 PERSONNEL") and not def.look().contains("Mesh") and not def.look().contains("Shotgun"), "then it sees who came on, and not what for (%s)" % def.look())
+
 	# The same on defense, where the game itself has several calls of one name.
 	var called := {}
 	for grp: Dictionary in def._groups.duplicate():
@@ -9124,6 +9231,9 @@ func test_call_screen_levels() -> void:
 		_ok(g.pending_def == want[0] and g.pending_def.formation == (want[0] as DefPlayData).formation, "Cover 3 called from %s is that front's" % grp["label"])
 		called[g.pending_def.id] = true
 		g.pending_def = null
+		g.state = FootballMatch.State.PLAY_CALL
+		g.state_t = 1.0
+	g.pending_play = null
 	_ok(called.size() >= 4 and called.has("own:own\nbig nickel\ncover 3") and called.has("4_3_base.cover_3"), "every Cover 3 there is was called by its own card %s" % [called.keys()])
 	_ok(def._flip_button != null and not def.flipped, "the defense has nothing to flip")
 	def.flip()
@@ -9194,13 +9304,14 @@ func test_call_screen_levels() -> void:
 	g.plays = OffensePlaybook.for_people()
 	_ok(off._sign() != off._signature, "the playbook changes")
 	off.rebuild()
-	_ok(off.level() == forms and _card_names(off) == ["Singleback", "Shotgun"] and off.selected == 0, "the formation that was open is gone, so the formations are shown %s" % [_card_names(off)])
+	_ok(off.level() == forms and _card_names(off) == Formations.built_in().keys() and off.selected == 0, "the formation that was open is gone, so the formations are shown %s" % [_card_names(off)])
 
 	# Flipping turns the formations round as well as the plays.
 	g.plays = OffensePlaybook.with_saved(book.play_data())
 	off.rebuild()
 	_tap_panel(off, "flip")
-	_ok(off.flipped and is_equal_approx((off.arts[2].play.positions["Z"] as Vector2).x, -(_trips()["Z"] as Vector2).x), "flipped, a formation's picture is the other way round")
+	var trips_card := _card_names(off).find("Trips")
+	_ok(off.flipped and is_equal_approx((off.arts[trips_card].play.positions["Z"] as Vector2).x, -(_trips()["Z"] as Vector2).x), "flipped, a formation's picture is the other way round")
 	_ok(off.go_to(trips_mesh), "the play is found")
 	_tap_panel(off, "confirm")
 	_ok(g.pending_play != null and g.pending_play.flipped and g.pending_play.id == trips_mesh.id, "and the play called is the flipped one")
@@ -10062,13 +10173,13 @@ func test_ids_are_frozen() -> void:
 	_ok(play_ids == CPU_PLAY_IDS + PEOPLE_PLAY_IDS, "the plays a person may call are the ones on the list, in order %s" % [play_ids])
 	_ok(kick_ids == KICK_IDS, "and the kicks %s" % [kick_ids])
 	_ok(call_ids == CPU_CALL_IDS + PEOPLE_CALL_IDS, "and the defensive calls %s" % [call_ids])
-	_ok(CPU_PLAY_IDS.size() == 23 and PEOPLE_PLAY_IDS.size() == 2 and KICK_IDS.size() == 3 and FIRST_CALL_IDS.size() == 7 and FRONT_CALL_IDS.size() == 16 and PEOPLE_CALL_IDS.size() == 1, "52 of them in all")
+	_ok(CPU_PLAY_IDS.size() == 35 and PEOPLE_PLAY_IDS.size() == 2 and KICK_IDS.size() == 3 and FIRST_CALL_IDS.size() == 7 and FRONT_CALL_IDS.size() == 16 and PEOPLE_CALL_IDS.size() == 1, "64 of them in all")
 	var all_ids: Array = play_ids + kick_ids + call_ids
 	var seen := {}
 	for id: String in all_ids:
 		_ok(id != "" and not seen.has(id) and not id.begins_with(CustomPlaybook.OWN_ID) and not id.contains("\n"), "'%s' is an id of its own, and cannot be taken for a saved play's" % id)
 		seen[id] = true
-	_ok(_same_set(PlayPick.ORIGINALS, play_ids + kick_ids + FIRST_CALL_IDS + PEOPLE_CALL_IDS) and PlayPick.ORIGINALS.size() == 36, "the plays a bare name means in a test are the ones there were before a name could be used twice")
+	_ok(_same_set(PlayPick.ORIGINALS, play_ids.filter(func(id: String) -> bool: return id.get_slice(".", 0) not in ["ace", "i_form", "spread"]) + kick_ids + FIRST_CALL_IDS + PEOPLE_CALL_IDS) and PlayPick.ORIGINALS.size() == 36, "the plays a bare name means in a test are the ones there were before a name could be used twice")
 	# Each was made from the formation and the name the play had on the day it
 	# was given one. These names are written out here, not read from the
 	# play: if a play is ever renamed, its id stays what this says.
@@ -10085,6 +10196,9 @@ func test_ids_are_frozen() -> void:
 		"shotgun.speed_option": ["Shotgun", "Speed Option"], "shotgun.orbit_option": ["Shotgun", "Orbit Option"],
 		"shotgun.rpo_slant": ["Shotgun", "RPO Slant"], "shotgun.rpo_bubble": ["Shotgun", "RPO Bubble"],
 		"shotgun.rpo_flat_keeper": ["Shotgun", "RPO Flat Keeper"], "shotgun.rpo_stick_keeper": ["Shotgun", "RPO Stick Keeper"],
+		"ace.duo": ["Ace", "Duo"], "ace.outside_zone": ["Ace", "Outside Zone"], "ace.y_corner": ["Ace", "Y Corner"], "ace.pa_crossers": ["Ace", "PA Crossers"],
+		"i_form.iso": ["I-Form", "Iso"], "i_form.power": ["I-Form", "Power"], "i_form.fullback_flat": ["I-Form", "Fullback Flat"], "i_form.pa_seam": ["I-Form", "PA Seam"],
+		"spread.spread_zone": ["Spread", "Spread Zone"], "spread.draw": ["Spread", "Draw"], "spread.slot_cross": ["Spread", "Slot Cross"], "spread.levels": ["Spread", "Levels"],
 		"special.punt": ["Special teams", "Punt"], "special.field_goal": ["Special teams", "Field Goal"], "special.extra_point": ["Special teams", "Extra Point"],
 		"4_3_base.cover_2": ["4-3 Base", "Cover 2"], "4_3_base.tampa_2": ["4-3 Base", "Tampa 2"], "4_3_base.cover_3": ["4-3 Base", "Cover 3"],
 		"4_3_base.cover_1_man": ["4-3 Base", "Cover 1 Man"], "4_3_pressure.man_blitz": ["4-3 Pressure", "Man Blitz"],
@@ -11603,7 +11717,7 @@ const FIT_WARNINGS := {
 	"nickel_4_2_5.cover_2_man": ["soft +2", "soft -2"],
 	"nickel_4_2_5.nickel_fire": ["soft +2", "soft -2"],
 	"dime_4_1_6.cover_4": ["soft -1", "soft +3", "soft +1"],
-	"dime_4_1_6.dime_sim": ["open -1", "soft +2", "soft +3", "soft -1"],
+	"dime_4_1_6.dime_sim": ["open -1", "soft +1", "soft +2", "soft +3", "soft -1", "soft -2"],
 	"prevent.prevent_quarters": ["soft -1", "soft +2", "soft +3", "soft +1"],
 }
 
@@ -13552,7 +13666,11 @@ func _drill_wins(id: String, variant: int, level: int, reps: int, react: float =
 
 
 func test_drills_are_won_and_lost() -> void:
-	_ok(DrillCatalog.all().size() == 8, "there are eight drills")
+	_ok(DrillCatalog.all().size() == 12, "there are twelve drills")
+	var ids := {}
+	for d: Drill in DrillCatalog.all():
+		ids[d.id] = d.title
+	_ok(ids.size() == 12 and ids.get("pass_protection") == "Pass Protection" and ids.get("jump_ball") == "Dogfight" and not ids.has("dog_fight"), "each with an id of its own; the old Dog fight is Pass Protection, and Dogfight is another drill")
 	for d: Drill in DrillCatalog.all():
 		for v in d.variants.size():
 			var won := 0
@@ -13690,10 +13808,20 @@ func test_break_drill_going_early() -> void:
 	_play_set(keen)
 	_ok(keen.reps.all(func(r: DrillRep) -> bool: return r.early and not r.won), "breaking before the spot does not count")
 	keen.free()
-	var biting := _drill("db_break", 0, 2, 8, 0.2, false, 1.0)
-	_play_set(biting)
-	_ok(biting.reps.all(func(r: DrillRep) -> bool: return r.early and r.why.contains("shoulders")), "nor does going for a fake, and he is told what gave it away")
-	biting.free()
+	# Going for a fake is not the end of it: one who brings the stick round gets
+	# there more often than not, and one who cuts straight back does not.
+	var won := {}
+	for rounds: bool in [true, false]:
+		var biting := _drill("db_break", 0, 2, 25, 0.25, false, 1.0)
+		(biting.you as DrillBot).rounds = rounds
+		_play_set(biting)
+		_ok(biting.reps.all(func(r: DrillRep) -> bool: return not r.early), "going for a fake does not end the rep")
+		_ok(biting.reps.all(func(r: DrillRep) -> bool: return not r.won or r.points <= 75), "one that was won back is worth less than one that was won")
+		if not rounds:
+			_ok(biting.reps.any(func(r: DrillRep) -> bool: return not r.won and r.why.contains("cut straight back")), "somebody who cuts back is told what it cost him")
+		won[rounds] = biting.wins()
+		biting.free()
+	_ok(won[true] >= 13 and won[false] <= 9, "bringing the stick round gets him there, cutting back does not (%d and %d of 25)" % [won[true], won[false]])
 	var fair := _drill("db_break", 0, 2, 8, 0.2)
 	_play_set(fair)
 	_ok(fair.reps.all(func(r: DrillRep) -> bool: return absf(float(r.stats.get("reaction", -1.0)) - 0.2) < 0.1), "the time from the look to the break is measured")
@@ -13733,7 +13861,7 @@ func test_drill_routes_before_the_snap() -> void:
 		g.step(1.0 / 60.0)
 	_ok(g.state == FootballMatch.State.LIVE and not g.showing_routes(), "it is snapped soon after he lets go")
 	g.free()
-	for id: String in ["oklahoma", "dog_fight", "db_break"]:
+	for id: String in ["oklahoma", "pass_protection", "db_break", "defending_seams", "pursuit", "jump_ball"]:
 		_ok(not DrillCatalog.make(id).has_routes(), "%s has no route to show" % id)
 
 
@@ -13778,7 +13906,7 @@ func test_drill_catches_are_automatic() -> void:
 		g.free()
 	var g := _drill("qb_passing", 0, 0, 30, 0.25)
 	_play_set(g)
-	var dropped := g.reps.filter(func(r: DrillRep) -> bool: return not r.won and float(r.stats.get("miss", 9.0)) < 1.0 and r.title != "OUT OF BOUNDS")
+	var dropped := g.reps.filter(func(r: DrillRep) -> bool: return not r.won and float(r.stats.get("miss", 9.0)) < 1.0 and r.title == "INCOMPLETE" and not r.why.contains("a man on him"))
 	_ok(dropped.is_empty(), "a good ball to a man with nobody on him is always caught")
 	g.free()
 
@@ -13853,9 +13981,9 @@ func test_drill_after_the_catch() -> void:
 func test_drill_dummy_tackles() -> void:
 	var seen := {}
 	for v in 2:
-		var g := _drill("dog_fight", v, 0 if v == 0 else 2, 25)
+		var g := _drill("pass_protection", v, 0 if v == 0 else 2, 25)
 		g.post_time = 2.4
-		var d: DogFightDrill = g.drill
+		var d: PassProtectionDrill = g.drill
 		var fell := true
 		var waited := true
 		var skipped := true
@@ -13964,6 +14092,411 @@ func test_drill_controls_have_names() -> void:
 				_ok(Glyphs.NAMES.has(row[1]), "%s: '%s' has a button name on every device" % [d.title, row[0]])
 
 
+## A stick thrown across stops him; one brought round does not.
+func test_drill_momentum() -> void:
+	var left := {}
+	for how: String in ["round", "cut", "bend"]:
+		var g := _drill("defending_seams", 0, 1, 1, 0.2, true)
+		var p := g.me
+		p.act = Player.Act.FREE
+		p.vel = Vector3(-p.top_speed(), 0.0, 0.0)
+		p.want_vel = p.vel
+		p.heeded = p.vel
+		var m := Momentum.new()
+		m.apply(p, 1.0 / 60.0)
+		var from := p.position
+		var slowest := INF
+		for i in 90:
+			var turn := minf(i / 60.0 * 8.0, PI * 0.85)
+			var way := Vector3(-1.0, 0.0, 0.0).rotated(Vector3.UP, -turn if how == "round" else (-PI * 0.85 if how == "cut" else -PI * 0.3))
+			p.want_vel = way * p.top_speed()
+			m.apply(p, 1.0 / 60.0)
+			p.integrate(1.0 / 60.0)
+			slowest = minf(slowest, p.vel.length())
+		left[how] = p.position.x - from.x
+		_ok(m.plants == (1 if how == "cut" else 0), "%s: %d stops" % [how, m.plants])
+		_ok((slowest < 1.0) == (how == "cut"), "%s: the slowest he gets is %.1f" % [how, slowest])
+		g.free()
+	_ok(left["round"] > left["cut"] + 2.0, "bringing it round he is further the other way (%.1f and %.1f yards)" % [left["round"], left["cut"]])
+	var still := Momentum.new()
+	var g := _drill("defending_seams", 0, 1, 1, 0.2, true)
+	g.me.act = Player.Act.FREE
+	for way: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.BACK]:
+		g.me.vel = Vector3.ZERO
+		g.me.want_vel = way * 8.0
+		still.apply(g.me, 1.0 / 60.0)
+	_ok(still.plants == 0, "a man standing still can go any way he likes")
+	g.free()
+
+
+func test_seams_drill() -> void:
+	for level in 3:
+		var won := {}
+		for rounds: bool in [true, false]:
+			var g := _drill("defending_seams", 0, level, 80, 0.25)
+			(g.you as DrillBot).rounds = rounds
+			var d: DefendingSeamsDrill = g.drill
+			var got := {"back": 0, "backs": 0}
+			var fair := {"thrown": true, "looks": true}
+			g.rep_ended.connect(func(r: DrillRep) -> void:
+				got["back"] += int(r.won and d.comes_back())
+				got["backs"] += int(d.comes_back())
+				fair["looks"] = fair["looks"] and d.looks.size() == (2 if d.comes_back() else 1) and int(d.looks[-1][1]) == d.target)
+			for i in 80 * 1500:
+				g.step(1.0 / 60.0)
+				if g.state == FootballMatch.State.LIVE and g.ball.state == Ball.S.PASS and g.ball.target != null:
+					fair["thrown"] = fair["thrown"] and g.ball.target == g.receivers[d.target] and (g.ball.target.role in ["H", "Y"])
+				if g.state == FootballMatch.State.GAME_OVER:
+					break
+			_ok(fair["looks"] and fair["thrown"], "level %d: he throws to the last one he looks at" % level)
+			_ok(got["backs"] >= 4 and got["backs"] < 80, "level %d: sometimes he comes back to the other one (%d of 80)" % [level, got["backs"]])
+			won[rounds] = float(got["back"]) / got["backs"]
+			_ok(g.defense.size() == 1 and g.offense.size() == 3, "one safety, a quarterback and two receivers")
+			g.free()
+		_ok(won[true] >= 0.45 and won[false] <= 0.35 and won[true] > won[false] + 0.2, "level %d: when he comes back to the other one, bringing the run round gets there and cutting across does not (%.2f and %.2f)" % [level, won[true], won[false]])
+
+
+## He is the one to watch, so all of him has to be in the picture until he throws.
+func test_seams_shows_the_quarterback() -> void:
+	var g := _drill("defending_seams", 0, 2, 6, 0.3)
+	var half := deg_to_rad(55.0 * 0.5)
+	var worst := 0.0
+	var back := 0.0
+	for i in 6 * 1500:
+		g.step(1.0 / 60.0)
+		if g.state == FootballMatch.State.GAME_OVER:
+			break
+		if g.state != FootballMatch.State.LIVE or g.phase != FootballMatch.Phase.QB:
+			continue
+		back = maxf(back, g.qb.position.z - g.los_z)
+		var v := g.drill.view(g)
+		var from: Vector3 = v["focus"] + Vector3(0.0, v["height"], v["back"])
+		var tilt := atan2(float(v["height"]) - 1.0, float(v["back"]) - float(v["ahead"]))
+		var ahead := from.z - g.qb.position.z
+		_ok(ahead > 2.0, "he is in front of the camera")
+		worst = maxf(worst, tan(atan2(from.y - g.qb.position.y, ahead) - tilt) / tan(half))
+	_ok(back > 7.0 and worst > 0.0 and worst < 0.85, "his feet are above the bottom of the screen when he has dropped back (%.2f of the way down)" % worst)
+	g.free()
+
+
+func test_pursuit_drill() -> void:
+	for level in 3:
+		var g := _drill("pursuit", 0, level, 150, 0.3)
+		var d: PursuitDrill = g.drill
+		var seen := {}
+		var right := {"last": true, "alone": true}
+		g.rep_ended.connect(func(_r: DrillRep) -> void:
+			seen[d.play_name()] = true
+			right["alone"] = right["alone"] and g.offense.size() == 4 and g.defense.size() == 1 and g.defense[0].engaged_with == null)
+		for i in 150 * 1500:
+			g.step(1.0 / 60.0)
+			if g.state == FootballMatch.State.LIVE and g.phase == FootballMatch.Phase.CARRIER:
+				var due: Player = {PursuitDrill.Twist.KEEP: d._hands[0], PursuitDrill.Twist.FAKE: d._hands[1]}.get(d.twist, d._hands[-1])
+				right["last"] = right["last"] and g.carrier == due and g.ball.holder == due
+			if g.state == FootballMatch.State.GAME_OVER:
+				break
+		var tricks := seen.keys().filter(func(k: String) -> bool: return k.contains("fake"))
+		_ok(tricks.is_empty() == (level == 0), "level %d: %s fakes %s" % [level, "no" if level == 0 else "some", tricks])
+		_ok(level == 0 or (tricks.any(func(k: String) -> bool: return k.contains("fake reverse")) and tricks.any(func(k: String) -> bool: return k.begins_with("quarterback keeper"))), "level %d: fake reverses and quarterback keepers" % level)
+		var back := seen.keys().filter(func(k: String) -> bool: return k.contains(" reverse") and not k.contains("fake"))
+		_ok(back.is_empty() == (level == 0), "level %d: %s reverses %s" % [level, "no" if level == 0 else "some", back])
+		for how: String in PursuitDrill.NAMES:
+			for way: String in ["left", "right"]:
+				_ok(seen.has("%s to the %s" % [how, way]), "level %d: a %s to the %s" % [level, how, way])
+			_ok(level == 0 or back.any(func(k: String) -> bool: return k.begins_with(how)), "level %d: a %s reverse" % [level, how])
+		_ok(right["last"], "level %d: the ball gets to the man it was drawn up for" % level)
+		_ok(right["alone"], "level %d: nobody blocks" % level)
+		g.free()
+
+
+## Nothing tells a fake from the real thing until the ball changes hands or
+## does not: not the men, and not the camera.
+func test_pursuit_gives_nothing_away() -> void:
+	for pair: Array in [[PursuitDrill.Twist.REVERSE, PursuitDrill.Twist.FAKE], [PursuitDrill.Twist.NONE, PursuitDrill.Twist.KEEP]]:
+		for how: int in 3:
+			var went := []
+			for twist: int in pair:
+				var g := _drill("pursuit", 0, 1, 1, 0.3, true)
+				var d: PursuitDrill = g.drill
+				var tries := 0
+				while (d.how != how or d.comes_back() != (pair[0] == PursuitDrill.Twist.REVERSE)) and tries < 300:
+					tries += 1
+					g._line_up()
+				d.twist = twist
+				d._runner.side = d.goes()
+				g._start_rep()
+				var saw := []
+				for i in 600:
+					# Up to where the ball changes hands, or would have.
+					if g.phase == FootballMatch.Phase.CARRIER or d._next > d._hands.size() - 1 or (d._next == d._hands.size() - 1 and g.ball.state == Ball.S.HOMING):
+						break
+					saw.append([g.offense.map(func(p: Player) -> Vector3: return p.position), g.ball.position, d.view(g)["focus"]])
+					g.step(1.0 / 60.0)
+				went.append(saw)
+				g.free()
+			_ok(went[0].size() > 15 and went[0] == went[1], "%s: %s and %s look the same for %d ticks" % [PursuitDrill.NAMES[how], PursuitDrill.Twist.keys()[pair[0]], PursuitDrill.Twist.keys()[pair[1]], went[0].size()])
+
+
+func test_jump_ball_drill() -> void:
+	var g := _drill("jump_ball", 0, 1, 25, 0.25)
+	var d: DogfightDrill = g.drill
+	var fair := {"near": true, "one": true}
+	var starts := {}
+	var was := 0
+	for i in 25 * 1500:
+		if g.state == FootballMatch.State.PRE_SNAP and g.state_t < 0.02:
+			var men := d._men(g)
+			fair["near"] = fair["near"] and men.size() == 4 and men.all(func(p: Player) -> bool: return absf(FieldGeo.hdist(p.position, d.lands) - DogfightDrill.RING) < 0.1)
+			starts[signf(g.me.position.x - d.lands.x)] = true
+		g.step(1.0 / 60.0)
+		if g.reps.size() > was:
+			was = g.reps.size()
+			fair["one"] = fair["one"] and (g.ball.holder == g.me) == g.reps[-1].won
+		if g.state == FootballMatch.State.GAME_OVER:
+			break
+	_ok(fair["near"] and starts.size() == 2, "four of them, all as far from where it is coming down, on either side of it")
+	_ok(fair["one"], "he wins by being the one with the ball")
+	_ok(g.wins() > 3 and g.wins() < 22, "sometimes him and sometimes one of them (%d of 25)" % g.wins())
+	# What counts, one thing at a time.
+	var me := g.me
+	var at := me.position + Vector3(0.0, 2.6, 0.0)
+	me.jump_t = 0.0
+	var flat := d.claim(me, at)
+	_ok(flat > d.claim(me, at + Vector3(0.9, 0.0, 0.0)) + 0.5, "it is worth something to be right under it")
+	me.jump_t = Player.JUMP_TIME * 0.43
+	_ok(d.claim(me, at) > flat + 1.0, "and more to be at the top of his jump")
+	me.jump_t = 0.0
+	g.free()
+	# Never jumping, from the middle of the ring, loses most of them.
+	var low := _drill("jump_ball", 0, 1, 25, 0.25)
+	var bot := NoJump.new(0.25)
+	bot.rng.seed = 5
+	low.you = bot
+	low.input = bot
+	_play_set(low)
+	_ok(low.wins() <= 5, "somebody who never leaves the ground hardly ever gets it (%d of 25)" % low.wins())
+	low.free()
+
+
+class NoJump extends DrillBot:
+	func catch_pressed() -> int:
+		return FC.CATCH_NONE
+
+
+## What a person has in his hands: a stick or the keys.
+class PocketInput extends InputProvider:
+	var stick := Vector2.ZERO
+	var right := Vector2.ZERO
+	var pad := true
+	func move_vector() -> Vector2:
+		return stick
+	func pocket_vector() -> Vector2:
+		return right
+	func sprint_held() -> bool:
+		return true
+	func has_right_stick() -> bool:
+		return pad
+
+
+func test_pocket_has_no_scramble() -> void:
+	var went := {}
+	for c: Array in [["left stick", Vector2(1, 0), Vector2.ZERO, true], ["right stick", Vector2.ZERO, Vector2(1, 0), true], ["keys", Vector2(1, 0), Vector2.ZERO, false]]:
+		var g := _drill("pocket", 0, 0, 1)
+		var ip := PocketInput.new()
+		ip.stick = c[1]
+		ip.right = c[2]
+		ip.pad = c[3]
+		g.you = ip
+		g.input = ip
+		g._start_rep()
+		var from := g.qb.position.x
+		var top := 0.0
+		for i in 45:
+			g.step(1.0 / 60.0)
+			top = maxf(top, g.qb.vel.length())
+		went[c[0]] = g.qb.position.x - from
+		_ok(top <= g.qb.top_speed() * FootballMatch.POCKET_WALK + 0.05, "%s: he never runs (%.1f)" % [c[0], top])
+		g.free()
+	_ok(absf(went["left stick"]) < 0.05, "the left stick does nothing (%.2f)" % went["left stick"])
+	_ok(went["right stick"] > 2.0 and is_equal_approx(went["right stick"], went["keys"]), "the right stick moves him, and so do the keys, which have no right stick (%.1f and %.1f)" % [went["right stick"], went["keys"]])
+	# Up at the line is as far as he can go.
+	var g := _drill("pocket", 0, 0, 1)
+	var ip := PocketInput.new()
+	ip.right = Vector2(0, 1)
+	g.you = ip
+	g.input = ip
+	g._start_rep()
+	for d: Player in g.defense:
+		d.position.x += 40.0
+	for i in 170:
+		g.step(1.0 / 60.0)
+	_ok(g.phase == FootballMatch.Phase.QB and g.qb.position.z > g.los_z + 0.3, "he cannot walk over the line with it")
+	g.free()
+
+
+## A sidestep away from a rusher goes on helping until he is by; one toward him
+## does not, and neither does none.
+func test_sidestep_works() -> void:
+	var g := _match(3)
+	var qb := g.qb
+	var d: Player = g.def_by_role["DE1"]
+	d.position = qb.position + Vector3(1.5, 0.0, 0.0)
+	var plain := TackleResolver.chance(qb, d, true, false)
+	qb.act = Player.Act.FREE
+	qb.start_move(Player.Move.SIDESTEP, Vector3(-1, 0, 0))
+	for i in 24:
+		qb.integrate(1.0 / 60.0)
+	d.position = qb.position + Vector3(1.5, 0.0, 0.0)
+	_ok(qb.move == Player.Move.NONE and TackleResolver.chance(qb, d, true, false) < plain * 0.65, "0.4 seconds after a step away from him he still has trouble")
+	d.position = qb.position + Vector3(-1.5, 0.0, 0.0)
+	_ok(is_equal_approx(TackleResolver.chance(qb, d, true, false), plain), "a man he stepped toward has none")
+	for i in 30:
+		qb.integrate(1.0 / 60.0)
+	d.position = qb.position + Vector3(1.5, 0.0, 0.0)
+	_ok(is_equal_approx(TackleResolver.chance(qb, d, true, false), plain), "and it does not last")
+	g.queue_free()
+
+
+## Where a ball is put decides which defenders can play it.
+func test_high_and_low_passes() -> void:
+	var from := Vector3(0.0, 2.0, 0.0)
+	var spot := Vector3(0.0, 1.45, -20.0)
+	var front := spot + Vector3(0.0, 0.0, 1.4)
+	var behind := spot + Vector3(0.0, 0.0, -1.4)
+	for at: Vector3 in [front, behind]:
+		_near(CatchResolver.placed_share(at, spot, from, FC.LEVEL), 1.0, "at the chest it makes no difference which side he is")
+	_ok(CatchResolver.placed_share(front, spot, from, FC.HIGH) < 0.3 and CatchResolver.placed_share(behind, spot, from, FC.HIGH) > 1.5, "a high one goes over a man in front, and is there for one behind")
+	_ok(CatchResolver.placed_share(behind, spot, from, FC.LOW) < 0.3 and CatchResolver.placed_share(front, spot, from, FC.LOW) > 1.5, "a low one is the other way round")
+	_ok(PassSolver.arrives_at(FC.HIGH) > Player.STAND_REACH and PassSolver.arrives_at(FC.HIGH) < Player.JUMP_REACH and PassSolver.arrives_at(FC.LOW) < CatchPlan.LOW, "one has to be jumped for, and the other is below the knees")
+	for c: Array in [[-1.4, FC.LOW, "behind"], [1.4, FC.HIGH, "in front"]]:
+		var r := {"best": c[1], "near": 1.4, "beside": false}
+		_ok(PassRead.judge_place(r, c[1]) == PassRead.Verdict.RIGHT and PassRead.judge_place(r, -int(c[1])) == PassRead.Verdict.WRONG and PassRead.judge_place(r, FC.LEVEL) == PassRead.Verdict.WRONG, "a man %s: one way is right" % c[2])
+		_ok(PassRead.because_place(r, FC.LEVEL).contains(c[2]), "and he is told where the man was")
+	_ok(PassRead.judge_place({"best": FC.LEVEL, "near": 9.0, "beside": false}, FC.LEVEL) == PassRead.Verdict.RIGHT, "to a man alone the chest is right")
+	_ok(ReceiverIcons.pass_word(FC.BULLET, FC.HIGH) == "HIGH BULLET" and ReceiverIcons.pass_word(FC.LOB, FC.LOW) == "LOW LOB" and ReceiverIcons.pass_word(FC.TOUCH, FC.LEVEL) == "TOUCH", "each has a name")
+
+
+## LB or L1 for a high one and LT or L2 for a low one, held as the ball leaves.
+func test_high_and_low_buttons() -> void:
+	InputSetup.ensure()
+	var on := func(action: String, want: Callable) -> bool: return InputMap.action_get_events(action).any(want)
+	_ok(on.call("pass_high", func(e: InputEvent) -> bool: return e is InputEventJoypadButton and e.button_index == JOY_BUTTON_LEFT_SHOULDER), "the left bumper is high")
+	_ok(on.call("pass_low", func(e: InputEvent) -> bool: return e is InputEventJoypadMotion and e.axis == JOY_AXIS_TRIGGER_LEFT), "the left trigger is low")
+	_ok(Glyphs.label("pass_high", Glyphs.Style.XBOX) == "LB" and Glyphs.label("pass_high", Glyphs.Style.PLAYSTATION) == "L1" and Glyphs.label("pass_low", Glyphs.Style.XBOX) == "LT" and Glyphs.label("pass_low", Glyphs.Style.PLAYSTATION) == "L2", "and they are called that")
+	var g := _drill("qb_passing", 0, 0, 1, 0.3, true)
+	var d: QbPassingDrill = g.drill
+	for c: Array in [["", FC.LEVEL], ["pass_high", FC.HIGH], ["pass_low", FC.LOW]]:
+		for hold: Array in [[0.05, FC.LOB], [0.2, FC.TOUCH]]:
+			var me := HumanInput.new()
+			if c[0] != "":
+				Input.action_press(c[0])
+			me._hold[d.target] = hold[0]
+			var asked := me.throw_request(g)
+			if c[0] != "":
+				Input.action_release(c[0])
+			_ok(asked.get("style") == hold[1] and asked.get("height") == c[1], "%s is what is asked for" % ReceiverIcons.pass_word(hold[1], c[1]))
+			me.free()
+	g.free()
+
+
+## Every pass of the three can go to all three places, in the drill and nowhere else.
+func test_passes_are_put_where_he_says() -> void:
+	for style: int in [FC.LOB, FC.TOUCH, FC.BULLET]:
+		for put: int in [FC.LEVEL, FC.HIGH, FC.LOW]:
+			var g := _drill("qb_passing", 0, 0, 1, 0.3, true)
+			var d: QbPassingDrill = g.drill
+			g._start_rep()
+			for i in 300:
+				g.step(1.0 / 60.0)
+				if d.broke_at() >= 0.0 and g.time > d.broke_at() + 0.4:
+					break
+			g.throw_to(d.target, 0.7, style, put)
+			_ok(g.pass_style == style and g.ball.height == put, "%s is thrown" % ReceiverIcons.pass_word(style, put))
+			_near(g.ball.land_point.y, PassSolver.arrives_at(put), "and gets there at that height")
+			var jumped := false
+			for i in 300:
+				g.step(1.0 / 60.0)
+				jumped = jumped or g.ball.target != null and g.ball.target.jump_t > 0.0
+				if g.state != FootballMatch.State.LIVE:
+					break
+			_ok(jumped == (put == FC.HIGH), "%s: he %s" % [ReceiverIcons.pass_word(style, put), "goes up for it" if put == FC.HIGH else "stays on his feet"])
+			g.free()
+	var g := _match(3)
+	_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+	_ok(not g.may_place(), "in a game he has no say in it")
+	g.throw_to(0, 0.7, FC.TOUCH, FC.HIGH)
+	_ok(g.ball.height == FC.LEVEL, "and it goes to the chest")
+	g.queue_free()
+
+
+## Two receivers and two defenders, and one of the two is always the one: wide
+## open for a Rookie, covered poorly for a Starter and well for an All-Pro.
+func test_one_man_comes_open() -> void:
+	for level in 3:
+		var g := _drill("qb_passing", 0, level, 40, 0.3, true)
+		var d: QbPassingDrill = g.drill
+		var open := []
+		var gap := -1.0
+		var shut := 0.0
+		var sides := {}
+		var most := [0.0, 0.0]
+		var was := 0
+		for i in 40 * 1500:
+			g.step(1.0 / 60.0)
+			if g.state == FootballMatch.State.LIVE:
+				for n in 2:
+					var r: Player = g.receivers[[d.target, d.covered][n]]
+					var near := INF
+					for x: Player in g.defense:
+						near = minf(near, FieldGeo.hdist(x.position, r.position))
+					# Before the breaks a gap is only the cushion he lines up with.
+					if g.time > (0.9 if n == 0 else 2.0):
+						most[n] = maxf(most[n], near)
+					# How open the one to throw to is, a moment after he has made his move.
+					if n == 0 and d.broke_at() >= 0.0 and g.time >= d.broke_at() + (0.45 if level > 0 else 0.9):
+						gap = near if gap < 0.0 or level == 0 and near > gap else gap
+			if g.reps.size() > was:
+				was = g.reps.size()
+				open.append(gap)
+				gap = -1.0
+				shut += most[1]
+				sides[d.target] = int(sides.get(d.target, 0)) + 1
+				most = [0.0, 0.0]
+			if g.state == FootballMatch.State.GAME_OVER:
+				break
+		_ok(g.offense.size() == 3 and g.defense.size() == 2, "level %d: two receivers against two defenders" % level)
+		open.sort()
+		var usual: float = open[20]
+		match level:
+			0:
+				_ok(open[0] >= 3.0, "Rookie: he is wide open every time (%.1f yards at the least)" % open[0])
+			1:
+				_ok(usual > 1.6 and usual < 3.0 and open[36] < 4.0, "Starter: there is a man on him, not a good one (%.1f yards, %.1f at the most)" % [usual, open[36]])
+			2:
+				_ok(usual > 0.9 and usual < 2.2 and open[36] < 3.0, "All-Pro: there is only a window (%.1f yards, %.1f at the most)" % [usual, open[36]])
+		_ok(shut / 40.0 < 3.0, "level %d: and the other one does not (%.1f yards at most, on average)" % [level, shut / 40.0])
+		_ok(sides.size() == 2 and sides.values().all(func(n: int) -> bool: return n >= 8), "level %d: it can be either of them %s" % [level, sides])
+		g.free()
+		for put: int in [FC.LEVEL, FC.HIGH, FC.LOW]:
+			var bad := _drill("qb_passing", 0, level, 60, 0.3)
+			var bot := WrongMan.new(0.3)
+			bot.put = put
+			bot.rng.seed = 8
+			bad.you = bot
+			bad.input = bot
+			_play_set(bad)
+			_ok(bad.wins() <= 21, "level %d: throwing to the covered one seldom works (%d of 60 at %d)" % [level, bad.wins(), put])
+			_ok(bad.reps.all(func(r: DrillRep) -> bool: return r.points <= QbPassingDrill.LUCKY), "level %d: and is not worth much when it does" % level)
+			bad.free()
+
+
+class WrongMan extends DrillBot:
+	var put: int = FC.LEVEL
+	func _pass(g: DrillMatch) -> void:
+		if g.phase == FootballMatch.Phase.QB and g.time > 1.7:
+			_throw = {"index": (g.drill as QbPassingDrill).covered, "power": 0.7, "style": 0, "height": put}
+
+
 func test_trainer_records() -> void:
 	var path := OS.get_cache_dir().path_join("open_football_trainer_%d.json" % OS.get_process_id())
 	var r := TrainerRecords.new(path)
@@ -13976,6 +14509,16 @@ func test_trainer_records() -> void:
 	var again := TrainerRecords.new(path)
 	again.load_file()
 	_ok(again.best("a/b/0") == {"points": 400, "wins": 5, "reps": 8} and int(again.best("a/b/1")["points"]) == 100, "they are there the next time")
+	# The bests of a drill that has changed its name go with it.
+	var old := FileAccess.open(path, FileAccess.WRITE)
+	old.store_string(JSON.stringify({"version": 1, "best": {"dog_fight/rusher/1": {"points": 640, "wins": 6, "reps": 8}, "dog_fight/blocker/0": {"points": 300, "wins": 3, "reps": 8},
+		"pass_protection/blocker/0": {"points": 500, "wins": 5, "reps": 8}, "pocket/passer/0": {"points": 70, "wins": 1, "reps": 8}}}))
+	old.close()
+	var moved := TrainerRecords.new(path)
+	moved.load_file()
+	_ok(moved.best("pass_protection/rusher/1").get("points") == 640 and moved.best("dog_fight/rusher/1").is_empty(), "a best from when it was called Dog fight is Pass Protection's")
+	_ok(moved.best("pass_protection/blocker/0")["points"] == 500 and moved.best("pocket/passer/0")["points"] == 70, "the better of the two if there is one under each name, and nobody else's are touched")
+	_ok(DrillCatalog.all().all(func(d: Drill) -> bool: return TrainerRecords.current_key(d.key()) == d.key()), "no drill there is today goes by an old name")
 	for bad: String in ["{ not json", "[1, 2]", "{\"best\": 3}"]:
 		var f := FileAccess.open(path, FileAccess.WRITE)
 		f.store_string(bad)

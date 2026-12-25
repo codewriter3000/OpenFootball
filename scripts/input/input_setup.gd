@@ -33,6 +33,8 @@ const ACTIONS := [
 	["flip", [KEY_T], [JOY_BUTTON_X], [], 0.3],
 	["keep", [KEY_F], [JOY_BUTTON_A], [], 0.3],
 	["pitch", [KEY_F], [JOY_BUTTON_LEFT_SHOULDER], [], 0.3],
+	["pass_high", [KEY_SPACE], [JOY_BUTTON_LEFT_SHOULDER], [], 0.3],
+	["pass_low", [KEY_CTRL], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], 0.3],
 	["strafe", [KEY_SPACE], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], 0.3],
 	["rs_left", [], [], [[JOY_AXIS_RIGHT_X, -1.0]], 0.2],
 	["rs_right", [], [], [[JOY_AXIS_RIGHT_X, 1.0]], 0.2],

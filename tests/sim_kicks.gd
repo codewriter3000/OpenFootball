@@ -97,6 +97,8 @@ func _many(g: FootballMatch, n: int, on: float, off: String, def: String) -> Arr
 			g.drive.down = 4
 			g.drive.line_to_gain = on + 4.0
 		g.drive.ball_x = [-3.0, 0.0, 3.0][i % 3]
+		g._wind_rng.seed = hash([g.rng.seed, i])
+		g.wind = Wind.of_the_day(g._wind_rng)      # each on a day of its own
 		g._huddle()
 		g._set_state(FootballMatch.State.PLAY_CALL)
 		g.call_play(g.specials[off])

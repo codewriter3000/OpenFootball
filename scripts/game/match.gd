@@ -30,7 +30,7 @@ enum Phase { DEAD, SNAP, MESH, QB, AIR, CARRIER, KICK, RETURN, OPTION, SPIKE }
 const MAX_PLAY_TIME := 30.0
 const LUNGE_RANGE := 2.3
 const CARRY_GRACE := 0.45
-const POCKET_WALK := 0.45      # share of top speed for right-stick steps in the pocket
+const POCKET_WALK := 0.6       # share of top speed for right-stick steps in the pocket
 const POCKET_HALF := 5.0       # yards either side of the ball that count as the pocket
 const READ_WALK := 0.52        # share of top speed while he is going through his reads
 const READ_ESCAPE := 0.85      # and while sprinting to get out of the pocket
@@ -44,6 +44,7 @@ const SKIP_BUDGET := 11000     # microseconds a frame spent running through the 
 const SKIP_PLAY := 0.4         # and seconds each of their plays stays up to be read,
 const SKIP_LAST := 1.6         # the last one longer
 const CONTEST_LEAD := 0.26     # seconds before he would touch it that a covering man leaves his feet
+const PLACED_OVER := 0.45      # a high pass leaves a man less of a play than this when it is over his head
 const CONTEST_RANGE := 2.2     # and how near the receiver he has to be to go up with him
 const CONTACT_GAP := 0.4        # seconds apart before two men meeting again is a new contact
 const DEAD_BALL := 0.9         # seconds, at most, a pass that got away is watched before the whistle
@@ -65,6 +66,8 @@ const HOLE_REACH := 1.5        # and a gap was filled if its man was this close 
 const TEMPO_HOLD := 0.4        # seconds a no-huddle or a spike has to be asked for
 const DEFENSE_BY := 15.0       # with this much of the play clock left, a defense that has not called one has its last call again,
 const DEFENSE_HURRY := 3.0     # or this long after an offense that did not huddle has called its play
+const DEFENSE_LEAST := 6.0     # but one that has had time to look at who came on: this long at least
+const DEFENSE_HOLD := 5.0      # and the play clock waits for it here
 const FAKE_SEEN := 0.75        # seconds a defender takes a fake for a kick, for the best there is at seeing it,
 const FAKE_FIELD := 0.55       # the same when they are setting up a punt return, with the field in front of them,
 const FAKE_WARY := 0.2         # and when they were told to look out for one,
@@ -92,12 +95,15 @@ var cpu_plays: Array[PlayData] = []          # what the CPU calls on offense
 var def_plays: Array[DefPlayData] = []       # what the CPU calls on defense
 var user_def_plays: Array[DefPlayData] = []  # what a person may call on defense
 var specials := {}                           # the plays from a kicking formation, by short name
+var _def_waited := 0.0         # seconds since the offense called its play and the defense had not
+var _wind_rng := RandomNumberGenerator.new()
 var def_specials := {}                       # and the calls against them
 
 var state: int = State.PLAY_CALL
 var state_t := 0.0
 var phase: int = Phase.DEAD
 var time := 0.0                # seconds since the snap
+var wind := Wind.new()         # what it does to a kick
 var drive: Drive
 var session := {"drives": 0, "touchdowns": 0}
 
@@ -244,6 +250,7 @@ func setup() -> void:
 			input = HumanInput.new()
 		_adopt(input)
 		_adopt(def_input)
+	_new_day()
 	_build_players()
 	ball = Ball.new()
 	ball.setup(visual)
@@ -252,6 +259,13 @@ func setup() -> void:
 		start_game()
 	else:
 		start_drive()
+
+
+## Sees which way the wind is blowing. It has dice of its own, so that the
+## plays of a seeded game are the same whatever it does.
+func _new_day() -> void:
+	_wind_rng.seed = hash([rng.seed, "wind"])
+	wind = Wind.of_the_day(_wind_rng)
 
 
 func _adopt(p: InputProvider) -> void:
@@ -349,7 +363,11 @@ func _between_plays(dt: float) -> bool:
 	if state == State.POST_PLAY or drive.over:
 		return false
 	if state == State.PLAY_CALL and pending_play != null and pending_def == null:
-		if rules.play_clock <= DEFENSE_BY or (tempo != "" and state_t > DEFENSE_HURRY):
+		# The defense could not call before it had seen who came on, so the
+		# time that takes is not held against the offense.
+		_def_waited += dt
+		rules.play_clock = maxf(rules.play_clock, DEFENSE_HOLD)
+		if (rules.play_clock <= DEFENSE_BY and _def_waited > DEFENSE_LEAST) or (tempo != "" and _def_waited > DEFENSE_HURRY):
 			call_defense(_same_defense())
 			return state != State.PLAY_CALL
 	if rules.play_clock <= 0.0:
@@ -439,6 +457,7 @@ func _muster(how: String) -> void:
 		_line_up_if_ready()
 		return
 	play = last_play
+	_dress("", "", Personnel.of(play))
 	def_called = _same_defense()
 	_def_turned = play.flipped
 	def_overlay.clear()
@@ -524,6 +543,7 @@ func new_game() -> void:
 	last_result = null
 	last_play = null
 	last_def = null
+	_new_day()
 	start_game()
 
 
@@ -668,6 +688,7 @@ func _apply_step(step: Dictionary) -> void:
 		"over":
 			_set_state(State.GAME_OVER)
 		"break":
+			wind = wind.later(_wind_rng)
 			break_title = step.get("title", "")
 			break_sub = step.get("sub", "")
 			_set_state(State.BREAK)
@@ -739,7 +760,7 @@ func step(dt: float) -> void:
 				var p := input.pick_play(self)
 				if p != null:
 					call_play(p)
-			if state == State.PLAY_CALL and pending_def == null and def_input != null:
+			if state == State.PLAY_CALL and pending_play != null and pending_def == null and def_input != null:
 				var d := def_input.pick_defense(self)
 				if d != null:
 					call_defense(d)
@@ -800,14 +821,16 @@ func call_play(p: PlayData) -> void:
 	if state != State.PLAY_CALL or pending_play != null or not may_call(p):
 		return
 	pending_play = p
+	_def_waited = 0.0
 	if def_input == null:
 		pending_def = PlayCaller.pick_defense(def_plays, def_team.scheme, drive, rng)
 	_line_up_if_ready()
 
 
-## Chooses the defensive play.
+## Chooses the defensive play. The offense goes first: nobody can call a
+## defense until he has seen who is on the field.
 func call_defense(d: DefPlayData) -> void:
-	if state != State.PLAY_CALL or pending_def != null or not may_defend(d):
+	if state != State.PLAY_CALL or pending_play == null or pending_def != null or not may_defend(d):
 		return
 	pending_def = d
 	_line_up_if_ready()
@@ -846,10 +869,20 @@ func _line_up_if_ready() -> void:
 	_set_state(State.PRE_SNAP)
 
 
-## Sends a kicking unit on for one play, or with "" for both sides puts
-## everybody back where he belongs.
-func _dress(unit: String, def_unit: String) -> void:
+## What the defense can see of the play that has been called: who has come on
+## for it (see Personnel). "" until there is one.
+func offense_seen() -> String:
+	return Personnel.seen(off_team, pending_play) if pending_play != null else ""
+
+
+## Sends a kicking unit on for one play, or another grouping of backs and
+## receivers. With "" for both sides and nobody asked for it puts everybody
+## back where he belongs.
+func _dress(unit: String, def_unit: String, group: String = Personnel.USUAL) -> void:
 	var want := {}
+	var others := Personnel.men(off_team, group)
+	for role: String in others:
+		want[off_by_role[role]] = others[role]
 	if unit != "" and off_team.roster.has(FC.KICKER):
 		var men := SpecialTeams.men(off_team, unit, FC.OFF_ROLES)
 		for role: String in men:
@@ -959,7 +992,7 @@ func _setup_play() -> void:
 	kept = false
 	pitch_to = null
 	want_snap = false
-	_dress(play.unit, def_play.unit)
+	_dress(play.unit, def_play.unit, Personnel.of(play))
 
 	for role: String in play.positions:
 		var pl: Player = off_by_role[role]
@@ -1777,7 +1810,7 @@ func _step_option() -> void:
 			qb.brain = Brain.new()
 			_fake_on()
 			if not req.is_empty():
-				throw_to(int(req["index"]), float(req["power"]), int(req.get("style", -1)))
+				throw_to(int(req["index"]), float(req["power"]), int(req.get("style", -1)), int(req.get("height", FC.LEVEL)))
 			return
 	if (ride_at < 0.0 or time < ride_at + RIDE) and time < RIDE_BY:
 		return
@@ -1956,6 +1989,17 @@ func _set_carrier(p: Player, fast: bool) -> void:
 	contain_spy = null
 
 
+## False when the passer is not allowed out of the pocket (some drills).
+func may_scramble() -> bool:
+	return true
+
+
+## True where the passer chooses how high he puts it as well (some drills).
+## Everywhere else every pass is thrown at the chest.
+func may_place() -> bool:
+	return false
+
+
 ## True once the quarterback has left the pocket with the ball but has not
 ## crossed the line: he can still throw, and he can run.
 func qb_scrambling() -> bool:
@@ -2027,6 +2071,11 @@ func _control_user(_dt: float) -> void:
 			qb_moved = true
 			user.start_move(Player.Move.SIDESTEP, Vector3(fl.x, 0.0, -fl.y))
 		_pocket_walk = false
+		if not may_scramble():
+			if step.length() < 0.2 and not ip.has_right_stick():
+				step = dir           # the keys that would run take the steps instead
+			dir = Vector3.ZERO
+		user.quick_feet = step.length() >= 0.2 and dir.length() < 0.15
 		var running := false
 		if dir.length() >= 0.15:
 			qb_moved = true
@@ -2059,7 +2108,7 @@ func _control_user(_dt: float) -> void:
 		if user.position.z > los_z - 0.3:
 			var req := ip.throw_request(self)
 			if not req.is_empty():
-				throw_to(int(req["index"]), float(req["power"]), int(req.get("style", -1)))
+				throw_to(int(req["index"]), float(req["power"]), int(req.get("style", -1)), int(req.get("height", FC.LEVEL)))
 			elif ip.throw_away_pressed():
 				throw_away()
 	elif phase == Phase.CARRIER or phase == Phase.RETURN:
@@ -2126,10 +2175,6 @@ func _control_chaser(dt: float) -> void:
 			chaser.want_vel = dir * chaser.top_speed() * (1.0 if cp.sprint_held() else 0.85) if moving else Vector3.ZERO
 			chaser.face_dir = Vector3.ZERO if moving else Vector3(0, 0, 1)
 		return
-	if kicking != null and play.unit != "" and (phase == Phase.KICK or phase == Phase.SNAP) and cp.block_jump_pressed():
-		chaser_manual = true
-		chaser.start_jump("swat")
-		kicking.jumper = chaser
 	var air := ball.state == Ball.S.PASS
 	# The same buttons mean one thing with the ball in the air and another
 	# with a runner to bring down.
@@ -2267,7 +2312,7 @@ func fake_kick(to: String) -> bool:
 	var aimed := kicking.aim
 	play = next
 	called = play
-	_dress(play.unit, def_play.unit)
+	_dress(play.unit, def_play.unit, Personnel.of(play))
 	for role: String in play.assign:
 		var pl: Player = off_by_role[role]
 		pl.brain = null
@@ -2403,8 +2448,9 @@ func solve_pass(recv: Player, style: int) -> Dictionary:
 
 
 ## `style` is FC.LOB, TOUCH or BULLET as the person chose it. Without one, the
-## power says (a bot or a test that only gives a power).
-func throw_to(index: int, power: float, style: int = -1) -> void:
+## power says (a bot or a test that only gives a power). `height` is FC.LEVEL,
+## HIGH or LOW, where he may choose it.
+func throw_to(index: int, power: float, style: int = -1, height: int = FC.LEVEL) -> void:
 	if phase != Phase.QB or index < 0 or index >= receivers.size():
 		return
 	var recv: Player = receivers[index]
@@ -2418,6 +2464,9 @@ func throw_to(index: int, power: float, style: int = -1) -> void:
 			style = FC.TOUCH
 	var sol := solve_pass(recv, style)
 	var target: Vector3 = sol["point"]
+	if not may_place():
+		height = FC.LEVEL
+	target.y = PassSolver.arrives_at(height)
 	var from := qb.position + Vector3(0, PassSolver.RELEASE_HEIGHT, 0)
 	var flat := Vector3(target.x - from.x, 0.0, target.z - from.z)
 	var dist := flat.length()
@@ -2434,7 +2483,7 @@ func throw_to(index: int, power: float, style: int = -1) -> void:
 	target.x += rng.randfn(0.0, sigma)
 	target.z += rng.randfn(0.0, sigma)
 	var ft := maxf(dist / PassSolver.speed(style, qb.data.throw_power), 0.12)
-	ball.throw_pass(from, target, ft, recv, qb)
+	ball.throw_pass(from, target, ft, recv, qb, height)
 	_note("throw to %s style %d dist %.1f flight %.2fs sigma %.2f" % [recv.role, style, dist, ft, sigma])
 	qb.reading = false
 	qb.play_timed("throw", 0.4)
@@ -2546,7 +2595,7 @@ func _step_air() -> void:
 				_resolve_arrival(ball.position, true)
 				return
 			var contested := recv != null and recv.act == Player.Act.FREE and FieldGeo.hdist(recv.position, ball.position) < CatchResolver.CONTEST
-			var play_on_ball := CatchResolver.in_flight(m, rng, contested)
+			var play_on_ball := CatchResolver.in_flight(m, rng, contested, CatchResolver.placed_share(m.position, ball.land_point, ball.from, ball.height))
 			_note("%s gets to the ball first at height %.1f%s: %s" % [m.role, ball.position.y, ", fighting the receiver for it" if contested else "", play_on_ball if play_on_ball != "" else "missed it"])
 			match play_on_ball:
 				"interception":
@@ -2579,6 +2628,11 @@ func _plan_catches(recv: Player) -> void:
 				and d.grab.phase == CatchState.Phase.REACH and d.grab.eta < CONTEST_LEAD \
 				and FieldGeo.hdist(d.position, recv.position) < CONTEST_RANGE:
 			d.start_jump("swat" if d.grab.kind == CatchState.Kind.SWAT else "catch_high")
+		# And for one that is put up high, if it is not over him already.
+		if can and ball.height == FC.HIGH and d != _ball_player and recv != null and recv.jump_t > 0.0 and d.jump_t <= 0.0 \
+				and FieldGeo.hdist(d.position, recv.position) < CONTEST_RANGE \
+				and CatchResolver.placed_share(d.position, ball.land_point, ball.from, ball.height) > PLACED_OVER:
+			d.start_jump("swat")
 
 
 ## The receiver starts going for the ball the way he has been told to, a
@@ -2592,6 +2646,10 @@ func _ready_receiver(recv: Player) -> void:
 		_note("%s dives for it, %.1f yds away" % [recv.role, st.miss])
 		recv.start_catch_dive(ball.land_point)
 	if _catch_ready:
+		return
+	if ball.height == FC.HIGH and catch_style == FC.CATCH_NONE and st.eta < CatchPlan.JUMP_LEAD:
+		_catch_ready = true
+		recv.start_jump("catch_high")
 		return
 	match catch_style:
 		FC.CATCH_AGGRESSIVE:
@@ -2658,7 +2716,7 @@ func _carry_side(p: Player) -> float:
 ## The ball is at `spot` and it is the receiver's, or it has come down.
 func _resolve_arrival(spot: Vector3, recv_first: bool) -> void:
 	var recv := ball.target
-	var out := CatchResolver.at_arrival(recv, spot, defense, rng, catch_style, ball.checked, recv_first, catch_grade)
+	var out := CatchResolver.at_arrival(recv, spot, defense, rng, catch_style, ball.checked, recv_first, catch_grade, ball.height, ball.from)
 	var first: Player = out["first"]
 	_note("ball arrives: %s (first to it %s, receiver %.1f yds away, catch chance %.2f)%s" % [
 		out["result"], first.role if first != null else "nobody", out["reach"], out["chance"], ", bobbled" if out["bobble"] else ""])
@@ -2760,6 +2818,10 @@ func _complete_catch(recv: Player, bobbled: bool = false) -> void:
 		_:
 			recv.gather = 0.72          # securing the catch costs a step
 			catch_grace = 0.3
+			if ball.height == FC.HIGH:
+				recv.land_slow = 0.25
+			elif ball.height == FC.LOW:
+				recv.vel *= 0.5         # he has had to go down for it
 	_set_carrier(recv, true)
 
 
