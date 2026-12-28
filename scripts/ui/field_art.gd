@@ -29,7 +29,7 @@ func _ready() -> void:
 
 func _process(_dt: float) -> void:
 	var show := false
-	if game != null and game.state == FootballMatch.State.PRE_SNAP and game.play != null:
+	if game != null and game.state == FootballMatch.State.PRE_SNAP and game.play != null and game.play.unit == "":
 		show = game.input.show_art_held()
 		# The offense sees its own play for a moment as it comes to the line.
 		# Not when the computer has the ball and a person is defending: that
@@ -37,7 +37,7 @@ func _process(_dt: float) -> void:
 		# And again for a moment whenever he changes something.
 		if minf(game.state_t, game.state_t - game.line_note_at) < SHOW_TIME and (game.is_human(game.input) or not game.is_human(game.def_input)):
 			show = true
-		if game.showing_ratings():
+		if game.showing_ratings() or game.hides_offense():
 			show = false
 		var at := Vector2(game.ball_x, game.los_z)
 		if show and (_built_for != game.play or _built_at != at):

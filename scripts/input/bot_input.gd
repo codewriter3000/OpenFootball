@@ -7,6 +7,30 @@ extends InputProvider
 const FLIPS := 0.5          # how many of its plays it runs the other way
 const HANG := 0.5           # seconds in the air before a defender can run under it
 
+## A runner picking his lane behind the line. He looks at the gaps this often,
+## and judges each by how much sooner he can be through it than the first
+## defender who is free to get there, going only by where everybody is and how
+## each is moving. A lane costs him LANE_STICK seconds for each yard it is
+## from where the play was meant to go, and LANE_BODY for a defender who is
+## tied up but standing in it. He leaves the lane he is on for one no more
+## than LANE_REACH gaps from the design when that one looks better by a
+## margin: CUT_MARGIN seconds for an ordinary back, and less for each point of
+## awareness over CUT_PAR.
+const LANE_LOOK := 0.15
+const LANE_STICK := 0.12
+const LANE_REACH := 2
+const LANE_DEPTH := 1.0     # yards past the line that he judges a lane at
+const LANE_MOST := 1.5      # the most a lane can be worth, or cost, in seconds
+const LANE_PACE := 6.0      # how fast he takes a defender to be coming once he is moving, in yards a second,
+const LANE_START := 0.2     # and how long to get going from a stand
+const LANE_NEAR := 1.0      # a tied-up defender this close to a lane is standing in it
+const LANE_BODY := 0.5
+const LANE_FROM := 0.3      # he picks lanes until he is this close to the line
+const CUT_MARGIN := 0.6
+const CUT_PAR := 50
+const CUT_STEP := 0.008
+const CUT_LEAST := 0.15
+
 var rng := RandomNumberGenerator.new()
 var think := 0.0            # seconds to linger in menus (0 for headless runs)
 
@@ -25,6 +49,9 @@ var _press_at := -1.0           # seconds before the ball arrives that he will c
 var _line_called := false
 var _option := false        # keep it at the handoff, or pitch it now
 var _read := false          # it has made its read on this play
+var kicks: KickCaller = null    # his mind on a kick
+var _lane := 0              # the gap its runner is heading for (0 = he has not picked one)
+var _lane_t := 0.0          # and how long until he looks again
 
 
 func reset() -> void:
@@ -36,6 +63,8 @@ func reset() -> void:
 	_line_called = false
 	_option = false
 	_read = false
+	_lane = 0
+	_lane_t = 0.0
 
 
 func tick(g: FootballMatch, dt: float) -> void:
@@ -48,6 +77,8 @@ func tick(g: FootballMatch, dt: float) -> void:
 	_catch = FC.CATCH_NONE
 	match g.state:
 		FootballMatch.State.PRE_SNAP:
+			if g.input == self and g.kicking != null:
+				_kicks().plan(g)
 			_snap = g.input == self and g.state_t > 0.7 + think
 		FootballMatch.State.LIVE:
 			if g.phase == FootballMatch.Phase.AIR and g.input == self:
@@ -57,6 +88,10 @@ func tick(g: FootballMatch, dt: float) -> void:
 				return
 			if g.user == null or g.ball_provider() != self:
 				return
+			if g.phase == FootballMatch.Phase.KICK:
+				_mv = _kicks().run(g)
+				_sprint = _kicks().keep
+				return
 			if g.phase == FootballMatch.Phase.QB and g.kept:
 				_keeper(g)
 			elif g.phase == FootballMatch.Phase.QB:
@@ -64,6 +99,18 @@ func tick(g: FootballMatch, dt: float) -> void:
 			elif g.phase == FootballMatch.Phase.CARRIER:
 				_carrier(g, dt)
 
+
+func _kicks() -> KickCaller:
+	if kicks == null:
+		kicks = KickCaller.new(rng)
+	return kicks
+
+
+func kick_aim(g: FootballMatch) -> float:
+	return _kicks().turning(g) if g.input == self else 0.0
+
+func kick_pressed(g: FootballMatch) -> bool:
+	return _kicks().presses(g)
 
 func move_vector() -> Vector2:
 	return _mv
@@ -128,21 +175,43 @@ func line_call(g: FootballMatch) -> Dictionary:
 	return {}
 
 
+## A person on the other side is waiting to see who comes on, so with one there
+## it calls at once.
 func pick_play(g: FootballMatch) -> PlayData:
-	if g.state_t < think:
+	if g.state_t < think and not g.is_human(g.def_input):
 		return null
 	var p: PlayData = null
 	if g.rules != null:
-		p = PlayCaller.pick_offense(g.cpu_plays, g.specials, g.drive, g.rules, rng)
+		if g.drive.is_kickoff:
+			return PlayCaller.pick_kickoff(g.specials, g.rules, rng)
+		if g.drive.after_fair and PlayCaller.wants_free_kick(g.drive, g.rules):
+			return g.specials["free_place"]
+		p = PlayCaller.pick_offense(g.allowed_plays(g.cpu_plays), g.specials, g.drive, g.rules, rng)
 	else:
 		p = g.plays[rng.randi() % g.plays.size()]
-	return p.mirrored() if not p.is_kick() and rng.randf() < FLIPS else p
+	return p.mirrored() if not p.is_special() and rng.randf() < FLIPS else p
 
 
 func pick_defense(g: FootballMatch) -> DefPlayData:
 	if g.state_t < think:
 		return null
-	return PlayCaller.pick_defense(g.def_plays, g.def_team.scheme, g.drive, rng)
+	if g.rules != null:
+		var against := PlayCaller.pick_against_kick(g.offered_against(), g.drive, g.rules, rng)
+		if against != null:
+			return against
+	return PlayCaller.pick_defense(g.allowed_calls(g.def_plays), g.def_team.scheme, g.drive, rng)
+
+
+func tempo_held(g: FootballMatch) -> String:
+	return PlayCaller.tempo(g.drive, g.rules) if g.rules != null and g.input == self else ""
+
+
+func timeout_pressed(g: FootballMatch) -> bool:
+	return g.rules != null and PlayCaller.wants_timeout(g.drive, g.rules, g.poss if g.input == self else 1 - g.poss)
+
+
+func huddle_time(g: FootballMatch) -> float:
+	return PlayCaller.huddle_time(g.rules)
 
 
 ## With the ball in the back's stomach: looks at the man he is reading, and at
@@ -231,6 +300,99 @@ func _wait_for_it(g: FootballMatch, c: Player) -> bool:
 			if absf(o.position.x - g.ball_x - g.run_aim_x) < 5.0:
 				return true
 	return false
+
+
+## True while the man with the ball is a runner still behind the line on a
+## run, with a lane to pick.
+func _picks_lanes(g: FootballMatch, c: Player) -> bool:
+	return g.play.run_look() and not g.pass_caught and c.is_offense and c.position.z > g.los_z + LANE_FROM
+
+
+## The gaps of this line-up in order from the offense's left to its right,
+## with the outside of each end.
+static func lanes(g: FootballMatch) -> Array[int]:
+	var out: Array[int] = [-RushFront.WIDE_GAP]
+	out.append_array(RunFits.gaps(g.play.at_snap()))
+	out.append(RushFront.WIDE_GAP)
+	return out
+
+
+## The lane a run was drawn up to go through: the one nearest where it is aimed.
+static func design_lane(g: FootballMatch) -> int:
+	var best := 0
+	var bd := INF
+	for gap: int in lanes(g):
+		var off := absf(g.keys.gap_x_now(gap) - g.ball_x - g.run_aim_x)
+		if off < bd:
+			bd = off
+			best = gap
+	return best
+
+
+## How much sooner than the defense the runner `c` can be through a lane, in
+## seconds, less what the lane costs him (see LANE_LOOK). It goes by where
+## every defender is and how he is moving, never by what any of them has been
+## told to do.
+static func lane_score(g: FootballMatch, c: Player, gap: int) -> float:
+	var x := g.keys.gap_x_now(gap)
+	var pt := Vector3(x, 0.0, g.los_z - LANE_DEPTH)
+	var first := INF
+	var bodies := 0.0
+	for d: Player in g.defense:
+		if d.act != Player.Act.FREE:
+			continue
+		if d.engaged_with != null:
+			var off := absf(d.position.x - x)
+			if off < LANE_NEAR and absf(d.position.z - g.los_z) < 2.0:
+				bodies += 1.0 - off / LANE_NEAR
+			continue
+		var to := Steering.flat(pt - d.position)
+		var dist := to.length()
+		var t := dist / LANE_PACE
+		if dist > 0.01 and d.vel.dot(to / dist) < LANE_PACE * 0.5:
+			t += LANE_START
+		first = minf(first, t)
+	var score := clampf(first - c.time_to(pt - c.position), -LANE_MOST, LANE_MOST)
+	return score - absf(x - g.ball_x - g.run_aim_x) * LANE_STICK - bodies * LANE_BODY
+
+
+## How much better another lane has to look before this runner leaves his own.
+static func cut_margin(c: Player) -> float:
+	return maxf(CUT_MARGIN - (c.data.awareness - CUT_PAR) * CUT_STEP, CUT_LEAST)
+
+
+## The lane he takes, looking at them all again: the one he is on, unless
+## another within reach of the design is better by his margin. A run that was
+## not drawn up through any one gap starts on whichever looks best.
+func _pick_lane(g: FootballMatch, c: Player) -> int:
+	var all := lanes(g)
+	var design := design_lane(g)
+	var at := all.find(design)
+	var now := _lane
+	if now == 0 and g.play.guided:
+		now = design
+	var best := now
+	var bs := lane_score(g, c, now) + cut_margin(c) if now != 0 else -INF
+	for i in all.size():
+		if absi(i - at) > LANE_REACH or all[i] == now:
+			continue
+		var sc := lane_score(g, c, all[i])
+		if sc > bs:
+			bs = sc
+			best = all[i]
+	return best
+
+
+## Steers for the lane he has picked when that is not simply the way the play
+## was drawn up. False when he has none, or the drawn path already leads there.
+func _take_lane(g: FootballMatch, c: Player) -> bool:
+	if _lane == 0 or (g.play.guided and _lane == design_lane(g)):
+		return false
+	var pt := Vector3(g.keys.gap_x_now(_lane), 0.0, g.los_z - LANE_DEPTH)
+	var to := Steering.flat(pt - c.position).normalized()
+	_mv = Vector2(to.x, -to.z)
+	_sprint = true
+	return true
 
 
 func _qb(g: FootballMatch, dt: float) -> void:
@@ -409,7 +571,14 @@ func _carrier(g: FootballMatch, dt: float) -> void:
 			if d.act == Player.Act.FREE and d.engaged_with == null:
 				open = minf(open, FieldGeo.hdist(d.position, man.position))
 		_option = nearest != null and nd < 2.5 and nearest.position.z < c.position.z + 1.0 and open > nd + 0.3
-	if not (nd > 1.8 and _follow_path(g, c)):
+	if _picks_lanes(g, c):
+		_lane_t -= dt
+		if _lane_t <= 0.0:
+			_lane_t = LANE_LOOK
+			_lane = _pick_lane(g, c)
+	else:
+		_lane = 0
+	if not (nd > 1.8 and (_take_lane(g, c) or _follow_path(g, c))):
 		_mv = steer.normalized()
 		_sprint = true
 

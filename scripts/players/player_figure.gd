@@ -225,6 +225,138 @@ func _blank() -> Dictionary:
 	return t
 
 
+## Taking the dummy down (see DummyTackle, which moves him and it). Returns
+## how fast the pose is taken up.
+func _sack(t: Dictionary, p: Player, dt: float) -> float:
+	var now := p.timed_total - p.timed_left
+	var near := "r" if p.play_side > 0.0 else "l"
+	var far := "l" if p.play_side > 0.0 else "r"
+	if p.anim not in ["sack_hit", "sack_chop"] and p.timed_left < DummyTackle.GETS_UP:
+		# Up off it: a knee under him, then standing.
+		var up := 1.0 - p.timed_left / DummyTackle.GETS_UP
+		t["hips_y"] = lerpf(0.55, HIP_Y, up)
+		t["torso"] = lerpf(-0.9, -0.1, up)
+		t[near + "h"] = lerpf(1.5, 0.0, up)
+		t[near + "k"] = lerpf(-1.7, 0.0, up)
+		t[far + "h"] = lerpf(0.1, 0.0, up)
+		t[far + "k"] = lerpf(-1.5, 0.0, up)
+		t["ls"] = lerpf(0.9, 0.1, up)
+		t["rs"] = lerpf(0.9, 0.1, up)
+		return 15.0
+	match p.anim:
+		"sack_drive":
+			# Arms round it, head to the side, legs churning; then down on top.
+			t["ls"] = 1.45
+			t["rs"] = 1.45
+			t["lsz"] = -0.15
+			t["rsz"] = -0.15
+			t["le"] = 0.75
+			t["re"] = 0.75
+			t["hands_in"] = 0.35
+			t["head"] = -0.5 * p.play_side
+			if now < 0.52:
+				phase += dt * 15.0
+				t["lh"] = sin(phase) * 0.85
+				t["rh"] = -sin(phase) * 0.85
+				t["lk"] = -0.45 - 0.5 * maxf(cos(phase), 0.0)
+				t["rk"] = -0.45 - 0.5 * maxf(-cos(phase), 0.0)
+				t["torso"] = -0.5
+				t["hips_y"] = 0.82
+			else:
+				t["hips_pitch"] = -1.35
+				t["hips_y"] = 0.74
+				t["lk"] = -0.35
+				t["rk"] = -0.1
+			return 22.0
+		"sack_dive":
+			# Flat out at the foot of it, and he hangs on.
+			t["hips_pitch"] = -1.4
+			t["hips_y"] = 0.62 if now < 0.2 else 0.24
+			t["ls"] = 2.75
+			t["rs"] = 2.75
+			t["le"] = 0.1 if now < 0.16 else 0.9
+			t["re"] = 0.1 if now < 0.16 else 0.9
+			t["hands_in"] = 0.0 if now < 0.16 else 0.45
+			t["lk"] = -0.15 if now < 0.3 else -0.7
+			t["rk"] = -0.3
+			t["lh"] = 0.12
+			t["rh"] = -0.12
+			return 24.0
+		"sack_hit":
+			# Coiled, then up and through it off the near shoulder.
+			if now < 0.12:
+				t["hips_y"] = 0.72
+				t["torso"] = -0.85
+				t["torso_y"] = 0.5 * p.play_side
+				t["lk"] = -0.9
+				t["rk"] = -0.9
+				t["lh"] = 0.7
+				t["rh"] = 0.5
+			else:
+				var on := clampf((now - 0.12) / 0.5, 0.0, 1.0)
+				t["hips_y"] = lerpf(0.9, HIP_Y, on)
+				t["torso"] = lerpf(-0.45, 0.0, on)
+				t["torso_y"] = lerpf(0.75, 0.0, on) * p.play_side
+				t[near + "h"] = lerpf(1.0, 0.0, on)
+				t[near + "k"] = lerpf(-0.9, 0.0, on)
+				t[far + "h"] = lerpf(-0.6, 0.0, on)
+			t[near + "s"] = 0.9
+			t[near + "sz"] = 0.35
+			t[near + "e"] = 2.0
+			t[far + "s"] = -0.4
+			t[far + "e"] = 1.2
+			return 30.0
+		"sack_chop":
+			# The arm goes up as he comes and down across it as he goes by.
+			phase += dt * 12.0
+			var slow := clampf(p.timed_left / 0.7, 0.0, 1.0)
+			t["lh"] = sin(phase) * 0.8 * slow
+			t["rh"] = -sin(phase) * 0.8 * slow
+			t["lk"] = -0.3 - 0.8 * maxf(cos(phase), 0.0) * slow
+			t["rk"] = -0.3 - 0.8 * maxf(-cos(phase), 0.0) * slow
+			t["hips_y"] = 0.9
+			t[far + "s"] = 0.9
+			t[far + "e"] = 1.2
+			if now < 0.15:
+				t[near + "s"] = 3.0
+				t[near + "sz"] = 0.3
+				t[near + "e"] = 0.5
+				t["torso"] = 0.05
+				t["torso_y"] = 0.35 * p.play_side
+			else:
+				t[near + "s"] = 0.65
+				t[near + "sz"] = 0.45 if now < 0.4 else 0.1
+				t[near + "e"] = 0.15
+				t["torso"] = -0.65 * slow
+				t["torso_y"] = -0.4 * p.play_side * slow
+			return 28.0
+		_:               # "sack_drag"
+			# Hold of it high up, then he sits down and takes it round with him.
+			t[near + "s"] = 1.9 if now < 0.4 else 1.3
+			t[far + "s"] = 1.6 if now < 0.4 else 1.5
+			t["le"] = 0.8
+			t["re"] = 0.8
+			t["hands_in"] = 0.3
+			if now < 0.32:
+				t["torso"] = -0.15
+				t["torso_y"] = -0.5 * p.play_side
+				t["hips_y"] = 0.86
+				t["lh"] = 0.45
+				t["rh"] = 0.25
+				t["lk"] = -0.7
+				t["rk"] = -0.7
+			else:
+				t["hips_roll"] = -0.95 * p.play_side
+				t["hips_pitch"] = 0.35
+				t["hips_y"] = 0.26
+				t["torso"] = -0.35
+				t[near + "h"] = 0.9
+				t[near + "k"] = -1.1
+				t[far + "h"] = 0.35
+				t[far + "k"] = -0.5
+			return 20.0
+
+
 func _run_cycle(t: Dictionary, p: Player, dt: float, scale: float) -> void:
 	var sp := p.vel.length()
 	var amp := clampf(sp / 8.5, 0.0, 1.0) * scale
@@ -364,11 +496,32 @@ func tick(dt: float, p: Player) -> void:
 			t["le"] = 1.5
 			t["re"] = 1.5
 			t["hands_in"] = 0.85     # both hands meet on the ball
+			t["head"] = p.look_yaw - p.look_body
+			t["torso_y"] = p.look_body
+		"pump":
+			# A pump fake: the arm comes up and starts forward, and he pulls it
+			# back down. His head goes with it and his shoulders stay square.
+			_run_cycle(t, p, dt, 0.5)
+			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
+			rate = 30.0
+			t["hips_y"] = 0.90
+			t["ls"] = 1.0
+			t["le"] = 0.8
 			t["head"] = p.look_yaw
+			if u < 0.35:
+				t["rs"] = 3.5
+				t["re"] = 1.3
+			elif u < 0.6:
+				t["rs"] = 2.3
+				t["re"] = 0.7
+			else:
+				t["rs"] = 0.6
+				t["re"] = 1.5
 		"throw":
 			_run_cycle(t, p, dt, 0.5)
 			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
 			rate = 30.0
+			t["torso_y"] = p.look_body
 			t["ls"] = 1.1
 			t["le"] = 0.6
 			if u < 0.3:
@@ -379,6 +532,53 @@ func tick(dt: float, p: Player) -> void:
 				t["rs"] = 1.3
 				t["re"] = 0.1
 				t["torso"] = -0.3
+		"kick", "punt":
+			# The plant foot goes down, the leg comes back and then through it,
+			# as high as his head on a punt.
+			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
+			var back := FigureIK.bump(clampf(u / 0.32, 0.0, 1.0))
+			var through := FigureIK.ease(0.2, 0.5, u) * (1.0 - FigureIK.ease(0.75, 1.0, u))
+			var high := 2.2 if p.anim == "punt" else 1.5
+			rate = 32.0
+			t["hips_y"] = HIP_Y - 0.06
+			t["lh"] = 0.25 * back
+			t["lk"] = -0.35
+			t["rh"] = -0.95 * back + high * through
+			t["rk"] = -1.7 * back - 0.15 * through
+			t["torso"] = -0.25 * back + 0.25 * through
+			t["torso_y"] = -0.35 * back + 0.3 * through
+			t["ls"] = 0.9 + 0.8 * through
+			t["lsz"] = 0.9
+			t["rs"] = -0.5 * through
+			t["rsz"] = 0.6
+		"hold":
+			# The holder: one knee down, arms out for the snap.
+			t["hips_y"] = 0.52
+			t["torso"] = -0.45
+			t["lh"] = 1.45
+			t["lk"] = -1.6
+			t["rh"] = 0.0
+			t["rk"] = -1.65
+			t["ls"] = 1.1
+			t["rs"] = 1.1
+			t["le"] = 0.3
+			t["re"] = 0.3
+		"fair_catch":
+			_run_cycle(t, p, dt, 0.8)
+			t["rs"] = 3.05
+			t["rsz"] = 0.45 * sin(clock * 13.0)
+			t["re"] = 0.1
+			t["ls"] = 0.5
+			t["le"] = 1.0
+		"spike":
+			# Straight down at his feet.
+			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
+			rate = 34.0
+			t["rs"] = lerpf(2.9, 0.4, FigureIK.ease(0.1, 0.5, u))
+			t["re"] = 0.4
+			t["torso"] = -0.45 * FigureIK.ease(0.1, 0.5, u)
+			t["ls"] = 0.6
+			t["le"] = 0.8
 		"catch":
 			_run_cycle(t, p, dt, 1.0)
 			t["ls"] = 2.3
@@ -669,6 +869,8 @@ func tick(dt: float, p: Player) -> void:
 			t["re"] = 1.5
 			t["lk"] = -0.4
 			t["rk"] = -0.1
+		"sack_drive", "sack_dive", "sack_hit", "sack_chop", "sack_drag":
+			rate = _sack(t, p, dt)
 		"juke_l", "juke_r":
 			_run_cycle(t, p, dt, 1.0)
 			t["hips_roll"] = 0.38 if p.anim == "juke_l" else -0.38

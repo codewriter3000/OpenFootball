@@ -289,7 +289,7 @@ func _cost(o: Player, d: Player, g: FootballMatch) -> float:
 	var off := absf(_spot(o, g) - _read_x(d, g))
 	var dist := FieldGeo.hdist(o.position, d.position)
 	var c := off + dist * 0.25
-	if scheme == Scheme.BIG and d.role not in FC.DL_ROLES:
+	if scheme == Scheme.BIG and not d.down:
 		c += 3.0
 	if dist > REACH:
 		c += 40.0            # better than nobody, but only just
@@ -305,13 +305,13 @@ func _back_cost(back: Player, d: Player, g: FootballMatch) -> float:
 	if scheme == Scheme.FAN:
 		return c + 0.5 + absf(x) * 0.5
 	if scheme == Scheme.BIG:
-		return c + (0.2 if d.role not in FC.DL_ROLES else 4.0)
+		return c + (0.2 if not d.down else 4.0)
 	# He looks to the side the line is not going to, or the side he is on.
 	var mine := -side if side != 0.0 else signf(back.start_pos.x - g.ball_x)
 	if mine != 0.0 and x * mine < 0.0:
 		c += 2.0
 	# Off-ball rushers are his before down linemen are.
-	return c + (1.0 if d.role not in FC.DL_ROLES else 2.5)
+	return c + (1.0 if not d.down else 2.5)
 
 
 ## How good a position the scheme puts this blocker in, as a factor on how
@@ -328,5 +328,5 @@ func grip(o: Player, d: Player, g: FootballMatch) -> float:
 		Scheme.FAN:
 			return 1.2 if absf(x) >= 3.0 else 0.85
 		Scheme.BIG:
-			return 1.06 if d.role in FC.DL_ROLES else 0.92
+			return 1.06 if d.down else 0.92
 	return 1.0

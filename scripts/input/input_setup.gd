@@ -33,6 +33,8 @@ const ACTIONS := [
 	["flip", [KEY_T], [JOY_BUTTON_X], [], 0.3],
 	["keep", [KEY_F], [JOY_BUTTON_A], [], 0.3],
 	["pitch", [KEY_F], [JOY_BUTTON_LEFT_SHOULDER], [], 0.3],
+	["pass_high", [KEY_SPACE], [JOY_BUTTON_LEFT_SHOULDER], [], 0.3],
+	["pass_low", [KEY_CTRL], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], 0.3],
 	["strafe", [KEY_SPACE], [], [[JOY_AXIS_TRIGGER_LEFT, 1.0]], 0.3],
 	["rs_left", [], [], [[JOY_AXIS_RIGHT_X, -1.0]], 0.2],
 	["rs_right", [], [], [[JOY_AXIS_RIGHT_X, 1.0]], 0.2],
@@ -43,6 +45,8 @@ const ACTIONS := [
 	["designer_prev", [KEY_Q], [JOY_BUTTON_LEFT_SHOULDER], [], 0.3],
 	["designer_next", [KEY_E], [JOY_BUTTON_RIGHT_SHOULDER], [], 0.3],
 	["pause", [KEY_ESCAPE], [JOY_BUTTON_START], [], 0.3],
+	["timeout", [KEY_BACKSPACE], [JOY_BUTTON_BACK], [], 0.3],
+	["retry", [KEY_BACKSPACE], [JOY_BUTTON_BACK], [], 0.3],
 ]
 
 

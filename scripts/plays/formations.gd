@@ -18,6 +18,12 @@ const QB_MIN_Y := -7.0
 const QB_MAX_Y := -1.8       # under centre
 const MIN_GAP := 1.0
 const ATTACHED_X := 5.5      # this close to the ball he is part of the line or backfield
+## The men each formation is run with, where they are not the usual ones (see
+## Personnel).
+const PERSONNEL := {"Ace": "12", "I-Form": "21", "Spread": "10"}
+## The formations that came later. A play saved before a file said whose
+## formation it was in cannot have meant one of these.
+const LATER := ["Ace", "I-Form", "Spread"]
 const ELIGIBLE := ["X", "H", "Z", "Y", "RB"]
 
 
@@ -55,8 +61,34 @@ static func shotgun() -> Dictionary:
 	return f
 
 
+## Under centre with a tight end on each side of the line.
+static func ace() -> Dictionary:
+	var f := singleback()
+	f["H"] = Vector2(-4.4, OFF_Y)
+	return f
+
+
+## Under centre with one back in front of the other.
+static func i_form() -> Dictionary:
+	var f := singleback()
+	f["H"] = Vector2(0.0, -4.4)
+	f["RB"] = Vector2(0.0, -7.2)
+	return f
+
+
+## Out of the gun with four receivers, as wide as the field allows.
+static func spread() -> Dictionary:
+	var f := shotgun()
+	f["X"] = Vector2(-20.0, LINE_Y)
+	f["Z"] = Vector2(20.0, LINE_Y)
+	f["H"] = Vector2(-11.0, OFF_Y)
+	f["Y"] = Vector2(11.0, OFF_Y)
+	f["RB"] = Vector2(-1.8, -5.0)
+	return f
+
+
 static func built_in() -> Dictionary:
-	return {"Singleback": singleback(), "Shotgun": shotgun()}
+	return {"Singleback": singleback(), "Shotgun": shotgun(), "Ace": ace(), "I-Form": i_form(), "Spread": spread()}
 
 
 static func on_line(pos: Vector2) -> bool:

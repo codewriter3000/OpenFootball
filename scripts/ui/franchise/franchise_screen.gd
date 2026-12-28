@@ -87,8 +87,7 @@ func open_franchise(f: Franchise) -> void:
 
 
 func delete_save(path: String) -> void:
-	if FileAccess.file_exists(path):
-		DirAccess.remove_absolute(path)
+	Franchise.remove_save(path)
 
 
 # -------------------------------------------------------------------- pages

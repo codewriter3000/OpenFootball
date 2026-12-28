@@ -9,12 +9,13 @@ enum Move { NONE, JUKE_L, JUKE_R, SPIN, TRUCK, DIVE, SIDESTEP }
 
 const MOVE_TIME := {
 	Move.JUKE_L: 0.34, Move.JUKE_R: 0.34, Move.SPIN: 0.46, Move.TRUCK: 0.5, Move.DIVE: 0.38,
-	Move.SIDESTEP: 0.25,
+	Move.SIDESTEP: 0.28,
 }
 const MOVE_COOLDOWN := {
 	Move.JUKE_L: 0.85, Move.JUKE_R: 0.85, Move.SPIN: 1.2, Move.TRUCK: 1.0, Move.DIVE: 9.0,
-	Move.SIDESTEP: 0.8,
+	Move.SIDESTEP: 0.7,
 }
+const DODGE_TIME := 0.55         # seconds from the start of a sidestep that a rusher has to reach for him
 const STAND_REACH := 2.6          # how high he can get his hands, in yards
 const JUMP_REACH := 3.2
 const JUMP_TIME := 0.5
@@ -37,6 +38,10 @@ var team: TeamData
 var role := ""
 var home_role := ""               # his own; `role` can be a teammate's for one snap
 var is_offense := true
+## A defender with his hand in the dirt: within RushFront.ON_LINE of the ball
+## when it is snapped, whatever his position is called. A linebacker walked up
+## onto the line is down; a lineman who has backed off it is not.
+var down := false
 
 var vel := Vector3.ZERO
 var want_vel := Vector3.ZERO
@@ -54,12 +59,14 @@ var engaged_with: Player = null
 var helper: Player = null         # defender: a second blocker on him as well
 var eng_speed := 1.0              # defender: how fast he can still drive forward
 var eng_push := Vector3.ZERO      # defender: where the blocker is moving him
+var eng_lev := 0.0                # defender: how far he has the side of the block his fit wants, from -1 (walled off from it) to 1
 var eng_run := false
 var shed_time := 3.0
 var shed_prog := 0.0
 var block_target: Player = null
 var block_cd := 0.0
 var chipped_t := 0.0              # rusher: knocked off his path by a chip
+var rocked := false               # blocker: a hitter has already knocked him back on this play
 
 var brain: Brain = null
 var has_ball := false
@@ -67,6 +74,7 @@ var move: int = Move.NONE
 var move_t := 0.0
 var move_cd := 0.0
 var move_dir := Vector3.ZERO      # which way a sidestep goes
+var dodge_left := 0.0             # and how long the man it was away from is still off balance
 var tackle_cd := 0.0
 var lunge_t := 0.0                # a user's dive tackle in progress
 var lunge_cd := 0.0
@@ -80,10 +88,12 @@ var gather := 1.0                 # the share of his top speed he can hold while
 var land_slow := 1.0              # what is left of his speed when he comes down from a jump
 var strafing := false             # square to the ball, shuffling
 var reading := false              # a passer set in the pocket, going through his reads
+var quick_feet := false          # he is on small steps in the pocket: they are quick for all that
 var heeded := Vector3.ZERO        # the velocity he is acting on: `want_vel`, a moment late in a cut
 var turn_t := 0.0                 # how long he has been asked to go another way
 var cuts := 0                     # how many times he has cut on this play
 var ball_play: int = FC.PLAY_NONE # what a user has told him to do about a pass
+var ball_timing: int = CatchState.Grade.NONE    # and how well that was timed (CatchState.Grade)
 
 # Presentation
 var ring_color := Color(1.0, 0.9, 0.2)
@@ -101,6 +111,7 @@ var play_side := 1.0              # the hand he plays a pass with: -1 left, 1 ri
 var play_height := 0.0            # how high he plays it: 0 at the waist, 1 overhead
 var look_dir := Vector3.ZERO      # where he keeps facing while he knocks it away
 var look_yaw := 0.0               # a reading passer: how far his head is turned
+var look_body := 0.0              # and his shoulders, which only a drill turns
 var selected := false
 var figure: PlayerFigure = null
 var grab := CatchState.new()      # his play on a pass (the rules write it, the figure shows it)
@@ -111,22 +122,25 @@ func setup(p_data: PlayerData, p_role: String, offense: bool, p_team: TeamData, 
 	role = p_role
 	home_role = p_role
 	is_offense = offense
+	down = not offense and p_role in FC.DL_ROLES      # until he lines up somewhere else
 	team = p_team
 	name = "%s_%s" % ["Off" if offense else "Def", p_role]
 	brain = Brain.new()
 	if visual:
 		figure = PlayerFigure.new()
 		add_child(figure)
-		var bulk := 1.0
-		if role in FC.OL_ROLES or role in ["DT1", "DT2"]:
-			bulk = 1.22
-		elif role in ["DE1", "DE2", "Y", "WLB", "MLB", "SLB"]:
-			bulk = 1.1
-		figure.build(team, data.number, bulk, data.skin)
+		figure.build(team, data.number, bulk_of(role), data.skin)
+
+
+## How big a man is drawn, by the place he plays.
+static func bulk_of(p_role: String) -> float:
+	if p_role in FC.OL_ROLES or p_role in ["DT1", "DT2"]:
+		return 1.22
+	return 1.1 if p_role in ["DE1", "DE2", "Y", "TE2", "RB2", "WLB", "MLB", "SLB"] else 1.0
 
 
 ## Puts a different man in this spot (the kicker coming on for the quarterback).
-func redress(p_data: PlayerData) -> void:
+func redress(p_data: PlayerData, from_role: String = "QB") -> void:
 	if data == p_data:
 		return
 	data = p_data
@@ -135,7 +149,7 @@ func redress(p_data: PlayerData) -> void:
 		figure.queue_free()
 		figure = PlayerFigure.new()
 		add_child(figure)
-		figure.build(team, data.number, 1.0, data.skin)
+		figure.build(team, data.number, bulk_of(from_role), data.skin)
 
 
 func top_speed() -> float:
@@ -227,11 +241,16 @@ func reset_for_play(pos: Vector3, face: float, p_stance: String) -> void:
 	engaged_with = null
 	helper = null
 	eng_push = Vector3.ZERO
+	eng_lev = 0.0
 	block_target = null
 	block_cd = 0.0
 	chipped_t = 0.0
+	rocked = false
 	reading = false
+	quick_feet = false
+	dodge_left = 0.0
 	look_yaw = 0.0
+	look_body = 0.0
 	has_ball = false
 	move = Move.NONE
 	move_t = 0.0
@@ -251,6 +270,7 @@ func reset_for_play(pos: Vector3, face: float, p_stance: String) -> void:
 	grab.clear()
 	strafing = false
 	ball_play = FC.PLAY_NONE
+	ball_timing = CatchState.Grade.NONE
 	heeded = Vector3.ZERO
 	turn_t = 0.0
 	cuts = 0
@@ -277,6 +297,7 @@ func release_block() -> void:
 		helper.engaged_with = null
 		helper = null
 	eng_push = Vector3.ZERO
+	eng_lev = 0.0
 
 
 func stun(t: float) -> void:
@@ -319,6 +340,7 @@ func start_move(mv: int, dir: Vector3 = Vector3.ZERO) -> void:
 		if d.length() < 0.1:
 			return
 		move_dir = d.normalized()
+		dodge_left = DODGE_TIME
 	move = mv
 	move_t = MOVE_TIME[mv]
 	move_cd = MOVE_COOLDOWN[mv]
@@ -452,6 +474,7 @@ func evading() -> bool:
 
 func integrate(dt: float) -> void:
 	move_cd = maxf(0.0, move_cd - dt)
+	dodge_left = maxf(0.0, dodge_left - dt)
 	tackle_cd = maxf(0.0, tackle_cd - dt)
 	block_cd = maxf(0.0, block_cd - dt)
 	chipped_t = maxf(0.0, chipped_t - dt)
@@ -533,7 +556,7 @@ func _integrate_free(dt: float) -> void:
 	# to go (quicker with agility) and loses pace in the cut. From a crawl,
 	# or when asked to reverse, he simply brakes and accelerates.
 	var rate := accel_rate()
-	if reading:
+	if reading and not quick_feet:
 		rate *= READ_QUICK
 	var sp := vel.length()
 	var tl := target.length()
@@ -566,7 +589,7 @@ func _integrate_free(dt: float) -> void:
 		position.x += side * (4.5 + data.agility * 0.03) * clampf(move_t / total, 0.0, 1.0) * dt
 	elif move == Move.SIDESTEP:
 		var hop: float = MOVE_TIME[move]
-		position += move_dir * (10.5 + data.agility * 0.03) * clampf(move_t / hop, 0.0, 1.0) * dt
+		position += move_dir * (12.0 + data.agility * 0.03) * clampf(move_t / hop, 0.0, 1.0) * dt
 
 	var fd := look_dir if timed_anim == "break_up" and timed_left > 0.0 else face_dir
 	if fd.length_squared() < 0.01 and vel.length() > 0.7:

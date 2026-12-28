@@ -72,9 +72,15 @@ func show_art_held() -> bool:
 func ratings_held() -> bool:
 	return false
 
-## {} or {"index": receiver button, "power": 0..1} (low = lob, high = bullet).
+## {} or {"index": receiver button, "power": 0..1} (low = lob, high = bullet),
+## with "style" if he picked one, and "height" (FC.HIGH or LOW) if he put it there.
 func throw_request(_g: FootballMatch) -> Dictionary:
 	return {}
+
+## Where a pass thrown now would be put: FC.LEVEL, HIGH or LOW. It only counts
+## where the match lets him choose (FootballMatch.may_place).
+func pass_height() -> int:
+	return FC.LEVEL
 
 func throw_away_pressed() -> bool:
 	return false
@@ -87,6 +93,10 @@ func carrier_move() -> int:
 ## y = upfield, length 0..1. He keeps his eyes downfield and his feet set.
 func pocket_vector() -> Vector2:
 	return Vector2.ZERO
+
+## False when there is no right stick to do it with: a person at the keyboard.
+func has_right_stick() -> bool:
+	return true
 
 ## A flick of the right stick this tick, as a direction, else zero. A passer
 ## sidesteps that way; a defender throws himself that way at the runner.
@@ -101,6 +111,59 @@ func catch_pressed() -> int:
 ## A play to call, or null to leave the choice to the play-call screen.
 func pick_play(_g: FootballMatch) -> PlayData:
 	return null
+
+## He has picked a play, or a call, on the play-call screen. It is made at once
+## here; NetInput sends it to the other machine first.
+func choose_play(g: FootballMatch, p: PlayData) -> void:
+	g.call_play(p)
+
+
+func choose_defense(g: FootballMatch, d: DefPlayData) -> void:
+	g.call_defense(d)
+
+
+## True from when he has picked one until the match has it.
+func has_chosen() -> bool:
+	return false
+
+
+# ------------------------------------------------------------- between plays
+
+## Just after a play: "no_huddle" or "spike" for as long as he is asking for
+## it, else "". It has to be held for a moment (FootballMatch.TEMPO_HOLD).
+func tempo_held(_g: FootballMatch) -> String:
+	return ""
+
+## Call a timeout, on the tick it is asked for. Asked of both sides.
+func timeout_pressed(_g: FootballMatch) -> bool:
+	return false
+
+## The seconds a huddle takes off a running clock before he lines up.
+func huddle_time(_g: FootballMatch) -> float:
+	return GameState.HUDDLE
+
+
+# ------------------------------------------------------------------ kicks
+
+## Turning the aim of a kick: -1 left to 1 right.
+func kick_aim(_g: FootballMatch) -> float:
+	return 0.0
+
+## The meter's button, on the tick it is pressed: start, power, accuracy.
+func kick_pressed(_g: FootballMatch) -> bool:
+	return false
+
+## At the line in a kicking formation: "run" or "pass" to make it a fake, else "".
+func fake_pressed() -> String:
+	return ""
+
+## Waiting for a kick: wave for a fair catch.
+func fair_catch_pressed() -> bool:
+	return false
+
+## With a kick in his own end zone: down on one knee.
+func knee_pressed() -> bool:
+	return false
 
 
 # ------------------------------------------------------------------ defense

@@ -68,6 +68,8 @@ func _process(_dt: float) -> void:
 static func position_of(p: Player) -> String:
 	if Ratings.ROLE_POS.get(p.data.pos, p.data.pos) == "K":
 		return "K"               # he stands in the quarterback's place to kick
+	if p.data.pos in Personnel.BENCH or (p.is_offense and p.home_role in Formations.ELIGIBLE and Ratings.WEIGHTS.has(p.data.pos)):
+		return Ratings.ROLE_POS.get(p.data.pos, p.data.pos)     # a man of another position, on for this play
 	return Ratings.ROLE_POS[p.home_role if p.home_role != "" else p.role]
 
 
@@ -75,7 +77,7 @@ static func position_of(p: Player) -> String:
 static func content(p: Player, play: PlayData) -> Dictionary:
 	var pos := position_of(p)
 	var lines: Array = []
-	if not play.is_kick():
+	if play.unit == "":
 		var table: Dictionary = PASS if play.can_throw() else RUN
 		if play.kind == "rpo" and GROUP[pos] in ["OL", "DL"]:
 			table = RUN              # the lines are playing a run whatever happens

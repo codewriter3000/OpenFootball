@@ -78,6 +78,35 @@ static func build(id: String) -> Dictionary:
 	return {"type": "rush"}
 
 
+## The same job on the other side of the field: the left hook for the right
+## one, and so on. A job that has no side (the rush, a man, the middle) is its
+## own other side.
+static func other_side(id: String) -> String:
+	for pair: Array in [["_left", "_right"], ["_right", "_left"]]:
+		if id.ends_with(pair[0]):
+			var over: String = id.trim_suffix(pair[0]) + pair[1]
+			return over if ZONES.has(over) else id
+	return id
+
+
+## The plain zone whose landmark is nearest to where a man stands: what he is
+## given when the job he was saved with is not one this version knows. The
+## zones with rules of their own (a vertical hook, the deep middle hole) are
+## never handed out this way.
+static func nearest_zone(spot: Vector2) -> String:
+	var best := ""
+	var best_d := INF
+	for id: String in ZONES:
+		var z: Array = ZONES[id]
+		if id in CARRY or z.size() > 4:
+			continue
+		var d := spot.distance_to(z[1])
+		if d < best_d:
+			best_d = d
+			best = id
+	return best
+
+
 ## "4 rush · 5 man · 2 zone" for a set of assignment dictionaries.
 static func summary(assign: Dictionary) -> String:
 	var n := {"rush": 0, "man": 0, "zone": 0}

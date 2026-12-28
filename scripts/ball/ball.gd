@@ -3,7 +3,7 @@ extends Node3D
 ## The football. `position` is the logical position used by the rules; the
 ## mesh is a child that gets snapped to the carrier's hand for display.
 
-enum S { DEAD, HELD, HOMING, PASS, LOOSE }
+enum S { DEAD, HELD, HOMING, PASS, LOOSE, KICK }
 
 var state: int = S.DEAD
 var holder: Player = null
@@ -14,6 +14,10 @@ var from := Vector3.ZERO
 var land_point := Vector3.ZERO
 var target: Player = null       # intended receiver (PASS) or recipient (HOMING)
 var thrower: Player = null
+var height: int = FC.LEVEL      # where a pass was put: FC.LEVEL, HIGH or LOW
+var landed := 0                 # a kicked ball: how many times it has come down
+var wind := Vector3.ZERO        # and what the wind does to it until it first comes down (Wind.push)
+var keep := 0.4                 # and the share of its pace it kept the last time
 var checked := {}               # defenders who already had a play on this pass
 
 var mesh: MeshInstance3D = null
@@ -102,7 +106,7 @@ func home_to(p: Player, from_pos: Vector3, time: float) -> void:
 
 
 ## A forward pass on a ballistic arc that lands on `to` after `time` seconds.
-func throw_pass(from_pos: Vector3, to: Vector3, time: float, recv: Player, by: Player) -> void:
+func throw_pass(from_pos: Vector3, to: Vector3, time: float, recv: Player, by: Player, put: int = FC.LEVEL) -> void:
 	_clear_holder()
 	state = S.PASS
 	position = from_pos
@@ -116,7 +120,37 @@ func throw_pass(from_pos: Vector3, to: Vector3, time: float, recv: Player, by: P
 		(to.z - from_pos.z) / T)
 	target = recv
 	thrower = by
+	height = put
 	checked = {}
+
+
+## A kicked ball, or one that has been knocked loose from a kick. It flies,
+## bounces and rolls until somebody has it. Whoever is running the kick
+## changes `keep` and turns `vel` after a bounce: a football never comes up
+## the way it went down. `blown` is the push of the wind.
+func kick(from_pos: Vector3, how: Vector3, blown: Vector3 = Vector3.ZERO) -> void:
+	_clear_holder()
+	state = S.KICK
+	target = null
+	thrower = null
+	position = from_pos
+	from = from_pos
+	vel = how
+	t = 0.0
+	T = 60.0
+	landed = 0
+	checked = {}
+	wind = blown
+	land_point = falls_at(0.13)["at"]
+
+
+## Where and when a ball in the air comes down to height `y`: {"at", "in"}.
+func falls_at(y: float) -> Dictionary:
+	var up := maxf(position.y - y, 0.0)
+	var left := (vel.y + sqrt(vel.y * vel.y + 2.0 * FC.GRAVITY * up)) / FC.GRAVITY
+	left = maxf(left, 0.0)
+	var at := position + vel * left + wind * (0.5 * left * left)
+	return {"at": Vector3(at.x, y, at.z), "in": left}
 
 
 func go_loose() -> void:
@@ -147,6 +181,23 @@ func step(dt: float) -> void:
 			t += dt
 			vel.y -= FC.GRAVITY * dt
 			position += vel * dt
+		S.KICK:
+			t += dt
+			if position.y <= 0.14 and absf(vel.y) < 0.6:
+				# Rolling: it slows down, end over end.
+				position.y = 0.13
+				vel = Vector3(vel.x, 0.0, vel.z).move_toward(Vector3.ZERO, 5.5 * dt)
+				position += vel * dt
+				return
+			vel.y -= FC.GRAVITY * dt
+			vel += wind * dt
+			position += vel * dt
+			if position.y <= 0.13 and vel.y < 0.0:
+				position.y = 0.13
+				landed += 1
+				wind = Vector3.ZERO
+				vel = Vector3(vel.x * keep, -vel.y * 0.45 if vel.y < -2.2 else 0.0, vel.z * keep)
+				land_point = falls_at(0.13)["at"]
 		S.LOOSE:
 			vel.y -= FC.GRAVITY * dt
 			position += vel * dt
@@ -160,7 +211,7 @@ func step(dt: float) -> void:
 func _process(dt: float) -> void:
 	if mesh == null:
 		return
-	marker.visible = state == S.PASS and target != null
+	marker.visible = (state == S.PASS and target != null) or (state == S.KICK and landed == 0 and T - t > 0.0 and land_point.distance_to(from) > 12.0)
 	if marker.visible:
 		marker.global_position = Vector3(land_point.x, 0.05, land_point.z)
 	if state == S.HELD and holder != null and holder.figure != null:
@@ -179,7 +230,12 @@ func _process(dt: float) -> void:
 		return
 	_drawn_for = null
 	mesh.position = Vector3.ZERO
-	if (state == S.PASS or state == S.LOOSE) and vel.length() > 1.0:
+	if state == S.KICK and vel.length() > 0.5:
+		# End over end.
+		_spin += dt * clampf(vel.length(), 3.0, 16.0)
+		mesh.basis = Basis(Vector3.UP, atan2(-vel.x, -vel.z)) * Basis(Vector3.RIGHT, -_spin)
+		mesh.scale = SHAPE
+	elif (state == S.PASS or state == S.LOOSE) and vel.length() > 1.0:
 		_spin += dt * 22.0
 		var dir := vel.normalized()
 		if absf(dir.y) < 0.98:

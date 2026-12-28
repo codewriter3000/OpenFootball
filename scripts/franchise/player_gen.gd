@@ -69,12 +69,21 @@ static func make(pos: String, target: int, age: int, room: int, rng: RandomNumbe
 			d.set(key, clampi(v + rng.randi_range(-5, 5), 20, 99))
 	Ratings.lean(d, rng)
 	Ratings.hold_speed(d)
-	Ratings.refresh(d)
-	# The physical ratings only move half as far, so it takes a few passes.
+	# He is built the way players always were, from the ratings there have
+	# always been, so a seed still makes the men it made. The physical ratings
+	# only move half as far, so it takes a few passes.
+	var ovr := Ratings.overall_v3(d)
 	for i in 4:
-		if d.ovr == target:
+		if ovr == target:
 			break
-		Ratings.shift(d, float(target - d.ovr) * 1.25)
+		Ratings.shift_v3(d, float(target - ovr) * 1.25)
+		ovr = Ratings.overall_v3(d)
+	# The defensive skills follow from those, drawn from a stream of his own.
+	# They can leave his overall a point either side of where it was.
+	var own := RandomNumberGenerator.new()
+	own.seed = Ratings.stream_seed([d.full_name, pos, age, "defense"])
+	Ratings.derive_defense(d, own)
+	Ratings.refresh(d)
 	d.potential = clampi(d.ovr + maxi(room, 0), d.ovr, 99)
 	return d
 

@@ -46,6 +46,37 @@ static func meet(p: Player, ball: Ball, base: float, jumping: bool, horizon: flo
 	return {}
 
 
+## The velocity a defender leaves the ground with to get his hands to the
+## ball: the one he has, changed by `most` at the outside. He goes for the
+## first place on its way that he can get to like that, or failing that the
+## one he would come nearest to.
+static func leap(d: Player, ball: Ball, most: float) -> Vector3:
+	var left := minf(ball.time_left(), Player.JUMP_TIME)
+	var now := Steering.flat(d.vel)
+	var best := now
+	var least := INF
+	var s := STEP
+	while s <= left + 0.0001:
+		var b := ball.point_in(s)
+		if b.y <= d.reach_in(s, true):
+			var more := Steering.flat(b - d.position) / s - now
+			var need := maxf(more.length() - CatchResolver.HANDS_DEF * 0.6 / s, 0.0)
+			if need < least:
+				least = need
+				best = now + more.normalized() * minf(need, most)
+				if need <= most:
+					break
+		s += STEP
+	return best.limit_length(maxf(d.top_speed(), now.length()))
+
+
+## Seconds until a defender who goes up for this ball could have his hands on
+## it, or until it comes down if it is not coming his way.
+static func gets_to(d: Player, ball: Ball) -> float:
+	var m := meet(d, ball, CatchResolver.hands(d, false), true, 9.0, CatchResolver.BEHIND_DEF)
+	return m["eta"] if not m.is_empty() else ball.time_left()
+
+
 ## Seconds after the throw before he has found the ball in the air.
 static func locate_time(p: Player) -> float:
 	return 0.10 + (99 - p.data.awareness) * 0.004
@@ -83,10 +114,11 @@ static func plan_receiver(p: Player, ball: Ball, style: int) -> void:
 	st.style = style
 	st.found = ball.t >= locate_time(p)
 	var attacking := style == FC.CATCH_AGGRESSIVE
+	var up := attacking or ball.height == FC.HIGH      # a high one has to be gone up for
 	var base := CatchResolver.hands(p, true, attacking)
 	if p.dive_t > 0.0:
 		base = CatchResolver.HANDS_DIVE
-	var m := meet(p, ball, base, attacking or p.jump_t > 0.0, 9.0)
+	var m := meet(p, ball, base, up or p.jump_t > 0.0, 9.0)
 	var miss := 0.0
 	if m.is_empty():
 		# It never comes to his hands: he plays it where it comes down.
@@ -100,7 +132,7 @@ static func plan_receiver(p: Player, ball: Ball, style: int) -> void:
 	st.miss = miss
 	st.vel = ball.vel + Vector3(0.0, -FC.GRAVITY * st.eta, 0.0)
 	if st.phase == CatchState.Phase.TRACK or st.eta > FREEZE:
-		st.kind = kind_for(p, st, attacking)
+		st.kind = kind_for(p, st, up)
 		st.hand = 0
 		if st.kind == CatchState.Kind.ONE_HAND:
 			st.hand = 1 if st.rel.dot(p.right_dir()) >= 0.0 else -1
@@ -158,6 +190,8 @@ static func kind_for(p: Player, st: CatchState, attacking: bool) -> int:
 		return CatchState.Kind.DIVE
 	if st.miss > 0.0 and FieldGeo.hdist(Vector3.ZERO, st.rel) > CatchResolver.HANDS + 0.3 and h >= 1.0:
 		return CatchState.Kind.ONE_HAND
+	if st.ball != null and st.ball.height == FC.LOW and h < LOW:
+		return CatchState.Kind.LOW
 	var fwd := p.forward()
 	var flat := Steering.flat(st.rel)
 	var way := Steering.flat(st.vel)

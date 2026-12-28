@@ -71,6 +71,28 @@ func lineup() -> Dictionary:
 	return out
 
 
+## Who comes on for another grouping of players: the next man on the depth
+## chart at running back, tight end and receiver, or the best there is who
+## does not start. A place nobody can fill is left out.
+func bench() -> Dictionary:
+	var starting := lineup().values()
+	var out := {}
+	for want: Array in [["RB2", "RB", ["RB"]], ["TE2", "TE", ["Y"]], ["WR4", "WR", ["X", "Z", "H"]]]:
+		var best: PlayerData = null
+		for role: String in want[2]:
+			for id: int in depth.slots.get(role, []):
+				var p := find(id)
+				if best == null and p != null and p.pos == want[1] and p not in starting:
+					best = p
+		if best == null:
+			for p: PlayerData in players:
+				if p.pos == want[1] and p not in starting and (best == null or p.ovr > best.ovr):
+					best = p
+		if best != null:
+			out[want[0]] = best
+	return out
+
+
 ## The average overall of the 23 starters, each judged where he lines up.
 func overall() -> int:
 	var line := lineup()
@@ -103,6 +125,7 @@ func team_data() -> TeamData:
 	t.secondary = secondary
 	Uniform.dress(t, Uniform.HOME)
 	t.roster = lineup()
+	t.bench = bench()
 	t.scheme = scheme if scheme != "" else DefScheme.DEFAULT
 	return t
 

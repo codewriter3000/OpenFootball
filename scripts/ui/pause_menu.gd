@@ -42,6 +42,20 @@ const DEFENSE := [
 	["  swat it down", "west"],
 	["  let him catch it and hit him", "south"],
 ]
+const KICKING := [
+	["Aim", "move"],
+	["Meter: start, power, accuracy", "snap"],
+	["At the line: make it a fake run / fake pass", "bumpers"],
+	["Rugby punt, drop kick: run with it", "move"],
+	["Kick coming down: fair catch", "north"],
+	["In your own end zone with it: take a knee", "west"],
+	["Rushing a kick: jump to block it", "north"],
+]
+const CLOCK := [
+	["After a play (hold): no huddle", "north"],
+	["  spike the ball", "east"],
+	["Between plays: timeout", "timeout"],
+]
 const GENERAL := [
 	["Play designer (choosing a play)", "designer"],
 	["Pause", "pause"],
@@ -49,6 +63,8 @@ const GENERAL := [
 
 var full_game := false
 var franchise := false           # a franchise game: no restart, and leaving goes back to the league
+var online := false             # the other player goes on playing: nothing stops, and there is no restart
+var pages: Array[GridContainer] = []
 var _resume: Button
 var _notice: Label
 
@@ -80,7 +96,7 @@ func build() -> void:
 	panel.add_child(vb)
 
 	var head := Label.new()
-	head.text = "PAUSED"
+	head.text = "PAUSED" if not online else "MENU  (the game goes on)"
 	head.add_theme_font_size_override("font_size", 22)
 	vb.add_child(head)
 	_notice = Label.new()
@@ -89,32 +105,29 @@ func build() -> void:
 	_notice.visible = false
 	vb.add_child(_notice)
 
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 26)
-	grid.add_theme_constant_override("v_separation", 0)
-	vb.add_child(grid)
-	for section: Array in [["OFFENSE", OFFENSE], ["DEFENSE", DEFENSE], ["", GENERAL]]:
-		var heads: Array = [section[0], "Keyboard", "Xbox", "PlayStation"] if section[0] == "OFFENSE" else [section[0], "", "", ""]
-		for h: String in heads:
-			_cell(grid, h, 12, Color(0.65, 0.70, 0.80))
-		for row: Array in section[1]:
-			_cell(grid, row[0], 13, Color.WHITE)
-			for style in 3:
-				var text: String = row[1][style] if row[1] is Array else Glyphs.label(row[1], style)
-				_cell(grid, text, 13, Color.WHITE)
+	pages = [_page(vb, [["OFFENSE", OFFENSE], ["DEFENSE", DEFENSE], ["", GENERAL]])]
+	if full_game:
+		pages.append(_page(vb, [["KICKING", KICKING], ["THE CLOCK", CLOCK]]))
+		pages[1].visible = false
 
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 10)
 	vb.add_child(buttons)
 	_resume = _button("Resume", buttons)
 	_resume.pressed.connect(close)
-	if not franchise:
+	if not franchise and not online:
 		var restart := _button("Restart game" if full_game else "Restart drive", buttons)
 		restart.pressed.connect(func() -> void:
 			close()
 			restart_requested.emit())
-	var menu := _button("Back to franchise (game stays unplayed)" if franchise else "Main menu", buttons)
+	if pages.size() > 1:
+		var other := _button("Kicks and clock", buttons)
+		other.pressed.connect(func() -> void:
+			var second := not pages[1].visible
+			pages[0].visible = not second
+			pages[1].visible = second
+			other.text = "Offense and defense" if second else "Kicks and clock")
+	var menu := _button("Back to franchise (game stays unplayed)" if franchise else "Leave the game" if online else "Main menu", buttons)
 	if franchise:
 		menu.custom_minimum_size.x = 330
 	menu.pressed.connect(func() -> void:
@@ -122,6 +135,25 @@ func build() -> void:
 		menu_requested.emit())
 	var quit := _button("Quit", buttons)
 	quit.pressed.connect(func() -> void: get_tree().quit())
+
+
+## A table of controls, [heading, rows] after [heading, rows].
+func _page(parent: Control, sections: Array) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 26)
+	grid.add_theme_constant_override("v_separation", 0)
+	parent.add_child(grid)
+	for section: Array in sections:
+		var heads: Array = [section[0], "Keyboard", "Xbox", "PlayStation"] if section == sections[0] else [section[0], "", "", ""]
+		for h: String in heads:
+			_cell(grid, h, 12, Color(0.65, 0.70, 0.80))
+		for row: Array in section[1]:
+			_cell(grid, row[0], 13, Color.WHITE)
+			for style in 3:
+				var text: String = row[1][style] if row[1] is Array else Glyphs.label(row[1], style)
+				_cell(grid, text, 13, Color.WHITE)
+	return grid
 
 
 func _cell(grid: GridContainer, text: String, fs: int, col: Color) -> void:
@@ -145,7 +177,7 @@ func open(notice: String = "") -> void:
 	_notice.text = notice
 	_notice.visible = notice != ""
 	visible = true
-	get_tree().paused = true
+	get_tree().paused = not online
 	_resume.grab_focus()
 
 

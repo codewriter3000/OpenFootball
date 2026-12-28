@@ -398,14 +398,15 @@ static func game(home: int, away: int) -> Dictionary:
 
 
 ## Gives each game a host: whoever has been at home less, and the other team
-## when the same two meet again.
+## when the same two meet again. Then the hosts are evened out (`_even_out`),
+## so that nobody is at home more than one game more or less often than away.
 static func _home_and_away(rounds: Array, ids: Array[int], rng: RandomNumberGenerator) -> Array:
 	var n := ids.size()
 	var homes: Array[int] = []
 	homes.resize(n)
 	homes.fill(0)
 	var hosted := {}
-	var weeks: Array = []
+	var hosts: Array = []            # the same weeks, each game as [home, away]
 	for pairs: Array in rounds:
 		var week: Array = []
 		for p: Array in pairs:
@@ -421,9 +422,96 @@ static func _home_and_away(rounds: Array, ids: Array[int], rng: RandomNumberGene
 				home = b
 			hosted[key] = home
 			homes[home] += 1
-			week.append(game(ids[home], ids[b if home == a else a]))
+			week.append([home, b if home == a else a])
+		hosts.append(week)
+	_even_out(hosts, n)
+	var weeks: Array = []
+	for pairs: Array in hosts:
+		var week: Array = []
+		for p: Array in pairs:
+			week.append(game(ids[p[0]], ids[p[1]]))
 		weeks.append(week)
 	return weeks
+
+
+## Evens out who is at home, in weeks of [home, away] games between `n` teams.
+##
+## Choosing one game at a time can leave a team hosting ten of its sixteen.
+## Two teams that meet an odd number of times play one game more at one
+## ground than at the other, and that one could as well be at the other. So
+## from a team at home too often, a chain of such games is followed to a team
+## at home too seldom, and every pair along it trades grounds: all of their
+## games, so that they still take turns. The teams in between host as often as
+## before. This goes on until nobody is more than a game from even, which can
+## always be done. No dice are rolled.
+static func _even_out(hosts: Array, n: int) -> void:
+	var lead: Array[int] = []        # home games less away games
+	lead.resize(n)
+	lead.fill(0)
+	var between := {}                # two teams -> the games between them
+	for week: Array in hosts:
+		for p: Array in week:
+			lead[p[0]] += 1
+			lead[p[1]] -= 1
+			var key: int = mini(p[0], p[1]) * n + maxi(p[0], p[1])
+			if not between.has(key):
+				between[key] = []
+			(between[key] as Array).append(p)
+	# guests[i]: the teams that come to i once more than i goes to them.
+	# grounds[i]: the teams i goes to once more than they come to i.
+	var guests: Array = []
+	var grounds: Array = []
+	for i in n:
+		guests.append({})
+		grounds.append({})
+	for key: int in between:
+		var at_first := 0
+		for p: Array in between[key]:
+			at_first += 1 if p[0] == key / n else -1
+		if at_first != 0:
+			var home := key / n if at_first > 0 else key % n
+			var away := key % n if at_first > 0 else key / n
+			guests[home][away] = true
+			grounds[away][home] = true
+	for guard in 100000:
+		var from := -1
+		for i in n:
+			if absi(lead[i]) >= 2 and (from < 0 or absi(lead[i]) > absi(lead[from])):
+				from = i
+		if from < 0:
+			break
+		# The nearest team this one can trade a home game to (or take one from).
+		var over := lead[from] > 0
+		var came_from := {from: -1}
+		var queue: Array[int] = [from]
+		var to := -1
+		while to < 0 and not queue.is_empty():
+			var x: int = queue.pop_front()
+			for y: int in (guests[x] if over else grounds[x]):
+				if came_from.has(y):
+					continue
+				came_from[y] = x
+				if (lead[y] <= lead[from] - 3) if over else (lead[y] >= lead[from] + 3):
+					to = y
+					break
+				queue.append(y)
+		if to < 0:
+			break
+		while int(came_from[to]) >= 0:
+			var x := int(came_from[to])
+			var home := x if over else to
+			var away := to if over else x
+			for p: Array in between[mini(home, away) * n + maxi(home, away)]:
+				var t: int = p[0]
+				p[0] = p[1]
+				p[1] = t
+			guests[home].erase(away)
+			grounds[away].erase(home)
+			guests[away][home] = true
+			grounds[home][away] = true
+			lead[home] -= 2
+			lead[away] += 2
+			to = x
 
 
 # -------------------------------------------------------------------- edits

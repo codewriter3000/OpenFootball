@@ -23,6 +23,7 @@ const GRADE_COLORS := [Color(1, 1, 1), Color(1.0, 0.55, 0.3), Color(1.0, 0.92, 0
 
 var game: FootballMatch
 var camera: Camera3D
+var catching := true         # false where the catch is not the person's to make: nothing is shown for it
 
 
 func _ready() -> void:
@@ -44,7 +45,7 @@ func _showing() -> bool:
 	if not game.is_human(game.input) and game.is_human(game.def_input):
 		return false
 	if game.state == FootballMatch.State.PRE_SNAP:
-		return true
+		return game.play.unit == ""      # a fake gives nothing away at the line
 	if game.state != FootballMatch.State.LIVE:
 		return false
 	return game.phase in [FootballMatch.Phase.SNAP, FootballMatch.Phase.MESH, FootballMatch.Phase.OPTION, FootballMatch.Phase.QB]
@@ -58,14 +59,15 @@ func _in_the_air() -> bool:
 
 
 func _draw() -> void:
-	if camera == null:
+	if camera == null or game == null or game.hides_offense():
 		return
 	var style := Glyphs.Style.KEYBOARD
 	var human := game.input as HumanInput if game != null else null
 	if human != null:
 		style = human.style()
 	if _in_the_air():
-		_draw_catch(style)
+		if catching:
+			_draw_catch(style)
 		return
 	_draw_option(human)
 	if not _showing():
@@ -83,8 +85,14 @@ func _draw() -> void:
 		if held >= 0.0:
 			# How long the button has been down, and what letting go now throws.
 			var kind := PassTuning.style_for_hold(held * PassTuning.bullet_from)
+			var put := human.pass_height() if game.may_place() else FC.LEVEL
 			draw_arc(p, 22.0, -PI * 0.5, -PI * 0.5 + TAU * held, 32, PASS_COLORS[kind], 5.0, true)
-			_word(PASS_NAMES[kind], p + Vector2(0, -30), 13, PASS_COLORS[kind])
+			_word(pass_word(kind, put), p + Vector2(0, -30), 13, PASS_COLORS[kind])
+
+
+## "BULLET", "HIGH TOUCH", "LOW LOB".
+static func pass_word(style: int, height: int) -> String:
+	return {FC.HIGH: "HIGH ", FC.LOW: "LOW "}.get(height, "") + PASS_NAMES[style]
 
 
 ## The keep and pitch buttons: over the man who can be pitched to, or over
@@ -143,7 +151,7 @@ func _draw_catch(style: int) -> void:
 	if camera.is_position_behind(world):
 		return
 	var p := camera.unproject_position(world)
-	_word(PASS_NAMES[game.pass_style], p + Vector2(0, -44), 13, PASS_COLORS[game.pass_style])
+	_word(pass_word(game.pass_style, game.ball.height), p + Vector2(0, -44), 13, PASS_COLORS[game.pass_style])
 	for n in CATCHES.size():
 		var c: Array = CATCHES[n]
 		var at := p + Vector2((n - 1) * 46.0, 0)
@@ -161,11 +169,15 @@ func _draw_catch(style: int) -> void:
 ## inside the pale band a good one. Kept faint and small, because the catch is
 ## what he should be watching; it goes away once he has pressed.
 func _draw_timing(r: Player, p: Vector2) -> void:
-	if game.catch_style != FC.CATCH_NONE:
-		# Called: say how well, and get out of the way of the catch.
-		_word(CatchState.GRADE_NAMES[game.catch_grade].to_upper(), p + Vector2(0, 26), 14, GRADE_COLORS[game.catch_grade])
-		return
 	var left := r.grab.eta if r.grab.ball == game.ball and r.grab.eta < 50.0 else game.ball.time_left()
+	_draw_ring(p, game.catch_grade if game.catch_style != FC.CATCH_NONE else int(CatchState.Grade.NONE), left)
+
+
+func _draw_ring(p: Vector2, grade: int, left: float) -> void:
+	if grade != CatchState.Grade.NONE:
+		# Called: say how well, and get out of the way of the catch.
+		_word(CatchState.GRADE_NAMES[grade].to_upper(), p + Vector2(0, 26), 14, GRADE_COLORS[grade])
+		return
 	if left > RING_FROM:
 		return
 	var fade := clampf((RING_FROM - left) / RING_FADE, 0.0, 1.0)

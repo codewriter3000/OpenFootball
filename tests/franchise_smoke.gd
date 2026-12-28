@@ -5,8 +5,8 @@ extends SceneTree
 ## then simulates on through the playoffs, the rookie draft and the cut-down
 ## into a second preseason.
 ##
-## Saves go to a temporary folder, never to the real one. A real controller
-## plugged in while it runs is ignored.
+## Saves go to a temporary folder, never to the real one, and so would the
+## playbook. A real controller plugged in while it runs is ignored.
 ##
 ##   godot --headless -s tests/franchise_smoke.gd
 ##
@@ -18,6 +18,7 @@ const PAD := 6
 var main: Node
 var screen: FranchiseScreen
 var dir := ""
+var book_path := ""
 var t := 0.0
 var stage := 0
 var stage_t := 0.0
@@ -31,8 +32,10 @@ var _score := [0, 0]
 func _initialize() -> void:
 	InputSetup.listen_to_one_pad(PAD)
 	dir = OS.get_cache_dir().path_join("open_football_franchise_smoke_%d" % OS.get_process_id())
+	book_path = OS.get_cache_dir().path_join("open_football_franchise_smoke_%d.json" % OS.get_process_id())
 	main = load("res://main.tscn").instantiate()
 	main.set("franchise_dir", dir)
+	main.set("book_path", book_path)
 	main.set("_seed", 5)
 	root.add_child(main)
 	Engine.time_scale = 6.0
@@ -44,6 +47,9 @@ func _cleanup() -> void:
 		for f: String in d.get_files():
 			d.remove(f)
 		DirAccess.remove_absolute(dir)
+	for p: String in [book_path, book_path + ".bak", book_path + ".tmp"]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
 
 
 func _key(code: Key, pressed: bool) -> void:
@@ -110,7 +116,7 @@ func _process(dt: float) -> bool:
 	match stage:
 		0:
 			if menu != null and menu.is_visible_in_tree() and stage_t > 0.2:
-				steps = [KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_ENTER]
+				steps = [KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_ENTER]
 				_next()
 		1:
 			if stage_t > 0.2:

@@ -10,6 +10,8 @@ var settled := false
 var settled_t := 0.0
 var last_dir := Vector3(0, 0, -1)
 var helper := Blocker.new()
+var jam_t := 0.0             # seconds he is still held up by a jam at the line
+var jam_side := 0.0          # and the way it is riding him: -1 left, 1 right
 
 const CUT_COST := 0.9        # yards lost in a 90 degree cut, for leading passes
 ## Route running: the rating at which a cut costs what it costs anybody, and how
@@ -19,6 +21,8 @@ const ROUTE_STEP := 0.007
 const BLOCK_REACTION := 0.5  # seconds before a receiver turns into a blocker
 const TURN_TO_BALL := 0.5    # seconds before a pass arrives that a receiver who is not running squares up to it
 const IN_STRIDE := 0.45      # the share of his top speed above which he takes it on the run
+const JAM_PACE := 0.3        # the share of his top speed he makes with a defender's hands on him
+const JAM_RIDE := 0.8        # how far sideways a jam pushes him for each yard he gets upfield
 
 
 func _init() -> void:
@@ -64,6 +68,14 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 			helper.tick(p, g, dt)
 			return
 
+	if jam_t > 0.0:
+		# A defender has his hands on him: he fights through it, pushed off
+		# the line he wanted, and picks his route up again from where it
+		# leaves him.
+		jam_t -= dt
+		p.want_vel = (last_dir + Vector3(jam_side * JAM_RIDE, 0.0, 0.0)).normalized() * p.top_speed() * JAM_PACE
+		return
+
 	while idx < points.size() and FieldGeo.hdist(points[idx], p.position) < 0.7:
 		idx += 1
 	if idx < points.size():
@@ -100,9 +112,19 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 				p.want_vel = Vector3(side, 0, 0) * p.top_speed() * 0.35
 
 
+## A defender has jammed him at the line: for `hold` seconds he is slowed and
+## pushed toward `side`, and the jolt takes the speed he had off him.
+func jam(p: Player, hold: float, side: float) -> void:
+	jam_t = hold
+	jam_side = side
+	p.vel *= JAM_PACE
+
+
 func predict(p: Player, t: float) -> Vector3:
 	var pos := p.position
 	var top := p.top_speed()
+	# A jam costs him the ground he would have made while it lasts.
+	t = maxf(t - jam_t * (1.0 - JAM_PACE), 0.0)
 	# Distance he can cover: full speed, less what he loses getting up to
 	# speed and what each cut still ahead of him costs.
 	var sp := minf(p.vel.length(), top)

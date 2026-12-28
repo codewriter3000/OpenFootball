@@ -12,18 +12,23 @@ const SOFT := Color(0.75, 0.80, 0.88)
 var game: FootballMatch
 var camera: Camera3D
 var book: CustomPlaybook
+var online: NetSession = null    # the game is played with somebody on another machine
 
 var _down: Label
 var _spot: Label
 var _drive: Label
 var _session: Label
 var _clock: Label
+var _play_clock: Label           # seconds left to snap the ball
+var _timeouts: Array[HBoxContainer] = []     # a pip for each timeout a team has left
+var _tempo: TempoPrompt
 var _team_boxes: Array[PanelContainer] = []
 var _team_scores: Array[Label] = []
 var _team_dots: Array[ColorRect] = []
 var _banner: Label
 var _banner_sub: Label
 var _banner_t := 0.0
+var _banner_after: Array[String] = []     # what to say once the play's result has been read
 var _hints: Array[Label] = []
 var _hint_for: Array[InputProvider] = []
 var _summary: PanelContainer
@@ -53,6 +58,10 @@ func _ready() -> void:
 	icons.game = game
 	icons.camera = camera
 	root.add_child(icons)
+	var on_defense := DefenderIcons.new()
+	on_defense.game = game
+	on_defense.camera = camera
+	root.add_child(on_defense)
 
 	var line := LineCallPanel.new()
 	line.game = game
@@ -69,6 +78,15 @@ func _ready() -> void:
 	_build_banner(root)
 	_build_hints(root)
 	_build_summary(root)
+	_tempo = TempoPrompt.new()
+	_tempo.game = game
+	root.add_child(_tempo)
+	var meter := KickView.new()
+	meter.game = game
+	root.add_child(meter)
+	var aim := KickAim.new()
+	aim.game = game
+	game.get_parent().add_child.call_deferred(aim)
 
 	var people := humans()
 	if people.size() >= 2:
@@ -81,13 +99,14 @@ func _ready() -> void:
 	_designer.book = book
 	root.add_child(_designer)
 	_designer.build()
-	_designer.closed.connect(func(saved_play: String) -> void:
+	_designer.closed.connect(func(saved_id: String) -> void:
 		for p: PlayCallScreen in _panels:
-			p.rebuild(saved_play))
+			p.rebuild(saved_id))
 
 	_pause = PauseMenu.new()
 	_pause.full_game = game.rules != null
 	_pause.franchise = not game.replay
+	_pause.online = online != null
 	root.add_child(_pause)
 	_pause.build()
 	_pause.restart_requested.connect(func() -> void:
@@ -100,6 +119,7 @@ func _ready() -> void:
 
 	game.play_ended.connect(_on_play_ended)
 	game.state_changed.connect(_on_state_changed)
+	game.announced.connect(_on_announced)
 	_on_state_changed(game.state)
 
 
@@ -108,8 +128,10 @@ func _exit_tree() -> void:
 		Input.joy_connection_changed.disconnect(_on_joy_changed)
 
 
-## The people playing, player one first.
+## The people playing at this screen, player one first.
 func humans() -> Array[InputProvider]:
+	if game.viewer != null:
+		return [game.viewer]
 	var out := game.people()
 	out.sort_custom(func(a: InputProvider, b: InputProvider) -> bool:
 		return (a as HumanInput).label < (b as HumanInput).label if a is HumanInput and b is HumanInput else false)
@@ -121,6 +143,7 @@ func _add_panel(root: Control, who: InputProvider, where: int) -> void:
 	pcs.game = game
 	pcs.who = who
 	pcs.where = where
+	pcs.book = book
 	root.add_child(pcs)
 	pcs.build()
 	pcs.designer_requested.connect(func(defense: bool) -> void: _designer.open(defense))
@@ -202,11 +225,24 @@ func _build_scorebug(root: Control) -> void:
 			sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			_team_scores.append(sc)
 			row.add_child(sc)
+			var pips := HBoxContainer.new()
+			pips.add_theme_constant_override("separation", 3)
+			pips.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			for n in GameState.TIMEOUTS:
+				var pip := ColorRect.new()
+				pip.color = ink
+				pip.custom_minimum_size = Vector2(4, 14)
+				pips.add_child(pip)
+			row.add_child(pips)
+			_timeouts.append(pips)
 			_team_boxes.append(box)
 			teams_box.add_child(box)
 		_clock = _label("1st 5:00", 22)
 		_clock.custom_minimum_size.x = 104
 		hb.add_child(_clock)
+		_play_clock = _label("", 18, SOFT)
+		_play_clock.custom_minimum_size.x = 30
+		hb.add_child(_play_clock)
 	else:
 		var team := _team_box(game.off_team, true)
 		team.add_child(_label(game.off_team.abbr, 22, Uniform.readable(game.off_team.secondary, game.off_team.primary, 3.0)))
@@ -370,13 +406,26 @@ func _on_play_ended(title: String, sub: String) -> void:
 	_banner_t = 2.4
 	var col := Color.WHITE
 	match game.last_outcome:
-		"touchdown", "field_goal", "try_good":
+		"touchdown", "field_goal", "try_good", "kick_td", "return_td", "recovered":
 			col = Color(1.0, 0.86, 0.25)
-		"interception", "turnover_downs", "safety", "missed_fg", "try_failed":
+		"interception", "turnover_downs", "safety", "missed_fg", "try_failed", "blocked_kick", "return_safety":
 			col = Color(1.0, 0.42, 0.38)
 		"first_down":
 			col = Color(0.55, 0.95, 0.60)
 	_banner.add_theme_color_override("font_color", col)
+
+
+## A timeout, the two-minute warning, a delay of game. It takes the place of
+## the last play's result, which has been up for a while by then, except when
+## it came with it.
+func _on_announced(title: String, sub: String) -> void:
+	if game.state == FootballMatch.State.LIVE or (game.state == FootballMatch.State.POST_PLAY and game.state_t < 0.05):
+		_banner_after = [title, sub]
+		return
+	_banner.text = title
+	_banner_sub.text = sub
+	_banner.add_theme_color_override("font_color", GOLD)
+	_banner_t = 2.0
 
 
 func _score_line() -> String:
@@ -441,8 +490,18 @@ func _announce_arrival() -> void:
 			text = "KICKOFF: touchback"
 		"free_kick":
 			text = "Free kick after the safety"
-		"downs", "interception", "punt", "missed_fg", "touchback":
+		"kick_from_kickoff":
+			text = "%s kick off" % game.off_team.nickname
+		"kick_from_free_kick":
+			text = "%s kick off from their 20 after the safety" % game.off_team.nickname
+		"kick_out":
+			text = "Out of bounds: %s ball at the %s" % [game.off_team.nickname, FieldGeo.yard_line_text(game.drive.ball_on)]
+		"downs", "interception", "punt", "missed_fg", "touchback", "kick_return", "recovered", "blocked_kick":
 			text = "%s ball" % game.off_team.nickname
+			if game.drive.free_only:
+				text = "No time left, but %s may still kick from the spot of the fair catch" % game.off_team.nickname
+			elif game.drive.after_fair:
+				text += ". They may kick for three from here"
 		"try":
 			text = "%s: kick for one or play for two" % game.off_team.nickname
 	if text == "":
@@ -455,18 +514,30 @@ func _announce_arrival() -> void:
 
 
 func _down_short(r: PlayResult) -> String:
+	if r.type == "kickoff":
+		return "Kickoff"
 	var ord: String = ["1st", "2nd", "3rd", "4th"][clampi(r.down, 1, 4) - 1]
 	return "%s & %d at %s" % [ord, maxi(1, int(floor(r.to_go + 0.5))), FieldGeo.yard_line_text(r.start_yards)]
 
 
 func _process(dt: float) -> void:
+	if online != null:
+		online.muted = _pause.visible
+		for p: PlayCallScreen in _panels:
+			p.hushed = _pause.visible
 	var d := game.drive
 	_down.text = d.down_text()
 	_spot.text = FieldGeo.yard_line_text(d.ball_on)
 	if game.rules != null:
 		var r := game.rules
 		_clock.text = "%s  %s" % [r.quarter_text(), r.clock_text()]
+		_clock.add_theme_color_override("font_color", GOLD if r.last_two() else Color.WHITE)
+		var waiting := game.state in [FootballMatch.State.POST_PLAY, FootballMatch.State.PLAY_CALL, FootballMatch.State.PRE_SNAP] and not d.is_try and not r.period_done()
+		_play_clock.text = ":%02d" % int(ceil(r.play_clock)) if waiting else ""
+		_play_clock.add_theme_color_override("font_color", Color(1.0, 0.42, 0.38) if r.play_clock <= 5.0 else SOFT)
 		for i in 2:
+			for n in _timeouts[i].get_child_count():
+				(_timeouts[i].get_child(n) as ColorRect).modulate.a = 1.0 if n < r.timeouts[i] else 0.2
 			_team_scores[i].text = str(r.score[i])
 			_team_dots[i].modulate.a = 1.0 if game.poss == i else 0.0
 		_drive.text = ""
@@ -477,6 +548,10 @@ func _process(dt: float) -> void:
 
 	_update_away()
 	_banner_t = maxf(0.0, _banner_t - dt)
+	if not _banner_after.is_empty() and _banner_t < 0.9 and game.state != FootballMatch.State.LIVE:
+		var next := _banner_after
+		_banner_after = []
+		_on_announced(next[0], next[1])
 	var a := clampf(_banner_t / 0.5, 0.0, 1.0)
 	_banner.modulate.a = a
 	_banner_sub.modulate.a = a
@@ -487,6 +562,30 @@ func _process(dt: float) -> void:
 			# Two of these share the bottom of the screen: set them tighter.
 			text = text.replace("   ·   ", "  ·  ").replace("Protection", "Protect").replace("Hot route", "Route").replace("Play art", "Art")
 		_hints[i].text = text
+
+
+## At the line in a kicking formation. A fake says exactly what the kick does.
+func _kick_hint(human: HumanInput) -> String:
+	var k := game.kicking
+	var snap := "Start the kick" if k.seems.teed or k.how == "place" else "Snap"
+	var line := "%s: Aim   ·   %s: %s" % [_g(human, "move"), _g(human, "snap"), snap]
+	if game.play.unit in ["punt", "fg"] and not k.seems.free:
+		line += "   ·   %s: Fake run   ·   %s: Fake pass" % [_g(human, "lb"), _g(human, "rb_line")]
+	return line + "   ·   %s: Pause" % _g(human, "pause")
+
+
+## With the kicker on the ball, or a kick on its way down.
+func _live_kick_hint(who: InputProvider, human: HumanInput) -> String:
+	var k := game.kicking
+	if k.stage == KickPlay.Stage.HELD:
+		if game.input == who:
+			var next: String = {KickMeter.Stage.WAIT: "Start the kick", KickMeter.Stage.POWER: "Set the power", KickMeter.Stage.ACCURACY: "Set the accuracy"}.get(k.meter.stage, "")
+			var line := "%s: %s" % [_g(human, "snap"), next] if next != "" else ""
+			return line + "   ·   %s: Run with it" % _g(human, "move") if k.seems.moves and next != "" else line
+		return "%s: Switch" % _g(human, "east")
+	if game.def_input == who and k.stage == KickPlay.Stage.AWAY and not k.at_goal():
+		return "%s: Fair catch   ·   %s: Move under it   ·   %s: Switch" % [_g(human, "north"), _g(human, "move"), _g(human, "east")]
+	return ""
 
 
 func _g(who: HumanInput, control: String) -> String:
@@ -516,12 +615,17 @@ func _hint_text(who: InputProvider) -> String:
 				if game.can_call():
 					return "%s%s: Snap   ·   %s: Protection   ·   %s: Hot route   ·   %s: Joker   ·   %s: Flip   ·   %s: Play art   ·   %s: Ratings" % [
 						tag, _g(human, "snap"), _g(human, "lb"), _g(human, "rb_line"), _g(human, "away"), _g(human, "flip"), _g(human, "art"), _g(human, "ratings")]
-				var kick := game.play != null and game.play.is_kick()
-				return "%s%s: Snap%s   ·   %s: Play art   ·   %s: Ratings   ·   %s: Pause" % [
-					tag, _g(human, "snap"), "" if kick else "   ·   %s: Flip" % _g(human, "flip"), _g(human, "art"), _g(human, "ratings"), _g(human, "pause")]
+				if game.kicking != null:
+					return tag + _kick_hint(human)
+				return "%s%s: Snap   ·   %s: Flip   ·   %s: Play art   ·   %s: Ratings   ·   %s: Pause" % [
+					tag, _g(human, "snap"), _g(human, "flip"), _g(human, "art"), _g(human, "ratings"), _g(human, "pause")]
 			if chasing:
 				return "%s%s: Pick your defender   ·   %s: Pause" % [tag, _g(human, "bumpers"), _g(human, "pause")]
 		FootballMatch.State.LIVE:
+			if game.phase == FootballMatch.Phase.KICK:
+				return tag + _live_kick_hint(who, human)
+			if on_ball and game.kicking != null and game.returning and game.carrier != null and game.carrier.position.z < -FC.GOAL_Z:
+				return "%s%s: Take a knee   ·   %s: Sprint out of it" % [tag, _g(human, "west"), _g(human, "sprint")]
 			if game.input == who and game.option_open() and not game.play.option.is_empty():
 				match game.play.option["kind"]:
 					"handoff":

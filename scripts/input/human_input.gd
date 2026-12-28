@@ -9,7 +9,8 @@ extends InputProvider
 ##
 ## Passing: tap a receiver's button for a lob, hold it for a bullet, anything
 ## in between is a touch pass. The ball leaves on release, or as soon as the
-## button has been held long enough to be a bullet.
+## button has been held long enough to be a bullet. Where the match allows it,
+## holding the high or the low button as it leaves puts it up high or down low.
 ##
 ## The right stick is for small, quick things: held, the passer walks about
 ## the pocket; flicked, he sidesteps, or on defense throws himself at the
@@ -17,6 +18,9 @@ extends InputProvider
 ##
 ## Before the snap the bumpers (Q and E) open the two quick menus for calls at
 ## the line; see LineMenu. The ball cannot be snapped while one is open.
+##
+## The device is read in `_pressed`, `_held` and `_stick` and nowhere else, so
+## that NetInput can answer the same questions for somebody far away.
 
 const FLICK_REST := 0.3          # the stick counts as at rest inside this
 const FLICK_FULL := 0.8          # and as thrown over outside this
@@ -95,7 +99,7 @@ func tick(g: FootballMatch, dt: float) -> void:
 			_hold[i] += dt
 	_flick = _read_flick(pocket_vector(), dt)
 	if _flick == Vector2.ZERO and not using_gamepad:
-		_flick.x = float(Input.is_action_just_pressed(prefix + "juke_right")) - float(Input.is_action_just_pressed(prefix + "juke_left"))
+		_flick.x = float(_pressed("juke_right")) - float(_pressed("juke_left"))
 
 
 func reset() -> void:
@@ -142,11 +146,11 @@ static func style_for_hold(seconds: float) -> int:
 
 
 func move_vector() -> Vector2:
-	return Input.get_vector(prefix + "move_left", prefix + "move_right", prefix + "move_down", prefix + "move_up")
+	return _stick("move")
 
 
 func sprint_held() -> bool:
-	return Input.is_action_pressed(prefix + "sprint")
+	return _held("sprint")
 
 
 func snap_pressed() -> bool:
@@ -155,6 +159,15 @@ func snap_pressed() -> bool:
 
 func _pressed(action: String) -> bool:
 	return Input.is_action_just_pressed(prefix + action)
+
+
+func _held(action: String) -> bool:
+	return Input.is_action_pressed(prefix + action)
+
+
+## The left stick ("move") or the right one ("rs").
+func _stick(which: String) -> Vector2:
+	return Input.get_vector(prefix + which + "_left", prefix + which + "_right", prefix + which + "_down", prefix + which + "_up")
 
 
 func eyeing() -> int:
@@ -221,58 +234,67 @@ func pitch_pressed() -> bool:
 
 
 func confirm_pressed() -> bool:
-	return Input.is_action_just_pressed(prefix + "confirm")
+	return _pressed("confirm")
 
 
 func show_art_held() -> bool:
-	return Input.is_action_pressed(prefix + "show_art")
+	return _held("show_art")
 
 
 ## Not while a quick menu is open: the same button picks a receiver there.
 func ratings_held() -> bool:
-	return menu.open == LineMenu.Open.NONE and Input.is_action_pressed(prefix + "ratings")
+	return menu.open == LineMenu.Open.NONE and _held("ratings")
 
 
 func throw_request(g: FootballMatch) -> Dictionary:
 	for i in _hold.size():
 		if g.receivers[i] == null:
 			continue        # nobody has this button, and it may mean something else
-		var action: String = prefix + FC.BUTTON_ACTIONS[i]
-		if Input.is_action_just_pressed(action):
+		var action: String = FC.BUTTON_ACTIONS[i]
+		if _pressed(action):
 			_hold[i] = 0.0
 		elif _hold[i] >= 0.0:
-			if not Input.is_action_pressed(action):
+			if not _held(action):
 				var style := style_for_hold(_hold[i])
 				_hold[i] = -1.0
-				return {"index": i, "power": 0.2 if style == FC.LOB else 0.7, "style": style}
+				return {"index": i, "power": 0.2 if style == FC.LOB else 0.7, "style": style, "height": pass_height()}
 			if _hold[i] >= PassTuning.bullet_from:
 				_hold[i] = -1.0
-				return {"index": i, "power": 1.0, "style": FC.BULLET}
+				return {"index": i, "power": 1.0, "style": FC.BULLET, "height": pass_height()}
 	return {}
 
 
+## Held as the ball leaves his hand. Both at once is neither.
+func pass_height() -> int:
+	return int(_held("pass_high")) * FC.HIGH + int(_held("pass_low")) * FC.LOW
+
+
 func throw_away_pressed() -> bool:
-	return Input.is_action_just_pressed(prefix + "throw_away")
+	return _pressed("throw_away")
 
 
 func carrier_move() -> int:
 	if _keep_press:
 		return Player.Move.NONE        # the same button lowers his shoulder
-	if Input.is_action_just_pressed(prefix + "juke_left"):
+	if _pressed("juke_left"):
 		return Player.Move.JUKE_L
-	if Input.is_action_just_pressed(prefix + "juke_right"):
+	if _pressed("juke_right"):
 		return Player.Move.JUKE_R
-	if Input.is_action_just_pressed(prefix + "btn_east"):
+	if _pressed("btn_east"):
 		return Player.Move.SPIN
-	if Input.is_action_just_pressed(prefix + "btn_south"):
+	if _pressed("btn_south"):
 		return Player.Move.TRUCK
-	if Input.is_action_just_pressed(prefix + "btn_west"):
+	if _pressed("btn_west"):
 		return Player.Move.DIVE
 	return Player.Move.NONE
 
 
 func pocket_vector() -> Vector2:
-	return Input.get_vector(prefix + "rs_left", prefix + "rs_right", prefix + "rs_down", prefix + "rs_up")
+	return _stick("rs")
+
+
+func has_right_stick() -> bool:
+	return using_gamepad
 
 
 func flick() -> Vector2:
@@ -280,13 +302,49 @@ func flick() -> Vector2:
 
 
 func catch_pressed() -> int:
-	if Input.is_action_just_pressed(prefix + "btn_north"):
+	if _pressed("btn_north"):
 		return FC.CATCH_AGGRESSIVE
-	if Input.is_action_just_pressed(prefix + "btn_west"):
+	if _pressed("btn_west"):
 		return FC.CATCH_RAC
-	if Input.is_action_just_pressed(prefix + "btn_south"):
+	if _pressed("btn_south"):
 		return FC.CATCH_POSSESSION
 	return FC.CATCH_NONE
+
+
+func tempo_held(_g: FootballMatch) -> String:
+	if _held("btn_north"):
+		return "no_huddle"
+	if _held("btn_east"):
+		return "spike"
+	return ""
+
+
+func timeout_pressed(_g: FootballMatch) -> bool:
+	return _pressed("timeout")
+
+
+# ------------------------------------------------------------------ kicks
+
+func kick_aim(_g: FootballMatch) -> float:
+	return move_vector().x
+
+
+func kick_pressed(_g: FootballMatch) -> bool:
+	return _pressed("snap")
+
+
+func fake_pressed() -> String:
+	if _pressed("designer_prev"):
+		return "run"
+	return "pass" if _pressed("designer_next") else ""
+
+
+func fair_catch_pressed() -> bool:
+	return _pressed("btn_north")
+
+
+func knee_pressed() -> bool:
+	return _pressed("btn_west")
 
 
 # ------------------------------------------------------------------ defense
@@ -296,34 +354,34 @@ func manual_defense() -> bool:
 
 
 func switch_pressed() -> bool:
-	return Input.is_action_just_pressed(prefix + "btn_east")
+	return _pressed("btn_east")
 
 
 func cycle_defender() -> int:
-	return int(Input.is_action_just_pressed(prefix + "designer_next")) - int(Input.is_action_just_pressed(prefix + "designer_prev"))
+	return int(_pressed("designer_next")) - int(_pressed("designer_prev"))
 
 
 func shed_pressed() -> bool:
-	return Input.is_action_just_pressed(prefix + "btn_south")
+	return _pressed("btn_south")
 
 
 func strafe_held() -> bool:
-	return Input.is_action_pressed(prefix + "strafe")
+	return _held("strafe")
 
 
 func ball_play_held() -> int:
-	if Input.is_action_pressed(prefix + "btn_north"):
+	if _held("btn_north"):
 		return FC.PLAY_INT
-	if Input.is_action_pressed(prefix + "btn_west"):
+	if _held("btn_west"):
 		return FC.PLAY_SWAT
-	if Input.is_action_pressed(prefix + "btn_south"):
+	if _held("btn_south"):
 		return FC.PLAY_RECEIVER
 	return FC.PLAY_NONE
 
 
 func tackle_pressed() -> int:
-	if Input.is_action_just_pressed(prefix + "btn_west") or (using_gamepad and _flick != Vector2.ZERO):
+	if _pressed("btn_west") or (using_gamepad and _flick != Vector2.ZERO):
 		return FC.TACKLE_AGGRESSIVE
-	if Input.is_action_just_pressed(prefix + "btn_south"):
+	if _pressed("btn_south"):
 		return FC.TACKLE_CONSERVATIVE
 	return FC.TACKLE_NONE

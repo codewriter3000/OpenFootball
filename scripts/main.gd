@@ -3,7 +3,14 @@ extends Node3D
 ## camera and the HUD for whichever way of playing was chosen.
 ##
 ## Options after `--` on the command line:
-##   --mode=M          skip the menu: practice, 1p, 2p or franchise
+##   --mode=M          skip the menu: practice, 1p, 2p, online, franchise or trainer
+##   --drill=ID        with --mode=trainer, go straight to a drill: oklahoma,
+##                     pursuit, pass_defense, defending_seams, db_break,
+##                     jump_ball (Dogfight), pass_protection, pocket, qb_passing,
+##                     field_goals, coffin_corner or wacky_kicks
+##   --side=ID         and the side to play it from: carrier or defender, man or
+##                     zone, rusher or blocker, place or drop
+##   --level=N         and how hard: 1, 2 or 3
 ##   --quarter=N       quarter length in seconds (full games)
 ##   --team=N          which team player one takes: 0 or 1
 ##   --autoplay        the bot plays every side (a self-running demo)
@@ -12,6 +19,9 @@ extends Node3D
 ##   --quit-after=N    quit after N drives (used with --shots)
 ##   --playbook=PATH   use this file for custom plays instead of the saved one
 ##   --franchises=DIR  keep franchise saves in this folder instead of the usual one
+##   --trainer=PATH    keep the trainer's personal bests in this file instead
+##   --server=ADDRESS  the server for online games, instead of the saved one
+##   --online=PATH     keep the online settings in this file instead
 ##   --overhead        debug camera looking straight down
 
 const P2_TINT := Color(0.3, 0.85, 1.0)
@@ -23,6 +33,12 @@ var hud: Hud
 var menu: MainMenu
 var franchise: FranchiseScreen
 var franchise_dir := Franchise.DIR
+var trainer: TrainerScreen
+var drill_hud: DrillHud
+var online: OnlineScreen
+var online_path := OnlineScreen.PATH
+var server := ""
+var trainer_path := TrainerRecords.PATH
 var book_path := CustomPlaybook.DEFAULT_PATH
 var start_mode := ""             # "practice", "1p" or "2p" skips the menu
 var quarter_len := 300.0
@@ -36,6 +52,11 @@ var _shots := ""
 var _quit_after := 0
 var _seed := -1
 var _overhead := false
+var _drill := ""
+var _bests: TrainerRecords
+var _pad := -1                   # the controller in use, or -1 for the keyboard
+var _side := ""
+var _level := 0
 
 
 func _ready() -> void:
@@ -59,16 +80,44 @@ func _ready() -> void:
 			quarter_len = float(a.trim_prefix("--quarter="))
 		elif a.begins_with("--team="):
 			human_team = clampi(int(a.trim_prefix("--team=")), 0, 1)
+		elif a.begins_with("--trainer="):
+			trainer_path = a.trim_prefix("--trainer=")
+		elif a.begins_with("--server="):
+			server = a.trim_prefix("--server=")
+		elif a.begins_with("--online="):
+			online_path = a.trim_prefix("--online=")
+		elif a.begins_with("--drill="):
+			_drill = a.trim_prefix("--drill=")
+		elif a.begins_with("--side="):
+			_side = a.trim_prefix("--side=")
+		elif a.begins_with("--level="):
+			_level = int(a.trim_prefix("--level=")) - 1
 		elif a == "--overhead":
 			_overhead = true
 	if _autoplay and start_mode == "":
 		start_mode = "practice"
 	if start_mode == "franchise":
 		show_franchise()
+	elif start_mode == "online":
+		show_online()
+	elif start_mode == "trainer":
+		if _drill == "" and not _autoplay:
+			show_trainer()
+		else:
+			start_drill(_drill, DrillCatalog.side_index(_drill, _side), _level)
 	elif start_mode != "":
 		start({"mode": start_mode, "devices": devices, "team": human_team, "quarter": quarter_len})
 	else:
 		show_menu()
+
+
+## Remembers what the person used last in the menus, so that a drill's
+## explanation names the buttons of that device from the start.
+func _input(e: InputEvent) -> void:
+	if e is InputEventJoypadButton and InputSetup.hears(e):
+		_pad = e.device
+	elif e is InputEventKey:
+		_pad = -1
 
 
 func _build_menus() -> void:
@@ -89,6 +138,24 @@ func _build_menus() -> void:
 	franchise.build()
 	franchise.play_requested.connect(start)
 	franchise.exit_requested.connect(show_menu)
+	menu.trainer_requested.connect(show_trainer)
+	trainer = TrainerScreen.new()
+	trainer.records = _records()
+	trainer.visible = false
+	_menu_layer.add_child(trainer)
+	trainer.build()
+	trainer.play_requested.connect(start_drill)
+	trainer.exit_requested.connect(show_menu)
+	menu.online_requested.connect(show_online)
+	online = OnlineScreen.new()
+	online.path = online_path
+	online.visible = false
+	_menu_layer.add_child(online)
+	online.build()
+	if server != "":
+		online.address = NetClient.tidy_url(server)
+	online.play_requested.connect(start)
+	online.exit_requested.connect(show_menu)
 
 
 func show_menu() -> void:
@@ -97,6 +164,8 @@ func show_menu() -> void:
 	_build_menus()
 	_menu_layer.visible = true
 	franchise.visible = false
+	trainer.visible = false
+	online.visible = false
 	menu.visible = true
 	menu.show_page(MainMenu.Page.MODES)
 
@@ -108,9 +177,112 @@ func show_franchise() -> void:
 	_build_menus()
 	_menu_layer.visible = true
 	menu.visible = false
+	trainer.visible = false
+	online.visible = false
 	franchise.visible = true
 	if franchise.page != null:
 		franchise.page.focus()
+
+
+## The skills trainer's list of drills, on the one that was played last.
+func show_trainer() -> void:
+	get_tree().paused = false
+	_clear_world()
+	_build_menus()
+	_menu_layer.visible = true
+	menu.visible = false
+	franchise.visible = false
+	online.visible = false
+	trainer.visible = true
+	trainer.show_list()
+
+
+## The online page. Coming here from an online game ends that game.
+func show_online() -> void:
+	get_tree().paused = false
+	_clear_world()
+	_build_menus()
+	_menu_layer.visible = true
+	menu.visible = false
+	franchise.visible = false
+	trainer.visible = false
+	online.visible = true
+	online.book_path = book_path
+	online.enter()
+
+
+func _records() -> TrainerRecords:
+	if _bests == null:
+		_bests = TrainerRecords.new(trainer_path)
+		_bests.load_file()
+	return _bests
+
+
+## Puts one drill on the field. It is a match of its own kind (DrillMatch):
+## none of what a game or a franchise keeps is touched.
+func start_drill(id: String, variant: int = 0, level: int = 0, sizes: Array = []) -> void:
+	get_tree().paused = false
+	_clear_world()
+	if _menu_layer != null:
+		_menu_layer.visible = false
+	_world = Node3D.new()
+	_world.name = "World"
+	add_child(_world)
+	var g := DrillMatch.new()
+	g.name = "Match"
+	g.drill = DrillCatalog.make(id, variant, level, sizes)
+	if _seed >= 0:
+		g.rng.seed = _seed
+	else:
+		g.rng.randomize()
+	g.teams = DrillMatch.squads()
+	if _autoplay:
+		var bot := DrillBot.new()
+		bot.rng.seed = g.rng.randi()
+		g.you = bot
+	else:
+		var person := HumanInput.new()
+		person.using_gamepad = _pad >= 0
+		person.last_pad = maxi(_pad, 0)
+		g.you = person
+	game = g
+	field = Field.new()
+	field.name = "Field"
+	_world.add_child(field)
+	field.build(g.teams[0], g.teams[1])
+	_world.add_child(g)
+	field.game = g
+	field.set_flipped(false)
+	var props := DrillProps.new()
+	props.name = "Props"
+	props.game = g
+	_world.add_child(props)
+	var art := DrillArt.new()
+	art.name = "Art"
+	art.game = g
+	_world.add_child(art)
+	camera = DrillCamera.new()
+	camera.name = "Camera"
+	camera.game = g
+	_world.add_child(camera)
+	drill_hud = DrillHud.new()
+	drill_hud.name = "DrillHud"
+	drill_hud.game = g
+	drill_hud.camera = camera
+	drill_hud.records = _records()
+	drill_hud.keep_bests = not _autoplay
+	_world.add_child(drill_hud)
+	drill_hud.list_requested.connect(show_trainer, CONNECT_DEFERRED)
+	drill_hud.menu_requested.connect(show_menu, CONNECT_DEFERRED)
+	drill_hud.level_requested.connect(func(to: int) -> void:
+		if trainer != null:
+			trainer.level = to
+		start_drill(id, variant, to, sizes), CONNECT_DEFERRED)
+	if _shots != "":
+		var st := ShotTaker.new()
+		st.game = g
+		st.dir = _shots
+		_world.add_child(st)
 
 
 ## A franchise game has been played to the end: hand the score back.
@@ -142,6 +314,7 @@ func _clear_world() -> void:
 	field = null
 	camera = null
 	hud = null
+	drill_hud = null
 
 
 func _bot(seed_from: RandomNumberGenerator) -> BotInput:
@@ -165,7 +338,8 @@ func _person(slot: int, device: int, two: bool) -> HumanInput:
 ## Builds a game from a menu choice: {"mode", "devices", "team", "quarter"}.
 ## A franchise game also brings its own "teams" (home first) and says whether
 ## there is "overtime", whether the game "must_have_winner" and which "sides"
-## of the ball the person plays (see Franchise.SIDES).
+## of the ball the person plays (see Franchise.SIDES). An online game brings the
+## "session" it is played through, and what the two machines have "agreed" on.
 func start(config: Dictionary) -> void:
 	_clear_world()
 	if _menu_layer != null:
@@ -175,19 +349,29 @@ func start(config: Dictionary) -> void:
 	_world.name = "World"
 	add_child(_world)
 
-	game = FootballMatch.new()
-	game.name = "Match"
-	if _seed >= 0:
-		game.rng.seed = _seed
+	var session: NetSession = config.get("session")
+	if session != null:
+		session.pad = _person(1, InputSetup.DEV_ANY, false)
+		session.pad.using_gamepad = _pad >= 0
+		session.pad.last_pad = maxi(_pad, 0)
+		session.add_child(session.pad)
+		game = session.make_match(config["agreed"])
 	else:
-		game.rng.randomize()
+		game = FootballMatch.new()
+		game.name = "Match"
+		if _seed >= 0:
+			game.rng.seed = _seed
+		else:
+			game.rng.randomize()
 	var league_game := mode == "franchise"
 	if league_game:
 		game.teams.assign(config["teams"])
 		game.replay = false
-	else:
+	elif session == null:
 		game.teams = Teams.both(game.rng)
-	if mode == "practice":
+	if session != null:
+		pass                     # it is all set up
+	elif mode == "practice":
 		game.input = _bot(game.rng) if _autoplay else HumanInput.new()
 	else:
 		game.rules = GameState.new(float(config.get("quarter", 300.0)), game.rng.randi() % 2)
@@ -222,14 +406,19 @@ func start(config: Dictionary) -> void:
 	field.build(game.teams[0], game.teams[1])
 
 	_world.add_child(game)
-	var book := CustomPlaybook.new(book_path)
-	book.load_file()
+	var book := session.mine.book if session != null else CustomPlaybook.new(book_path)
+	if session == null:
+		book.load_file()
 	for problem: String in book.problems:
 		push_warning(problem)
 	var g := game
 	var use_book := func() -> void:
 		g.plays = OffensePlaybook.with_saved(book.play_data())
-		g.user_def_plays = DefensePlaybook.for_people() + book.def_play_data()
+		var notes: Array[String] = []
+		g.user_def_plays = DefensePlaybook.with_saved(book.def_play_data(notes))
+		g.def_packages = book.packages()
+		for note: String in notes:
+			push_warning(note)
 	use_book.call()
 	book.changed.connect(use_book)
 	field.game = game
@@ -254,8 +443,17 @@ func start(config: Dictionary) -> void:
 	hud.game = game
 	hud.camera = camera
 	hud.book = book
+	hud.online = session
 	_world.add_child(hud)
-	if league_game:
+	if session != null:
+		_world.add_child(session)
+		hud.menu_requested.connect(show_online, CONNECT_DEFERRED)
+		var notice := NetNotice.new()
+		notice.session = session
+		notice.client = online.client
+		_world.add_child(notice)
+		notice.done.connect(show_online, CONNECT_DEFERRED)
+	elif league_game:
 		hud.menu_requested.connect(_franchise_game_left, CONNECT_DEFERRED)
 		game.finished.connect(_franchise_game_over, CONNECT_DEFERRED)
 	else:

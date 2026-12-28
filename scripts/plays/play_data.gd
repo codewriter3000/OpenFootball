@@ -21,6 +21,9 @@ extends RefCounted
 ##   run         path: Array[Vector2] (followed until the exchange)
 ##   kick        the kicker: takes the snap and kicks (punt, field goal, extra point)
 ##
+## `unit`, `how`, `snap_to`, `moves`, `free`, `teed` and `aim` are for the plays from
+## a kicking formation: the kicks themselves and the fakes that look like them.
+##
 ## Plays from the run builder (see RunPlays) also use:
 ##   block       a job from RunBlocks: block, way, gap, who, then
 ##   fake        path: Array[Vector2], sells a handoff he does not get
@@ -29,9 +32,13 @@ extends RefCounted
 ##   qb_option   mesh: Vector2 (none on a pitch play), path: where he keeps it
 ## and `run` and `qb_handoff` may have a wait and a delay, in seconds.
 
+var id := ""                # what the play is known by, whatever it is called: the same from one game to the next
 var name := ""
 var formation := ""
-var kind := "pass"          # "run", "pass", "rpo", "punt", "field_goal" or "pat"
+var src := "built"          # whose formation the label means: "built" (one that comes with the game), "own" or "lost"
+var own := false            # made in the play designer
+var shown := ""             # the name to show when it is not the plain one; "" = `name`
+var kind := "pass"          # "run", "pass", "rpo", "punt", "field_goal", "pat", "kickoff" or "spike"
 var play_action := false
 var blurb := ""
 var positions := {}         # role -> Vector2
@@ -50,6 +57,13 @@ var motion := {}
 ## {"kind": "handoff", "pitch", "rpo" or "rpo_keep", "read": a RunPlays.READS id
 ## or "", "pitch": the pitch man's role or ""}, or empty.
 var option := {}
+var unit := ""              # the men who come on for it (SpecialTeams.UNITS); "" = the offense
+var how := ""               # a kick: "place", "drop", or one of KickResolver.PUNTS or KICKOFFS
+var snap_to := ""           # who the ball is snapped to, when it is not the quarterback; he runs with it
+var moves := false          # the kicker may run with it, and kick it or keep it
+var free := false           # a fair catch kick: nobody may rush it
+var teed := false           # the ball is on the ground already: there is no snap
+var aim := 0.0              # the way it is aimed to begin with, in radians to the right
 var flipped := false        # this is the mirror image of the play as it was drawn
 
 
@@ -90,8 +104,12 @@ func validate() -> Array[String]:
 ## An independent copy, so a play can be adjusted for one snap.
 func copy() -> PlayData:
 	var p := PlayData.new()
+	p.id = id
 	p.name = name
 	p.formation = formation
+	p.src = src
+	p.own = own
+	p.shown = shown
 	p.kind = kind
 	p.play_action = play_action
 	p.blurb = blurb
@@ -107,6 +125,13 @@ func copy() -> PlayData:
 	p.motion = motion.duplicate(true)
 	p.option = option.duplicate(true)
 	p.flipped = flipped
+	p.unit = unit
+	p.how = how
+	p.snap_to = snap_to
+	p.moves = moves
+	p.free = free
+	p.teed = teed
+	p.aim = aim
 	return p
 
 
@@ -155,7 +180,7 @@ const SIDES := {
 ## jobs; everybody else trades sides, and keeps his route and his button.
 func mirrored() -> PlayData:
 	var p := copy()
-	if is_kick():
+	if is_special():
 		return p
 	p.flipped = not flipped
 	p.aim_x = -aim_x
@@ -207,4 +232,10 @@ func roll_side() -> float:
 
 
 func is_kick() -> bool:
-	return kind == "punt" or kind == "field_goal" or kind == "pat"
+	return kind == "punt" or kind == "field_goal" or kind == "pat" or kind == "kickoff"
+
+
+## True for a play that is not in the playbook and not chosen by formation:
+## the kicks and the fakes that look like them, and spiking the ball.
+func is_special() -> bool:
+	return is_kick() or kind == "spike" or unit != ""

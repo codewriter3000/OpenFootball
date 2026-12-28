@@ -7,6 +7,8 @@ const RATINGS := [
 	"speed", "accel", "agility", "strength", "awareness", "throw_power", "throw_acc",
 	"catching", "break_tackle", "tackle", "man_coverage", "pass_block", "run_block", "pass_rush",
 	"kick_power", "kick_acc", "zone_coverage", "route_running", "footwork",
+	"block_shed", "power_move", "finesse_move", "hit_power", "pursuit", "play_recognition",
+	"press", "ball_skills",
 ]
 
 var full_name := ""
@@ -39,6 +41,14 @@ var run_block := 30
 var pass_rush := 30
 var kick_power := 30
 var kick_acc := 30
+var block_shed := 40             # getting off a block to make the play
+var power_move := 30             # rushing the passer through his blocker
+var finesse_move := 30           # rushing the passer around his blocker
+var hit_power := 40              # how hard he hits when he gets there
+var pursuit := 50                # the angle he takes to a man with the ball
+var play_recognition := 50       # how soon he sees what the play is
+var press := 30                  # jamming a receiver at the line
+var ball_skills := 40            # playing the ball in the air
 
 
 func last_name() -> String:

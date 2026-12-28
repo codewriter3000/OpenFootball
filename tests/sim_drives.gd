@@ -4,7 +4,12 @@ extends SceneTree
 ##
 ##   godot --headless -s tests/sim_drives.gd -- --drives=300 --seed=1
 ##
+## Add --verbose for every play, and --json=PATH to write the numbers to a
+## file as well (nothing is written unless a path is given).
+##
 ## Exits non-zero if a play gets stuck or a number falls outside its band.
+
+const SimReport := preload("res://tests/sim_report.gd")
 
 const DT := 1.0 / 60.0
 
@@ -25,11 +30,14 @@ func _initialize() -> void:
 	var drives := 300
 	var seed_value := 1
 	var verbose := false
+	var json_path := ""
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--drives="):
 			drives = int(a.trim_prefix("--drives="))
 		elif a.begins_with("--seed="):
 			seed_value = int(a.trim_prefix("--seed="))
+		elif a.begins_with("--json="):
+			json_path = a.trim_prefix("--json=")
 		elif a == "--verbose":
 			verbose = true
 
@@ -64,6 +72,13 @@ func _initialize() -> void:
 
 	var s := _stats(g.play_log)
 	s["touchdown_drive_pct"] = 100.0 * int(outcomes.get("touchdown", 0)) / maxf(done, 1)
+	var report := SimReport.build(g.play_log)
+	# The bands count an RPO that is handed off as a scramble, so as a dropback
+	# and not a carry. These are the same two numbers with it counted as a run.
+	var recount := {
+		"yards_per_carry": report["runs"]["overall"]["mean"],
+		"sack_pct": report["passes"]["overall"]["sack_pct"],
+	}
 
 	print("")
 	print("Simulated %d drives, %d plays, seed %d" % [done, g.play_log.size(), seed_value])
@@ -72,6 +87,7 @@ func _initialize() -> void:
 		s["dropbacks"], s["attempts"], s["completions"], s["carries"], s["scrambles"]])
 	print("")
 	var failed := false
+	var banded := {}
 	for key: String in BANDS:
 		var band: Array = BANDS[key]
 		var v: float = s[key]
@@ -80,12 +96,20 @@ func _initialize() -> void:
 		var ok := v >= lo and v <= hi
 		if not ok:
 			failed = true
-		print("  %-22s %6.1f   expected %4.1f to %4.1f   %s" % [key, v, lo, hi, "ok" if ok else "OUT OF BAND"])
+		banded[key] = {"value": v, "low": lo, "high": hi, "ok": ok}
+		var also := ""
+		if recount.has(key):
+			also = "   (%.1f with RPO hand-offs as carries)" % float(recount[key])
+			banded[key]["with_rpo_carries"] = recount[key]
+		print("  %-22s %6.1f   expected %4.1f to %4.1f   %s%s" % [key, v, lo, hi, "ok" if ok else "OUT OF BAND", also])
 	print("")
 	print("  per play:")
+	var per_play := {}
 	for name: String in s["by_play"]:
 		var bp: Dictionary = s["by_play"][name]
+		per_play[name] = {"n": bp["n"], "mean": bp["yards"] / maxf(bp["n"], 1)}
 		print("    %-16s n=%-4d avg %5.1f yds" % [name, bp["n"], bp["yards"] / maxf(bp["n"], 1)])
+	SimReport.show(report)
 	if done < drives:
 		print("FAIL: only %d of %d drives finished" % [done, drives])
 		failed = true
@@ -93,6 +117,17 @@ func _initialize() -> void:
 		print("FAIL: %d plays hit the time limit" % g.stuck_plays)
 		failed = true
 	print("RESULT: %s" % ("FAIL" if failed else "PASS"))
+	if json_path != "":
+		SimReport.save_json(json_path, {
+			"script": "sim_drives", "drives": done, "asked_for": drives, "seed": seed_value,
+			"plays": g.play_log.size(), "stuck_plays": g.stuck_plays, "outcomes": outcomes,
+			"counts": {
+				"dropbacks": s["dropbacks"], "attempts": s["attempts"], "completions": s["completions"],
+				"carries": s["carries"], "scrambles": s["scrambles"],
+			},
+			"bands": banded, "per_play": per_play, "report": report,
+			"result": "FAIL" if failed else "PASS",
+		})
 	quit(1 if failed else 0)
 
 
@@ -106,11 +141,15 @@ func _stats(log: Array[PlayResult]) -> Dictionary:
 	var rush_yards := 0.0
 	var scrambles := 0
 	var by_play := {}
+	var played := {}         # a play's id -> its name
 	for r: PlayResult in log:
-		if not by_play.has(r.play_name):
-			by_play[r.play_name] = {"n": 0, "yards": 0.0}
-		by_play[r.play_name]["n"] += 1
-		by_play[r.play_name]["yards"] += r.gain
+		# Counted by the play's id: two plays of one name are two plays.
+		var key := r.play_id if r.play_id != "" else r.play_name
+		if not by_play.has(key):
+			by_play[key] = {"n": 0, "yards": 0.0}
+			played[key] = r.play_name
+		by_play[key]["n"] += 1
+		by_play[key]["yards"] += r.gain
 		match r.type:
 			"complete":
 				att += 1
@@ -132,7 +171,7 @@ func _stats(log: Array[PlayResult]) -> Dictionary:
 	var dropbacks := att + sacks + scrambles
 	return {
 		"attempts": att, "completions": comp, "carries": carries,
-		"scrambles": scrambles, "dropbacks": dropbacks, "by_play": by_play,
+		"scrambles": scrambles, "dropbacks": dropbacks, "by_play": SimReport.labelled(by_play, played),
 		"completion_pct": 100.0 * comp / maxf(att, 1),
 		"yards_per_attempt": pass_yards / maxf(att, 1),
 		"yards_per_carry": rush_yards / maxf(carries, 1),

@@ -1,13 +1,15 @@
 extends SceneTree
 ## Plays the real game scene through simulated input. First with the
-## keyboard: pick a play on the play-call screen, snap, throw with a receiver
-## key, run after the catch, pause and resume. Then a second play with
-## simulated gamepad events. Proves both input paths work end to end without
+## keyboard and the mouse: pick a formation and then a play on the play-call
+## screen, snap, throw with a receiver key, run after the catch, pause and
+## resume. Then a second play with simulated gamepad events: back to the
+## formations, into another one, and a play from it. Proves both input paths work end to end without
 ## anyone at the controls. Last, it opens the play designer, makes a play with the
 ## keyboard and runs it, then makes a formation and a play with the gamepad.
 ## Then an option play is flipped and kept, and a run and an option play are made,
 ## one with each device.
-## Saved plays go to a temporary file, never to the real playbook.
+## Saved plays go to a temporary file, never to the real playbook, and the
+## franchise folder is a temporary one too.
 ## It cannot prove a physical controller works. A real controller plugged in
 ## while it runs is ignored.
 ##
@@ -32,14 +34,27 @@ var was_paused := false
 var forced_defense := false
 var started_new_drive := false
 var book_path := ""
+var league_dir := ""
 var designer: PlayDesigner
 var steps: Array = []          # presses still to make: a Key, or [JoyButton]
 var made_up := ""
+var sub := 0                   # how far through a stage that takes several presses
+var went := false              # the play-call screen has been sent to the play wanted
 
 
 func _remove_book() -> void:
 	if FileAccess.file_exists(book_path):
 		DirAccess.remove_absolute(book_path)
+
+
+## The folder franchises would be saved to, were this ever to save one: empty
+## and removed, so that nothing of the kind is left behind.
+func _remove_leagues() -> void:
+	var d := DirAccess.open(league_dir)
+	if d != null:
+		for f: String in d.get_files():
+			d.remove(f)
+		DirAccess.remove_absolute(league_dir)
 
 
 ## Makes the next press in `steps`, spaced out like a person's. True once done.
@@ -85,8 +100,10 @@ func _initialize() -> void:
 	InputSetup.listen_to_one_pad(PAD)
 	book_path = OS.get_cache_dir().path_join("open_football_smoke_%d.json" % OS.get_process_id())
 	_remove_book()
+	league_dir = OS.get_cache_dir().path_join("open_football_smoke_leagues_%d" % OS.get_process_id())
 	main = load("res://main.tscn").instantiate()
 	main.set("book_path", book_path)
+	main.set("franchise_dir", league_dir)
 	main.set("start_mode", "practice")
 	root.add_child(main)
 
@@ -139,6 +156,50 @@ func _next(note: String) -> void:
 	notes.append("%.1fs  %s" % [t, note])
 	stage += 1
 	stage_t = 0.0
+	sub = 0
+	went = false
+
+
+## On to the next part of a stage that takes several presses.
+func _step() -> void:
+	sub += 1
+	stage_t = 0.0
+
+
+## What the card under the play-call screen's cursor is called: a formation
+## or a play.
+func _on_card(p: PlayCallScreen) -> String:
+	if p == null or p.selected >= p._items.size():
+		return ""
+	var it: Variant = p._items[p.selected]
+	return String(it["label"]) if it is Dictionary else String(it.name)
+
+
+## Moves the mouse onto the middle of something on the screen.
+func _hover(c: Control) -> void:
+	var at := root.get_final_transform() * c.get_global_rect().get_center()
+	var move := InputEventMouseMotion.new()
+	move.position = at
+	move.global_position = at
+	move.relative = Vector2(3.0, 2.0)
+	Input.parse_input_event(move)
+
+
+## Clicks the middle of something on the screen, without moving onto it first.
+func _click(c: Control) -> void:
+	_wheel(c, MOUSE_BUTTON_LEFT)
+
+
+## The same with any button of the mouse; turning the wheel is one.
+func _wheel(c: Control, button: MouseButton) -> void:
+	var at := root.get_final_transform() * c.get_global_rect().get_center()
+	for down: bool in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = button
+		e.pressed = down
+		e.position = at
+		e.global_position = at
+		Input.parse_input_event(e)
 
 
 func _fail(msg: String) -> void:
@@ -166,23 +227,63 @@ func _process(dt: float) -> bool:
 		threw = true
 
 	match stage:
-		0:  # Wait for the play-call screen, then move the selection right twice (to Slants).
+		0:  # Wait for the play-call screen. It asks for a formation first: D moves to Shotgun.
 			if game.state == FootballMatch.State.PLAY_CALL and game.state_t > 0.6:
-				_tap(KEY_D)
-				_next("play-call screen is up; pressed D")
-		1:
-			if stage_t > 0.25:
-				_tap(KEY_RIGHT)
-				_next("pressed Right arrow")
-		2:
-			if stage_t > 0.25:
 				var pcs := _find_play_call(main)
 				if pcs == null:
 					_fail("play-call screen not found")
-				elif pcs.selected != 2:
-					_fail("selection should be on the third card, is on %d" % pcs.selected)
+				else:
+					_expect(pcs.level() == PlayCallScreen.Level.FORMATIONS and _on_card(pcs) == "Singleback", "the play-call screen should open on the formations, the cursor on the first (%s)" % _on_card(pcs))
+				_tap(KEY_D)
+				_next("play-call screen is up, showing the formations; pressed D")
+		1:
+			if stage_t > 0.25:
+				var pcs := _find_play_call(main)
+				_expect(pcs.level() == PlayCallScreen.Level.FORMATIONS and _on_card(pcs) == "Shotgun", "D should move the cursor to Shotgun, it is on %s" % _on_card(pcs))
 				_tap(KEY_ENTER)
-				_next("pressed Enter to call the play")
+				_next("pressed Enter to open Shotgun")
+		2:  # In the formation: back out with the mouse, in again with it, then the keys to Slants.
+			if stage_t > 0.3:
+				var pcs := _find_play_call(main)
+				match sub:
+					0:
+						_expect(pcs.level() == PlayCallScreen.Level.PLAYS and pcs.open_group() == "b:shotgun", "Enter on a formation did not open it")
+						_expect(game.state == FootballMatch.State.PLAY_CALL and game.pending_play == null, "opening a formation called a play")
+						_expect(not pcs._crumb.disabled and pcs._crumb.is_visible_in_tree(), "there is no button back to the formations")
+						_click(pcs._crumb)
+						_step()
+					1:
+						_expect(pcs.level() == PlayCallScreen.Level.FORMATIONS and _on_card(pcs) == "Shotgun", "a click on the button over the cards did not go back to the formations (on %s)" % _on_card(pcs))
+						_hover(pcs.cards[0])
+						_step()
+					2:
+						_expect(_on_card(pcs) == "Singleback", "the mouse moving onto a card did not put the cursor on it (on %s)" % _on_card(pcs))
+						_click(pcs.cards[0])
+						_step()
+					3:
+						_expect(pcs.level() == PlayCallScreen.Level.PLAYS and pcs.open_group() == "b:singleback" and game.pending_play == null, "a click on a formation's card did not open it (%s)" % pcs.open_group())
+						notes.append("%.1fs  mouse: back to the formations, and into Singleback" % t)
+						_tap(KEY_E)
+						_step()
+					4:
+						_expect(pcs.open_group() == "b:shotgun" and _on_card(pcs) == "Slants", "E should turn to the next formation's plays (%s, on %s)" % [pcs.open_group(), _on_card(pcs)])
+						_expect(pcs._scroll.scroll_vertical == 0 and pcs.cards.size() > pcs.cols() * 2, "Shotgun should have more plays than fit, shown from the top")
+						_wheel(pcs.cards[1], MOUSE_BUTTON_WHEEL_DOWN)
+						_step()
+					5:
+						_expect(pcs._scroll.scroll_vertical > 0, "the mouse wheel over a card did not scroll the cards")
+						_expect(_on_card(pcs) == "Slants", "scrolling moved the cursor to %s" % _on_card(pcs))
+						_tap(KEY_RIGHT)
+						_step()
+					6:
+						_expect(_on_card(pcs) == "Four Verticals", "Right should move the cursor on, it is on %s" % _on_card(pcs))
+						_expect(pcs._scroll.scroll_vertical == 0, "the cards did not scroll back to the one the cursor is on")
+						_tap(KEY_LEFT)
+						_step()
+					7:
+						_expect(_on_card(pcs) == "Slants", "the cursor should be on Slants, is on %s" % _on_card(pcs))
+						_tap(KEY_ENTER)
+						_next("pressed Enter to call the play")
 		3:
 			if game.state == FootballMatch.State.PRE_SNAP:
 				if game.play.name != "Slants":
@@ -241,26 +342,44 @@ func _process(dt: float) -> bool:
 				if paused:
 					_fail("second Esc did not resume the game")
 				_next("resumed")
-		10:  # Second play, this time with gamepad events.
+		10:  # Second play, this time with gamepad events. The screen is where the last play was called from.
 			if game.state == FootballMatch.State.PLAY_CALL and game.state_t > 0.6:
-				_pad_tap(JOY_BUTTON_DPAD_DOWN)
-				_next("gamepad: pressed D-pad down on the play-call screen")
+				var pcs := _find_play_call(main)
+				_expect(pcs.level() == PlayCallScreen.Level.PLAYS and pcs.open_group() == "b:shotgun" and _on_card(pcs) == "Slants", "the next down should open on the play last called (%s, on %s)" % [pcs.open_group(), _on_card(pcs)])
+				_pad_tap(JOY_BUTTON_B)
+				_next("gamepad: the screen opened on Slants again; pressed B")
 			elif game.state == FootballMatch.State.DRIVE_OVER and game.state_t > 1.3 and not started_new_drive:
 				# The first play ended the drive (a pick, say). Start another
 				# from the summary screen, which checks that button too.
 				started_new_drive = true
 				_pad_tap(JOY_BUTTON_A)
 				notes.append("%.1fs  gamepad: drive was over; pressed A on the summary for a new drive" % t)
-		11:
-			if stage_t > 0.25:
+		11:  # Back at the formations: in again, across to Singleback, down to PA Post.
+			if stage_t > 0.3:
 				var pcs := _find_play_call(main)
-				if pcs.selected != 5:
-					_fail("gamepad: selection should be on the sixth card, is on %d" % pcs.selected)
-				var human := game.input as HumanInput
-				if human == null or not human.using_gamepad:
-					_fail("gamepad use was not detected")
-				_pad_tap(JOY_BUTTON_A)
-				_next("gamepad: pressed A to call the play")
+				match sub:
+					0:
+						_expect(pcs.level() == PlayCallScreen.Level.FORMATIONS and _on_card(pcs) == "Shotgun", "gamepad: B did not go back to the formations with the cursor on Shotgun (on %s)" % _on_card(pcs))
+						_expect(game.state == FootballMatch.State.PLAY_CALL and game.pending_play == null, "gamepad: going back called a play")
+						var human := game.input as HumanInput
+						if human == null or not human.using_gamepad:
+							_fail("gamepad use was not detected")
+						_pad_tap(JOY_BUTTON_A)
+						_step()
+					1:
+						_expect(pcs.level() == PlayCallScreen.Level.PLAYS and pcs.open_group() == "b:shotgun" and _on_card(pcs) == "Slants", "gamepad: A on a formation should open it on the play the cursor was on (%s)" % _on_card(pcs))
+						_expect(game.pending_play == null, "gamepad: opening a formation called a play")
+						_expect(pcs._keys.text == PlayCallScreen.hints(PlayCallScreen.Level.PLAYS, (game.input as HumanInput).style()) and "Back: " in pcs._keys.text, "gamepad: the buttons named are not the pad's (%s)" % pcs._keys.text)
+						_pad_tap(JOY_BUTTON_LEFT_SHOULDER)
+						_step()
+					2:
+						_expect(pcs.open_group() == "b:singleback" and pcs.selected == 0, "gamepad: LB should turn to the formation before (%s)" % pcs.open_group())
+						_pad_tap(JOY_BUTTON_DPAD_DOWN)
+						_step()
+					3:
+						_expect(pcs.selected == 3 and _on_card(pcs) == "PA Post", "gamepad: D-pad down should reach PA Post on the second row, the cursor is on %s" % _on_card(pcs))
+						_pad_tap(JOY_BUTTON_A)
+						_next("gamepad: back, in, LB to Singleback, down to PA Post; pressed A to call it")
 		12:
 			if game.state == FootballMatch.State.PRE_SNAP and game.state_t > 0.9:
 				if game.play.name != "PA Post":
@@ -333,6 +452,9 @@ func _process(dt: float) -> bool:
 			if _work_through_steps() and stage_t > 0.4:
 				_expect(not designer.visible and not paused, "Esc should close the designer without pausing")
 				_expect(game.state == FootballMatch.State.PLAY_CALL, "closing the designer called a play")
+				var pcs := _find_play_call(main)
+				_expect(pcs.level() == PlayCallScreen.Level.PLAYS and _on_card(pcs) == made_up, "the play-call screen should open on the new play in its formation, is on %s" % _on_card(pcs))
+				_expect(pcs._scroll.get_global_rect().grow(0.5).encloses(pcs.cards[pcs.selected].get_global_rect()), "the new play's card (%d of %d) is scrolled out of sight" % [pcs.selected + 1, pcs.cards.size()])
 				steps = [KEY_ENTER]
 				_next("back on the play-call screen; pressing Enter on the new play")
 		21:
@@ -402,10 +524,17 @@ func _process(dt: float) -> bool:
 			if stage_t > 0.3:
 				var with_pad := stage == 37
 				var screen := _find_play_call(main)
-				_expect(screen.flipped, "the flip button did nothing on the play-call screen")
-				screen.selected = _card(screen, "Zone Read" if not with_pad else option_made)
+				if not went:
+					went = true
+					stage_t = 0.0
+					_expect(screen.flipped, "the flip button did nothing on the play-call screen")
+					var wanted := "Zone Read" if not with_pad else option_made
+					_expect(screen.go_to(_play_called(wanted)), "the play-call screen could not go to %s" % wanted)
+					_expect(screen.flipped and screen.level() == PlayCallScreen.Level.PLAYS and _on_card(screen) == wanted, "the screen should be on %s, still flipped (on %s)" % [wanted, _on_card(screen)])
+					return false
+				_expect(screen._scroll.get_global_rect().grow(0.5).encloses(screen.cards[screen.selected].get_global_rect()), "the card the cursor is on (%d of %d) is scrolled out of sight" % [screen.selected + 1, screen.cards.size()])
 				_press_either(with_pad, KEY_ENTER, JOY_BUTTON_A)
-				_next("calling %s the other way round" % screen._items[screen.selected].name)
+				_next("calling %s the other way round" % _on_card(screen))
 		30, 38:
 			if game.state == FootballMatch.State.PRE_SNAP and game.state_t > 0.8:
 				_expect(game.play.flipped and not game.play.option.is_empty(), "a flipped option should be called, got %s" % game.play.name)
@@ -551,10 +680,13 @@ func _hold_ratings(device: String, down: bool) -> void:
 		_key(KEY_V, down)
 
 
+## The first call of that name: several fronts have a call of one name, and
+## the first is the one from the front there has always been.
 func _force_defense(def_name: String) -> void:
 	for dp: DefPlayData in game.def_plays:
 		if dp.name == def_name:
 			game.def_play = dp
+			break
 	game._setup_play()
 
 
@@ -574,12 +706,13 @@ func _press_either(with_pad: bool, key: Key, button: JoyButton) -> void:
 		_tap(key)
 
 
-func _card(screen: PlayCallScreen, play_name: String) -> int:
-	for i in screen._items.size():
-		if screen._items[i].name == play_name:
-			return i
-	_fail("there is no card for %s" % play_name)
-	return 0
+## The id of the play of that name: the first, where formations share it.
+func _play_called(play_name: String) -> String:
+	for p: PlayData in game.plays:
+		if p.name == play_name:
+			return p.id
+	_fail("there is no play called %s" % play_name)
+	return ""
 
 
 ## Down the right-hand side of the designer to Save, then presses it. True once
@@ -619,6 +752,7 @@ func _finish() -> bool:
 		_key(code, false)
 	paused = false
 	_remove_book()
+	_remove_leagues()
 	print("")
 	for n: String in notes:
 		print("  %s" % n)
