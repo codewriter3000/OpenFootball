@@ -51,6 +51,7 @@ const UI_MOVES := {"move_right": "ui_right", "move_left": "ui_left", "move_down"
 var game: FootballMatch
 var who: InputProvider = null    # the person using this panel; null = nobody (demo)
 var where: int = Where.CENTRE
+var hushed := false              # a menu is up over a game that goes on: presses are for that
 var book: CustomPlaybook = null  # where the formations made in the designer are kept; null = there are none
 var selected := 0
 var cards: Array[PanelContainer] = []
@@ -675,6 +676,8 @@ func _on_crumb() -> void:
 
 ## True once this side has called its play and is waiting for the other.
 func _locked() -> bool:
+	if who != null and who.has_chosen():
+		return true
 	return game.pending_def != null if _defense else game.pending_play != null
 
 
@@ -715,7 +718,12 @@ func _call() -> void:
 	if _defense:
 		if waiting():
 			return               # the offense goes first; what is under the cursor can wait
-		game.call_defense(_items[selected])
+		if who != null:
+			who.choose_defense(game, _items[selected])
+		else:
+			game.call_defense(_items[selected])
+	elif who != null:
+		who.choose_play(game, _as_shown(_items[selected]))
 	else:
 		game.call_play(_as_shown(_items[selected]))
 
@@ -795,7 +803,8 @@ func press(action: String) -> void:
 		return
 	match action:
 		"designer":
-			designer_requested.emit(_defense)
+			if game.viewer == null:
+				designer_requested.emit(_defense)
 		"flip":
 			flip()
 		"confirm":
@@ -842,7 +851,7 @@ func _process(dt: float) -> void:
 	if style != _shown_style:
 		_shown_style = style         # they have picked up the other device: name its buttons
 		_refresh()
-	_designer_button.visible = human
+	_designer_button.visible = human and game.viewer == null      # there is no stopping an online game to draw plays
 	_designer_button.text = "Play designer  (F / Y)" if _prefix() == "" else "Play designer  (%s)" % Glyphs.label("designer", style)
 	_flip_button.visible = human and not _defense
 	_flip_button.text = "%s  (%s)" % ["Flipped" if flipped else "Flip", "T / X" if _prefix() == "" else Glyphs.label("flip", style)]
@@ -871,6 +880,9 @@ func _process(dt: float) -> void:
 	_crumb_row.visible = not locked
 	_ready_label.visible = locked
 	blurb.visible = not locked
+	if hushed:
+		_cool = BUILD_COOL           # nor is the press that closes it for the cards
+		return
 	if locked or not human or cards.is_empty():
 		return
 	for action: String in MOVES:

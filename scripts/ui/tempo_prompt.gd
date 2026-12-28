@@ -23,7 +23,7 @@ func _process(_dt: float) -> void:
 ## What can be asked for now, in the order it is shown.
 func offers() -> Array[String]:
 	var out: Array[String] = []
-	if game == null or not game.is_human(game.input) or game.skipping():
+	if game == null or not game.is_human(game.input) or game.skipping() or game.hides_offense():
 		return out
 	if game.can_hurry():
 		out.append("no_huddle")

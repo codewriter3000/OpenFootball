@@ -2,14 +2,14 @@
 
 An open source American football game for [Godot 4](https://godotengine.org), in the style of console football sims: call a play, read the defense, throw to a receiver with his button, and make people miss after the catch.
 
-You can play a full game against the computer, play a friend on the same screen, practise on offense one drive at a time, work on one skill at a time in the skills trainer, or run a franchise: make a league of your own teams, draft the players, and play season after season. It is still early: the football is complete enough to play a game from kickoff to final whistle, but there are almost no penalties, no fumbles after a tackle, and no sound yet.
+You can play a full game against the computer, play a friend on the same screen or online, practise on offense one drive at a time, work on one skill at a time in the skills trainer, or run a franchise: make a league of your own teams, draft the players, and play season after season. It is still early: the football is complete enough to play a game from kickoff to final whistle, but there are almost no penalties, no fumbles after a tackle, and no sound yet.
 
 Everything here is original. The teams, players and art are fictional, and nothing is taken from any commercial game.
 
 ## What is in it
 
 - 11-on-11 football in 3D with a behind-the-offense camera.
-- Five ways to play: **1 Player vs CPU**, **2 Players head to head** on one screen, a **Practice drive** (offense only, no clock), a **Franchise**, and a **Skills Trainer**.
+- Six ways to play: **1 Player vs CPU**, **2 Players head to head** on one screen, **Online** against somebody on another computer, a **Practice drive** (offense only, no clock), a **Franchise**, and a **Skills Trainer**.
 - A skills trainer with twelve short drills at three levels, scored rep by rep, with personal bests.
 - Franchise mode: a league of 4 to 32 teams that you name, place and colour; a fantasy draft of 53-man rosters; depth charts; seasons with a schedule, division alignment, playoff seeding and playoff bracket you set yourself; and a rookie draft every offseason.
 - Full games: four quarters with a clock that runs between plays, timeouts, two-minute warnings, a no-huddle, a spike, halftime, and sudden-death overtime.
@@ -50,7 +50,7 @@ The game opens on a menu. Options after `--` skip it or change how it runs:
 
 | Option | What it does |
 |---|---|
-| `--mode=1p`, `--mode=2p`, `--mode=practice`, `--mode=franchise`, `--mode=trainer` | Start straight in that mode |
+| `--mode=1p`, `--mode=2p`, `--mode=online`, `--mode=practice`, `--mode=franchise`, `--mode=trainer` | Start straight in that mode |
 | `--quarter=N` | Quarter length in seconds (the menu offers 2, 3, 5 and 8 minutes) |
 | `--team=0` or `--team=1` | Which team player one takes |
 | `--autoplay` | The computer plays every side: `godot --path . -- --autoplay --mode=1p` watches a whole game |
@@ -59,6 +59,8 @@ The game opens on a menu. Options after `--` skip it or change how it runs:
 | `--franchises=DIR` | Keep franchise saves in a different folder |
 | `--drill=ID`, `--side=ID`, `--level=1` to `3` | With `--mode=trainer`, go straight to a drill: `oklahoma` (`carrier`, `defender`), `pass_defense` (`man`, `zone`), `qb_passing`, `pocket`, `pass_protection` (`rusher`, `blocker`), `db_break`, `defending_seams`, `pursuit`, `jump_ball` (the Dogfight), `field_goals` (`place`, `drop`), `wacky_kicks` (`place`, `drop`) or `coffin_corner` |
 | `--trainer=PATH` | Keep the trainer's personal bests in a different file |
+| `--server=ADDRESS` | Use this server for online games instead of the saved one |
+| `--online=PATH` | Keep the online settings in a different file |
 
 ## Two players
 
@@ -67,6 +69,27 @@ Choose **2 Players** on the menu. Each person then presses Enter on the keyboard
 When it is time to call a play the screen splits: player one's cards are on the left, player two's on the right, each with a cursor in that player's colour. The offense calls first. Until it has, the defense can look through its calls but not choose one; then it is told the offense's personnel, and picks. The cards themselves are visible to both, as they would be on a shared couch. The teams line up once both have called.
 
 If a controller comes unplugged during a game, the game pauses until it is back.
+
+## Online
+
+Choose **Play Online** on the menu. The first time, put in the address of a server under **Server**; it is remembered.
+
+- **Host a game**: pick your team and the quarter length, and you get a six-character code to give to a friend.
+- **Join with a code**: type it, or pick the letters with a controller.
+- **Quick match**: play whoever comes along. Quarters are three minutes.
+
+Both players need the same version of the game. Each has the whole screen to himself: the play-call cards, the play art, the calls at the line and the ratings are shown only to the side they belong to. Plays you made in the designer come with you and are sent to the other player's computer, though his screen never lists them. The designer itself is closed during an online game, and the pause menu does not stop the clock.
+
+What you press counts a few hundredths of a second later, more the further away the other player is, so that both computers have it in time. If a connection drops the game waits up to 30 seconds for it to come back. If a player leaves, the game is over.
+
+**The server.** It only introduces the two players and passes messages between them; the game is played on their computers. It is a separate project: [docs/online/server-prompt.md](docs/online/server-prompt.md) describes the protocol and how it is hosted. To try online play on your own machine or network, use the stand-in that the tests use, which has no protection against misuse and does not belong on the internet:
+
+```sh
+godot --headless -s tests/stub_relay.gd -- --port=8080
+godot --path . -- --server=localhost:8080      # twice
+```
+
+Because each computer runs the whole game, somebody with a modified copy could see your play before the snap. Play for fun, not for stakes.
 
 ## Franchise
 
@@ -438,13 +461,14 @@ World units are yards. The offense always drives toward -Z. When the ball change
 | [scripts/ai](scripts/ai) | Route running, blocking, pass rush, coverage, pursuit, returns and kick coverage, moving before the snap, pitches, CPU play calling (a quarter of its runs are options, an eighth of its passes RPOs, and half of its calls are flipped) |
 | [scripts/ball](scripts/ball) | Ball flight, pass leading, catch odds ([catch_resolver.gd](scripts/ball/catch_resolver.gd)), and the catch as the rules see it: where and when each man will get his hands to the ball and what kind of catch that is ([catch_plan.gd](scripts/ball/catch_plan.gd), [catch_state.gd](scripts/ball/catch_state.gd)). None of it needs anything drawn |
 | [scripts/input](scripts/input) | Input bindings per player, button names per controller, the human input provider, and the bot |
+| [scripts/net](scripts/net) | Online games: [one tick of input](scripts/net/net_frame.gd), [a person whose input comes over the network](scripts/net/net_input.gd), [keeping two matches in step](scripts/net/net_session.gd), [correcting one that is not](scripts/net/checkpoint.gd), and [the connection](scripts/net/net_client.gd) |
 | [scripts/trainer](scripts/trainer) | The skills trainer: a match with a few men in it ([drill_match.gd](scripts/trainer/drill_match.gd)), the drills, their personal bests, and a bot that can do them |
 | [scripts/franchise](scripts/franchise) | The league: rules, schedule maker, standings, seeding, brackets, drafts, depth charts, aging, the quick game simulation, saving |
 | [scripts/ui](scripts/ui), [scripts/camera](scripts/camera), [scripts/field](scripts/field) | Start menu, HUD, play-call screen, play designer, pause menu, camera, stadium |
 | [scripts/ui/franchise](scripts/ui/franchise) | The franchise screens, one file per page |
 | [scripts/ui/trainer](scripts/ui/trainer) | The trainer's menu, and what is on the screen during a drill |
 
-Five design choices matter if you want to change things:
+Six design choices matter if you want to change things:
 
 1. **The rules never touch rendering.** [FootballMatch.step](scripts/game/match.gd) advances the whole game by one tick and can run without a window. That is what makes the simulation tests below possible.
 2. **Whoever controls a team is an `InputProvider`.** A person is [HumanInput](scripts/input/human_input.gd); the [BotInput](scripts/input/bot_input.gd) makes the same decisions in code. One provider runs its team's offense and its defense, and the game does not know whether it is a person.
@@ -452,6 +476,7 @@ Five design choices matter if you want to change things:
 4. **A franchise is plain data.** [Franchise](scripts/franchise/franchise.gd) and everything under it has no scene dependencies either, so a league can be drafted and played through whole seasons without a window. When you play a game it hands the match two ordinary `TeamData` objects (the 23 starters from each depth chart) and takes back the score; the match does not know it is part of a season.
 
 5. **A drill is a match with fewer men.** [DrillMatch](scripts/trainer/drill_match.gd) runs the match's own live step, so movement, blocks, tackles, passes and catches are the game's and not a copy. A [Drill](scripts/trainer/drill.gd) says who is on the field, where they start and what counts as winning. To add one, write that file and list it in [drill_catalog.gd](scripts/trainer/drill_catalog.gd); the menus and the tests pick it up from there.
+6. **An online game is the same match run twice.** Both computers start [FootballMatch](scripts/game/match.gd) from the same seed and give it the same input on every tick, so nothing but input has to be sent ([net_session.gd](scripts/net/net_session.gd)). This only works while the match depends on nothing else. In anything `step` reaches, take chance from the match's own `rng`, and never use the time of day, the frame rate, or what is drawn. State that lasts from one play to the next belongs in [checkpoint.gd](scripts/net/checkpoint.gd) too; `net_tests.gd` fails when something is missing. Raise `config/version` in `project.godot` with every change to how the game plays: only equal versions can meet.
 
 Each player in a two-player game gets a private copy of the input actions (`p1_snap`, `p2_snap`, ...) bound to their own device; see [input_setup.gd](scripts/input/input_setup.gd). Godot already maps Xbox and PlayStation controllers onto the same buttons, so only the names differ, and those are in [glyphs.gd](scripts/input/glyphs.gd).
 
@@ -470,6 +495,8 @@ godot --headless -s tests/game_smoke.gd     # menu, a two-player game on two dev
 godot --headless -s tests/sim_franchise.gd  # leagues of 4, 7, 12 and 32 teams: draft, two seasons, playoffs, rookie draft, saving
 godot --headless -s tests/franchise_smoke.gd  # the franchise screens from new league to a second preseason, with one game played on the field
 godot --headless -s tests/trainer_smoke.gd  # main menu, a drill, its summary, the next level and back, with the keyboard and then a controller
+godot --headless -s tests/net_tests.gd      # online: two matches over a bad line stay the same, and checkpoints put a stray one right
+godot --headless -s tests/online_smoke.gd   # online: two copies of the game, through the menus and a stand-in server that keeps hanging up
 ```
 
 The smoke tests run in real time (up to about two minutes each; with `--fixed-fps 60` after `--headless` they take seconds) and ignore any real controller that is plugged in. They show the game responds to each device's events; they cannot show that a particular physical controller works.

@@ -59,7 +59,7 @@ func _in_the_air() -> bool:
 
 
 func _draw() -> void:
-	if camera == null:
+	if camera == null or game == null or game.hides_offense():
 		return
 	var style := Glyphs.Style.KEYBOARD
 	var human := game.input as HumanInput if game != null else null

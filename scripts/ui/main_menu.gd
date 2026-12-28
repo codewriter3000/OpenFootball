@@ -6,6 +6,7 @@ extends Control
 ## Everything here works from the keyboard or from any controller.
 
 signal start_requested(config: Dictionary)
+signal online_requested
 signal franchise_requested
 signal trainer_requested
 
@@ -93,6 +94,7 @@ func show_page(to: int, focus: int = 0) -> void:
 			_label(" ", 6)
 			buttons.append(_button("1 Player vs CPU", _choose.bind("1p")))
 			buttons.append(_button("2 Players, head to head", _choose.bind("2p")))
+			buttons.append(_button("Play Online", func() -> void: online_requested.emit()))
 			buttons.append(_button("Practice drive", _choose.bind("practice")))
 			buttons.append(_button("Franchise", func() -> void: franchise_requested.emit()))
 			buttons.append(_button("Skills Trainer", func() -> void: trainer_requested.emit()))

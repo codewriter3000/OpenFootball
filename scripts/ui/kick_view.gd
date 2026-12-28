@@ -34,7 +34,7 @@ static func showing(g: FootballMatch) -> bool:
 		return false
 	if g is DrillMatch and not (g as DrillMatch).begun:
 		return false             # how to play it is still up
-	if not g.is_human(g.input) and not g.people().is_empty():
+	if not g.is_human(g.input) and not g.people().is_empty() or g.hides_offense():
 		return false
 	return g.kicking.shows_meter()
 

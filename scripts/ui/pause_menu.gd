@@ -63,6 +63,7 @@ const GENERAL := [
 
 var full_game := false
 var franchise := false           # a franchise game: no restart, and leaving goes back to the league
+var online := false             # the other player goes on playing: nothing stops, and there is no restart
 var pages: Array[GridContainer] = []
 var _resume: Button
 var _notice: Label
@@ -95,7 +96,7 @@ func build() -> void:
 	panel.add_child(vb)
 
 	var head := Label.new()
-	head.text = "PAUSED"
+	head.text = "PAUSED" if not online else "MENU  (the game goes on)"
 	head.add_theme_font_size_override("font_size", 22)
 	vb.add_child(head)
 	_notice = Label.new()
@@ -114,7 +115,7 @@ func build() -> void:
 	vb.add_child(buttons)
 	_resume = _button("Resume", buttons)
 	_resume.pressed.connect(close)
-	if not franchise:
+	if not franchise and not online:
 		var restart := _button("Restart game" if full_game else "Restart drive", buttons)
 		restart.pressed.connect(func() -> void:
 			close()
@@ -126,7 +127,7 @@ func build() -> void:
 			pages[0].visible = not second
 			pages[1].visible = second
 			other.text = "Offense and defense" if second else "Kicks and clock")
-	var menu := _button("Back to franchise (game stays unplayed)" if franchise else "Main menu", buttons)
+	var menu := _button("Back to franchise (game stays unplayed)" if franchise else "Leave the game" if online else "Main menu", buttons)
 	if franchise:
 		menu.custom_minimum_size.x = 330
 	menu.pressed.connect(func() -> void:
@@ -176,7 +177,7 @@ func open(notice: String = "") -> void:
 	_notice.text = notice
 	_notice.visible = notice != ""
 	visible = true
-	get_tree().paused = true
+	get_tree().paused = not online
 	_resume.grab_focus()
 
 

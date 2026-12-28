@@ -116,7 +116,7 @@ func _process(dt: float) -> bool:
 	match stage:
 		0:
 			if menu != null and menu.is_visible_in_tree() and stage_t > 0.2:
-				steps = [KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_ENTER]
+				steps = [KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_ENTER]
 				_next()
 		1:
 			if stage_t > 0.2:

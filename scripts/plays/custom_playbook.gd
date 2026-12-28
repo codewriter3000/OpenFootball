@@ -792,17 +792,27 @@ static func _abs(p: String) -> String:
 ## still loads. Nothing here goes by the names the game has for its own
 ## plays and formations: what is in the file was there first.
 func load_file() -> void:
+	if not FileAccess.file_exists(path):
+		load_text("")
+		return
+	var text := FileAccess.get_file_as_string(path)
+	load_text(text if text != "" else " ")       # a file with nothing in it is a damaged one
+
+
+## Reads a playbook from the text of its file. "" is one with nothing in it.
+## An online opponent's comes this way, and is never saved.
+func load_text(text: String) -> void:
 	for list: Array in _lists().values():
 		list.clear()
 	set_aside.clear()
 	kept.clear()
 	problems.clear()
 	_keep_old = false
-	if not FileAccess.file_exists(path):
+	if text == "":
 		return
 	var json := JSON.new()
 	var data: Variant = null
-	if json.parse(FileAccess.get_file_as_string(path)) == OK:
+	if json.parse(text) == OK:
 		data = json.data
 	if not data is Dictionary or not (data as Dictionary).get("version") is float or int(data["version"]) not in READS:
 		_skip("The saved playbook could not be read.")

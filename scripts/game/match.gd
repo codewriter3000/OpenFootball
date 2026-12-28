@@ -87,6 +87,7 @@ var rules: GameState = null    # null = practice drives
 var teams: Array[TeamData] = []
 var controllers: Array[InputProvider] = [null, null]    # full game: one per team
 var def_controllers: Array[InputProvider] = [null, null]    # and who runs its defense, if that is somebody else
+var viewer: InputProvider = null    # an online game: the person at this screen, who sees his own side only; null = everybody shares it
 var poss := 0                  # index in `teams` of the side on offense
 var off_team: TeamData
 var def_team: TeamData
@@ -576,6 +577,12 @@ func is_human(p: InputProvider) -> bool:
 	return p != null and p.manual_defense()
 
 
+## True when the screen belongs to somebody online who does not have the ball,
+## and nothing on it may give away what the offense is up to.
+func hides_offense() -> bool:
+	return viewer != null and viewer != input
+
+
 ## The provider steering the man with the ball, or null when the computer is.
 func ball_provider() -> InputProvider:
 	if not returning:
@@ -806,8 +813,14 @@ func step(dt: float) -> void:
 		# controls (a demo) it follows the ball instead.
 		var people := is_human(input) or is_human(def_input)
 		var show_user := not people or is_human(ball_provider())
+		var show_chaser := true
+		if viewer != null:
+			# Online a person has the ring under his own man only. Before the
+			# snap the other one would say who is getting the ball.
+			show_user = ball_provider() == viewer
+			show_chaser = chase_provider() == viewer
 		for p: Player in players:
-			p.selected = ((p == user and show_user) or p == chaser) and not over
+			p.selected = ((p == user and show_user) or (p == chaser and show_chaser)) and not over
 		if user != null and ball_provider() != null:
 			user.ring_color = ball_provider().tint
 		if chaser != null and chase_provider() != null:
@@ -1327,9 +1340,10 @@ func can_call() -> bool:
 	return state == State.PRE_SNAP and play != null and play.kind == "pass" and play.unit == ""
 
 
-## True while the person on offense is holding the ratings button at the line.
+## True while the person on offense is holding the ratings button at the line,
+## and this is his screen.
 func showing_ratings() -> bool:
-	return state == State.PRE_SNAP and play != null and is_human(input) and input.ratings_held()
+	return state == State.PRE_SNAP and play != null and is_human(input) and input.ratings_held() and not hides_offense()
 
 
 ## A protection call from PassProtection.LABELS. Returns false, and says why in

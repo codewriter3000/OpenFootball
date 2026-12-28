@@ -3,7 +3,7 @@ extends Node3D
 ## camera and the HUD for whichever way of playing was chosen.
 ##
 ## Options after `--` on the command line:
-##   --mode=M          skip the menu: practice, 1p, 2p, franchise or trainer
+##   --mode=M          skip the menu: practice, 1p, 2p, online, franchise or trainer
 ##   --drill=ID        with --mode=trainer, go straight to a drill: oklahoma,
 ##                     pursuit, pass_defense, defending_seams, db_break,
 ##                     jump_ball (Dogfight), pass_protection, pocket, qb_passing,
@@ -20,6 +20,8 @@ extends Node3D
 ##   --playbook=PATH   use this file for custom plays instead of the saved one
 ##   --franchises=DIR  keep franchise saves in this folder instead of the usual one
 ##   --trainer=PATH    keep the trainer's personal bests in this file instead
+##   --server=ADDRESS  the server for online games, instead of the saved one
+##   --online=PATH     keep the online settings in this file instead
 ##   --overhead        debug camera looking straight down
 
 const P2_TINT := Color(0.3, 0.85, 1.0)
@@ -33,6 +35,9 @@ var franchise: FranchiseScreen
 var franchise_dir := Franchise.DIR
 var trainer: TrainerScreen
 var drill_hud: DrillHud
+var online: OnlineScreen
+var online_path := OnlineScreen.PATH
+var server := ""
 var trainer_path := TrainerRecords.PATH
 var book_path := CustomPlaybook.DEFAULT_PATH
 var start_mode := ""             # "practice", "1p" or "2p" skips the menu
@@ -77,6 +82,10 @@ func _ready() -> void:
 			human_team = clampi(int(a.trim_prefix("--team=")), 0, 1)
 		elif a.begins_with("--trainer="):
 			trainer_path = a.trim_prefix("--trainer=")
+		elif a.begins_with("--server="):
+			server = a.trim_prefix("--server=")
+		elif a.begins_with("--online="):
+			online_path = a.trim_prefix("--online=")
 		elif a.begins_with("--drill="):
 			_drill = a.trim_prefix("--drill=")
 		elif a.begins_with("--side="):
@@ -89,6 +98,8 @@ func _ready() -> void:
 		start_mode = "practice"
 	if start_mode == "franchise":
 		show_franchise()
+	elif start_mode == "online":
+		show_online()
 	elif start_mode == "trainer":
 		if _drill == "" and not _autoplay:
 			show_trainer()
@@ -135,6 +146,16 @@ func _build_menus() -> void:
 	trainer.build()
 	trainer.play_requested.connect(start_drill)
 	trainer.exit_requested.connect(show_menu)
+	menu.online_requested.connect(show_online)
+	online = OnlineScreen.new()
+	online.path = online_path
+	online.visible = false
+	_menu_layer.add_child(online)
+	online.build()
+	if server != "":
+		online.address = NetClient.tidy_url(server)
+	online.play_requested.connect(start)
+	online.exit_requested.connect(show_menu)
 
 
 func show_menu() -> void:
@@ -144,6 +165,7 @@ func show_menu() -> void:
 	_menu_layer.visible = true
 	franchise.visible = false
 	trainer.visible = false
+	online.visible = false
 	menu.visible = true
 	menu.show_page(MainMenu.Page.MODES)
 
@@ -156,6 +178,7 @@ func show_franchise() -> void:
 	_menu_layer.visible = true
 	menu.visible = false
 	trainer.visible = false
+	online.visible = false
 	franchise.visible = true
 	if franchise.page != null:
 		franchise.page.focus()
@@ -169,8 +192,23 @@ func show_trainer() -> void:
 	_menu_layer.visible = true
 	menu.visible = false
 	franchise.visible = false
+	online.visible = false
 	trainer.visible = true
 	trainer.show_list()
+
+
+## The online page. Coming here from an online game ends that game.
+func show_online() -> void:
+	get_tree().paused = false
+	_clear_world()
+	_build_menus()
+	_menu_layer.visible = true
+	menu.visible = false
+	franchise.visible = false
+	trainer.visible = false
+	online.visible = true
+	online.book_path = book_path
+	online.enter()
 
 
 func _records() -> TrainerRecords:
@@ -300,7 +338,8 @@ func _person(slot: int, device: int, two: bool) -> HumanInput:
 ## Builds a game from a menu choice: {"mode", "devices", "team", "quarter"}.
 ## A franchise game also brings its own "teams" (home first) and says whether
 ## there is "overtime", whether the game "must_have_winner" and which "sides"
-## of the ball the person plays (see Franchise.SIDES).
+## of the ball the person plays (see Franchise.SIDES). An online game brings the
+## "session" it is played through, and what the two machines have "agreed" on.
 func start(config: Dictionary) -> void:
 	_clear_world()
 	if _menu_layer != null:
@@ -310,19 +349,29 @@ func start(config: Dictionary) -> void:
 	_world.name = "World"
 	add_child(_world)
 
-	game = FootballMatch.new()
-	game.name = "Match"
-	if _seed >= 0:
-		game.rng.seed = _seed
+	var session: NetSession = config.get("session")
+	if session != null:
+		session.pad = _person(1, InputSetup.DEV_ANY, false)
+		session.pad.using_gamepad = _pad >= 0
+		session.pad.last_pad = maxi(_pad, 0)
+		session.add_child(session.pad)
+		game = session.make_match(config["agreed"])
 	else:
-		game.rng.randomize()
+		game = FootballMatch.new()
+		game.name = "Match"
+		if _seed >= 0:
+			game.rng.seed = _seed
+		else:
+			game.rng.randomize()
 	var league_game := mode == "franchise"
 	if league_game:
 		game.teams.assign(config["teams"])
 		game.replay = false
-	else:
+	elif session == null:
 		game.teams = Teams.both(game.rng)
-	if mode == "practice":
+	if session != null:
+		pass                     # it is all set up
+	elif mode == "practice":
 		game.input = _bot(game.rng) if _autoplay else HumanInput.new()
 	else:
 		game.rules = GameState.new(float(config.get("quarter", 300.0)), game.rng.randi() % 2)
@@ -357,8 +406,9 @@ func start(config: Dictionary) -> void:
 	field.build(game.teams[0], game.teams[1])
 
 	_world.add_child(game)
-	var book := CustomPlaybook.new(book_path)
-	book.load_file()
+	var book := session.mine.book if session != null else CustomPlaybook.new(book_path)
+	if session == null:
+		book.load_file()
 	for problem: String in book.problems:
 		push_warning(problem)
 	var g := game
@@ -393,8 +443,17 @@ func start(config: Dictionary) -> void:
 	hud.game = game
 	hud.camera = camera
 	hud.book = book
+	hud.online = session
 	_world.add_child(hud)
-	if league_game:
+	if session != null:
+		_world.add_child(session)
+		hud.menu_requested.connect(show_online, CONNECT_DEFERRED)
+		var notice := NetNotice.new()
+		notice.session = session
+		notice.client = online.client
+		_world.add_child(notice)
+		notice.done.connect(show_online, CONNECT_DEFERRED)
+	elif league_game:
 		hud.menu_requested.connect(_franchise_game_left, CONNECT_DEFERRED)
 		game.finished.connect(_franchise_game_over, CONNECT_DEFERRED)
 	else:

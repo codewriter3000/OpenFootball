@@ -12,6 +12,7 @@ const SOFT := Color(0.75, 0.80, 0.88)
 var game: FootballMatch
 var camera: Camera3D
 var book: CustomPlaybook
+var online: NetSession = null    # the game is played with somebody on another machine
 
 var _down: Label
 var _spot: Label
@@ -105,6 +106,7 @@ func _ready() -> void:
 	_pause = PauseMenu.new()
 	_pause.full_game = game.rules != null
 	_pause.franchise = not game.replay
+	_pause.online = online != null
 	root.add_child(_pause)
 	_pause.build()
 	_pause.restart_requested.connect(func() -> void:
@@ -126,8 +128,10 @@ func _exit_tree() -> void:
 		Input.joy_connection_changed.disconnect(_on_joy_changed)
 
 
-## The people playing, player one first.
+## The people playing at this screen, player one first.
 func humans() -> Array[InputProvider]:
+	if game.viewer != null:
+		return [game.viewer]
 	var out := game.people()
 	out.sort_custom(func(a: InputProvider, b: InputProvider) -> bool:
 		return (a as HumanInput).label < (b as HumanInput).label if a is HumanInput and b is HumanInput else false)
@@ -517,6 +521,10 @@ func _down_short(r: PlayResult) -> String:
 
 
 func _process(dt: float) -> void:
+	if online != null:
+		online.muted = _pause.visible
+		for p: PlayCallScreen in _panels:
+			p.hushed = _pause.visible
 	var d := game.drive
 	_down.text = d.down_text()
 	_spot.text = FieldGeo.yard_line_text(d.ball_on)

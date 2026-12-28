@@ -112,6 +112,20 @@ func catch_pressed() -> int:
 func pick_play(_g: FootballMatch) -> PlayData:
 	return null
 
+## He has picked a play, or a call, on the play-call screen. It is made at once
+## here; NetInput sends it to the other machine first.
+func choose_play(g: FootballMatch, p: PlayData) -> void:
+	g.call_play(p)
+
+
+func choose_defense(g: FootballMatch, d: DefPlayData) -> void:
+	g.call_defense(d)
+
+
+## True from when he has picked one until the match has it.
+func has_chosen() -> bool:
+	return false
+
 
 # ------------------------------------------------------------- between plays
 

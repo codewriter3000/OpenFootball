@@ -13,7 +13,7 @@ const PLAYS := [[3, "PICK", FC.PLAY_INT], [0, "SWAT", FC.PLAY_SWAT], [1, "HIT", 
 func _defending() -> Player:
 	if game == null or game.state != FootballMatch.State.LIVE or game.phase != FootballMatch.Phase.AIR or game.returning:
 		return null
-	if game.ball.state != Ball.S.PASS or game.chase_provider() == null:
+	if game.ball.state != Ball.S.PASS or game.chase_provider() == null or (game.viewer != null and game.chase_provider() != game.viewer):
 		return null
 	var d := game.chaser
 	if d == null or d.act != Player.Act.FREE or d.engaged_with != null or d.home_role in FC.DL_ROLES or game.ball.checked.has(d):
@@ -29,7 +29,7 @@ func _draw() -> void:
 		return
 	# Over his head; under his feet when the passer is a person too, whose
 	# receiver has the same thing over his.
-	var under := game.is_human(game.input)
+	var under := game.is_human(game.input) and game.viewer == null
 	var world := d.global_position + Vector3(0, 0.0 if under else 2.9, 0)
 	if camera.is_position_behind(world):
 		return

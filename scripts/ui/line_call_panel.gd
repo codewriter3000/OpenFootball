@@ -25,7 +25,7 @@ func _process(_dt: float) -> void:
 
 
 func _draw() -> void:
-	if game == null or game.showing_ratings():
+	if game == null or game.showing_ratings() or game.hides_offense():
 		return
 	var who := game.input as HumanInput
 	if who == null:
