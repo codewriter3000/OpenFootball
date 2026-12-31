@@ -11,16 +11,16 @@ extends RefCounted
 
 enum Stage { WAIT, POWER, ACCURACY, DONE }
 
-const RISE := 0.6                # seconds for the power bar to reach the top,
-const FALL_TO := 0.25            # and it is taken for him if he lets it fall back to this
-const SWEEP_SLOW := 0.95         # seconds for the marker to cross, for the best kicker there is,
-const SWEEP_STEP := 0.006        # and less for each point of accuracy short of 99
-const PERFECT_BEST := 0.14       # half the width of the green band, for the best,
-const PERFECT_STEP := 0.0016     # and less for each point
-const PERFECT_LEAST := 0.035
-const GOOD := 2.4                # the pale band round it is this many times as wide
-const RED := 0.93                # over this much power the leg swings too hard:
-const RED_BAND := 0.6            # the bands shrink to this much of what they were
+static var RISE := 0.6           # seconds for the power bar to reach the top,
+static var FALL_TO := 0.25       # and it is taken for him if he lets it fall back to this
+static var SWEEP_SLOW := 0.95    # seconds for the marker to cross, for the best kicker there is,
+static var SWEEP_STEP := 0.006   # and less for each point of accuracy short of 99
+static var PERFECT_BEST := 0.14  # half the width of the green band, for the best,
+static var PERFECT_STEP := 0.0016  # and less for each point
+static var PERFECT_LEAST := 0.035
+static var GOOD := 2.4           # the pale band round it is this many times as wide
+static var RED := 0.93           # over this much power the leg swings too hard:
+static var RED_BAND := 0.6       # the bands shrink to this much of what they were
 
 var stage: int = Stage.WAIT
 var at := 0.0                    # where the bar or the marker is: power 0 to 1, accuracy -1 to 1

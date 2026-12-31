@@ -23,9 +23,9 @@ extends RefCounted
 const GAP_X := {1: 0.7, 2: 2.1, 3: 3.6, 4: 5.2}
 const LETTERS := ["", "A", "B", "C", "D"]
 const WIDE_GAP := 5              # outside everybody: where a corner comes from. Nobody is given it by where he stands
-const WIDE_X := 8.0
-const ON_LINE := 1.5             # this close to the ball he is a down rusher, not a blitzer
-const NO_TIGHT_END := 2.0        # how much less a D gap appeals with nobody to line up outside of
+static var WIDE_X := 8.0
+static var ON_LINE := 1.5        # this close to the ball he is a down rusher, not a blitzer
+static var NO_TIGHT_END := 2.0   # how much less a D gap appeals with nobody to line up outside of
 const EDGE_GAP := 3
 const OUTSIDE_GAP := 4           # the D gap: it is only there with a tight end to be outside of
 
@@ -44,18 +44,18 @@ const TWO_GAP := ["0", "2", "4", "6"]
 const OFF_TECH_X := {"00": 0.0, "10": 0.7, "20": 1.4, "30": 2.1, "40": 2.8, "50": 3.6, "90": 5.0}
 const OFF_GAP := {"00": 1, "10": 1, "20": 1, "30": 2, "40": 3, "50": 3, "90": 4}
 const OFF_EDGE := "90"           # the linebacker's technique that lines up on the tight end
-const OFF_EDGE_FROM := 4.2       # a linebacker this far out or further is in it
+static var OFF_EDGE_FROM := 4.2  # a linebacker this far out or further is in it
 ## How far from the tight end the three techniques that line up on him stand:
 ## inside shoulder, head up, outside shoulder.
 const TIGHT_END_SHADE := {"7": -0.4, "6": 0.0, "9": 0.7}
-const TIGHT_END_X := 4.3         # where a tight end usually is; the numbers in `technique` are for him there
-const LINE_Y := 0.9              # how far off the ball a man with his hand down is
-const STAND_UP_Y := 1.0          # and a man on the line standing up
-const OFF_DEPTH := 4.5           # how deep a linebacker stands when the play has not said
-const OFF_WIDE := 7.0            # further out than this he is no linebacker in the box
-const WIDE_NINE_X := 4.8         # a 9 technique with no tight end to line up on
-const MIN_GAP := 1.0             # two men nearer than this are on one spot,
-const CROWD_STEP := 1.0          # and the second to arrive moves this far out
+static var TIGHT_END_X := 4.3    # where a tight end usually is; the numbers in `technique` are for him there
+static var LINE_Y := 0.9         # how far off the ball a man with his hand down is
+static var STAND_UP_Y := 1.0     # and a man on the line standing up
+static var OFF_DEPTH := 4.5      # how deep a linebacker stands when the play has not said
+static var OFF_WIDE := 7.0       # further out than this he is no linebacker in the box
+static var WIDE_NINE_X := 4.8    # a 9 technique with no tight end to line up on
+static var MIN_GAP := 1.0        # two men nearer than this are on one spot,
+static var CROWD_STEP := 1.0     # and the second to arrive moves this far out
 const CROWD_TRIES := 8
 
 

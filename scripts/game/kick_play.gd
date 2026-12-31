@@ -14,52 +14,52 @@ extends RefCounted
 enum Stage { READY, HELD, AWAY, LOOSE, RUN, DONE }
 
 const POSTS_Z := -(FC.GOAL_Z + FC.END_DEPTH)
-const HOLD := 1.2                # seconds from the snap until a place kick is down and spun
-const SWING := 0.16              # from the last press to the ball leaving the foot
-const AIM_RATE := 0.5            # radians a second the aim turns
-const AIM_MOST := {"place": 0.4, "drop": 0.4, "punt": 0.75, "pooch": 0.75, "rugby": 0.75, "deep": 0.45, "squib": 0.5, "onside": 0.9}
-const LONG_FROM := 28.0          # a try at goal gets harder from here on,
-const LONG_STEP := 0.035         # by this much a yard,
-const VERY_LONG := 50.0          # and three times that beyond here
-const DROP_HARD := 1.35
-const RUGBY_HARD := 1.15
-const TOO_LATE := 2.3            # seconds after the snap from which the holder is just a man with the ball
-const SET_OFF := 0.95            # seconds before the cover on a kickoff is on its way
-const FREE_AT := 10.0            # yards a kickoff has to go before the kicking side may have it
+static var HOLD := 1.2           # seconds from the snap until a place kick is down and spun
+static var SWING := 0.16         # from the last press to the ball leaving the foot
+static var AIM_RATE := 0.5       # radians a second the aim turns
+static var AIM_MOST := {"place": 0.4, "drop": 0.4, "punt": 0.75, "pooch": 0.75, "rugby": 0.75, "deep": 0.45, "squib": 0.5, "onside": 0.9}
+static var LONG_FROM := 28.0     # a try at goal gets harder from here on,
+static var LONG_STEP := 0.035    # by this much a yard,
+static var VERY_LONG := 50.0     # and three times that beyond here
+static var DROP_HARD := 1.35
+static var RUGBY_HARD := 1.15
+static var TOO_LATE := 2.3       # seconds after the snap from which the holder is just a man with the ball
+static var SET_OFF := 0.95       # seconds before the cover on a kickoff is on its way
+static var FREE_AT := 10.0       # yards a kickoff has to go before the kicking side may have it
 
 ## Getting a hand on it. It is luck: any kick somebody is rushing can be
 ## blocked, and none of them often. What makes it likelier is a rusher who is
 ## clearly better than the man in front of him, and most of all one with
 ## nobody in front of him.
-const BLOCK_LUCK := {"punt": 0.003, "goal": 0.005}       # the chance with nobody outmatched,
-const BLOCK_CLEAR := 8.0         # a rusher this many rating points better than his blocker is a mismatch,
-const BLOCK_STEP := {"punt": 0.0008, "goal": 0.0005}     # and each point past that is worth this much more
-const BLOCK_EDGE := 30.0         # but no more points than this, for any one man
-const BLOCK_FREE := 38.0         # how many points better it counts as if nobody has him
-const BLOCK_MOST := 0.25
-const BLOCK_ROOM := 7.0          # yards from the ball's way out: a man further off is not rushing it
-const BLOCK_ARMS := 2.7          # how high he gets his hands,
-const BLOCK_PACE := 24.0         # and how fast the ball gets to them, in yards a second
+static var BLOCK_LUCK := {"punt": 0.003, "goal": 0.005}  # the chance with nobody outmatched,
+static var BLOCK_CLEAR := 8.0    # a rusher this many rating points better than his blocker is a mismatch,
+static var BLOCK_STEP := {"punt": 0.0008, "goal": 0.0005}  # and each point past that is worth this much more
+static var BLOCK_EDGE := 30.0    # but no more points than this, for any one man
+static var BLOCK_FREE := 38.0    # how many points better it counts as if nobody has him
+static var BLOCK_MOST := 0.25
+static var BLOCK_ROOM := 7.0     # yards from the ball's way out: a man further off is not rushing it
+static var BLOCK_ARMS := 2.7     # how high he gets his hands,
+static var BLOCK_PACE := 24.0    # and how fast the ball gets to them, in yards a second
 
 ## Fielding it.
-const HANDS := 1.15              # yards from the returner a ball can be caught at,
-const HANDS_HIGH := 2.3          # and how high
-const MUFF := 0.014              # how often a ball that is simply caught is dropped,
-const MUFF_HANDS := 0.0006       # more for each point of catching under 80,
-const MUFF_CROWD := 0.025        # and with somebody on top of him who has not signalled
-const MUFF_BOUNCE := 0.05        # and off a bounce
-const CROWD := 2.0
-const LET_GO := 7.0              # a punt coming down inside this is left to bounce,
-const KNEEL := -1.5              # and a kickoff caught this deep in the end zone is not brought out
-const FAIR_ROOM := -0.3          # a computer's returner signals when the first man gets there within this of the ball
+static var HANDS := 1.15         # yards from the returner a ball can be caught at,
+static var HANDS_HIGH := 2.3     # and how high
+static var MUFF := 0.014         # how often a ball that is simply caught is dropped,
+static var MUFF_HANDS := 0.0006  # more for each point of catching under 80,
+static var MUFF_CROWD := 0.025   # and with somebody on top of him who has not signalled
+static var MUFF_BOUNCE := 0.05   # and off a bounce
+static var CROWD := 2.0
+static var LET_GO := 7.0         # a punt coming down inside this is left to bounce,
+static var KNEEL := -1.5         # and a kickoff caught this deep in the end zone is not brought out
+static var FAIR_ROOM := -0.3     # a computer's returner signals when the first man gets there within this of the ball
 
 ## A ball on the ground.
-const GRAB := 0.95               # how near a man has to be to fall on it,
-const GRAB_AGAIN := 0.25         # how long before he can try again,
-const SURPRISED := 0.92          # seconds before a team that did not expect an onside kick goes for it
-const GRAB_CHANCE := 0.5         # and how often he comes up with it
-const SCOOP_ROOM := 3.2          # with nobody nearer than this he picks it up and runs
-const DOWNED_NEAR := 1.0         # a punt is downed by a man this close to it
+static var GRAB := 0.95          # how near a man has to be to fall on it,
+static var GRAB_AGAIN := 0.25    # how long before he can try again,
+static var SURPRISED := 0.92     # seconds before a team that did not expect an onside kick goes for it
+static var GRAB_CHANCE := 0.5    # and how often he comes up with it
+static var SCOOP_ROOM := 3.2     # with nobody nearer than this he picks it up and runs
+static var DOWNED_NEAR := 1.0    # a punt is downed by a man this close to it
 
 var g: FootballMatch
 var how := ""                    # PlayData.how

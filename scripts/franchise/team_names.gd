@@ -51,9 +51,87 @@ const SWATCHES := [
 ]
 
 
-## Fills in a team from pool entry `index`.
+## Leagues larger than the pool go on with towns put together from these, one
+## front and one back each.
+const FRONTS := [
+	"Alder", "Amber", "Birch", "Black", "Bram", "Clear", "Cold", "Crest", "Dun", "Elder",
+	"Ember", "Fair", "Fern", "Flint", "Frost", "Glen", "Gold", "Hazel", "High", "Holly",
+	"Iron", "Kings", "Lark", "Long", "Maple", "Mill", "Moss", "Oak", "Pine", "Quarry",
+	"Raven", "River", "Rose", "Salt", "Stone", "Summer", "Thorn", "Wheat", "Willow", "Winter",
+]
+const BACKS := [
+	"brook", "burn", "bury", "cliff", "combe", "crest", "dale", "fall", "field", "ford",
+	"gate", "grove", "haven", "hill", "hurst", "market", "mere", "mont", "moor", "port",
+	"ridge", "stead", "ton", "view", "wick",
+]
+const MORE_NICKNAMES := [
+	"Badgers", "Blacksmiths", "Bobcats", "Bulldozers", "Captains", "Condors", "Coyotes", "Cyclones", "Drifters",
+	"Engineers", "Firebirds", "Foxes", "Gators", "Grizzlies", "Hornets", "Huskies", "Jackals", "Kestrels",
+	"Lynx", "Mammoths", "Mariners", "Miners", "Monarchs", "Mustangs", "Navigators", "Owls", "Pioneers",
+	"Pythons", "Railmen", "Rangers", "Sharks", "Stallions", "Storm", "Tempest", "Thunder", "Voyagers", "Wolverines",
+]
+
+static var _more: Array = []
+
+
+## Everything there is to pick from: the pool, then the made-up towns.
+static func count() -> int:
+	return POOL.size() + FRONTS.size() * BACKS.size()
+
+
+## Entry `index` of the pool and the made-up towns after it.
+static func entry(index: int) -> Array:
+	var i := posmod(index, count())
+	if i < POOL.size():
+		return POOL[i]
+	if _more.is_empty():
+		_more = _make_more()
+	return _more[i - POOL.size()]
+
+
+static func _make_more() -> Array:
+	var colours: Array = []
+	for a: String in SWATCHES:
+		for b: String in SWATCHES:
+			if a != b and Uniform.problems(Color.html(a), Color.html(b)).is_empty():
+				colours.append([a, b])
+	var used := {}
+	for e: Array in POOL:
+		used[e[2]] = true
+	var out: Array = []
+	var total := FRONTS.size() * BACKS.size()
+	for i in total:
+		# Steps that share no factor with the sizes, so that neighbours differ
+		# and every town still comes up once.
+		var at := i * 377 % total
+		var front: String = FRONTS[at / BACKS.size()]
+		var back: String = BACKS[at % BACKS.size()]
+		var nickname: String = MORE_NICKNAMES[i % MORE_NICKNAMES.size()]
+		var pair: Array = colours[i * 211 % colours.size()]
+		out.append([front + back, nickname, _free_abbr(front, back, nickname, used), pair[0], pair[1]])
+	return out
+
+
+## Three letters of the town in order, or four if those are all in use.
+static func _free_abbr(front: String, back: String, nickname: String, used: Dictionary) -> String:
+	var town := (front + back).to_upper()
+	var tries: Array[String] = [
+		town[0] + back[0].to_upper() + nickname[0], town.substr(0, 3), town.substr(0, 2) + back[0].to_upper()]
+	for i in range(1, town.length()):
+		for j in range(i + 1, town.length()):
+			tries.append(town[0] + town[i] + town[j])
+	for t: String in tries.duplicate():
+		tries.append(t + nickname[0])
+	for t: String in tries:
+		if not used.has(t):
+			used[t] = true
+			return t
+	return tries[0]
+
+
+## Fills in a team from entry `index`.
 static func apply(team: FranchiseTeam, index: int) -> void:
-	var e: Array = POOL[posmod(index, POOL.size())]
+	var e := entry(index)
 	team.city = e[0]
 	team.nickname = e[1]
 	team.abbr = e[2]
@@ -61,17 +139,47 @@ static func apply(team: FranchiseTeam, index: int) -> void:
 	team.secondary = Color.html(e[4])
 
 
-## The first pool entry no team in `teams` is using, searching from `start`.
+static func name_key(city: String, nickname: String) -> String:
+	return city + "|" + nickname
+
+
+## The names and the abbreviations `teams` have, for free_entry().
+static func names_of(teams: Array) -> Dictionary:
+	var out := {}
+	for t: FranchiseTeam in teams:
+		out[name_key(t.city, t.nickname)] = true
+		out[t.abbr.to_upper()] = true
+	return out
+
+
+## The first entry no team in `teams` is using, searching from `start`.
 static func unused(teams: Array, start: int = 0) -> int:
-	for step in POOL.size():
-		var i := posmod(start + step, POOL.size())
-		var taken := false
-		for t: FranchiseTeam in teams:
-			if t.nickname == String(POOL[i][1]) and t.city == String(POOL[i][0]):
-				taken = true
-		if not taken:
+	return free_entry(names_of(teams), start)
+
+
+## The same for a set of names from names_of(). The pool is gone through
+## before any made-up town is used.
+static func free_entry(taken: Dictionary, start: int = 0) -> int:
+	if start < POOL.size():
+		for step in POOL.size():
+			var i := posmod(start + step, POOL.size())
+			if not taken.has(name_key(POOL[i][0], POOL[i][1])):
+				return i
+	for step in count():
+		var i := posmod(maxi(start, POOL.size()) + step, count())
+		var e := entry(i)
+		if not taken.has(name_key(e[0], e[1])) and not taken.has(e[2]):
 			return i
-	return posmod(start, POOL.size())
+	return posmod(start, count())
+
+
+## Which entry a team is, by its name, or -1.
+static func index_of(city: String, nickname: String) -> int:
+	for i in count():
+		var e := entry(i)
+		if e[0] == city and e[1] == nickname:
+			return i
+	return -1
 
 
 ## "Bay Harbor", "Herons" -> "BHH".

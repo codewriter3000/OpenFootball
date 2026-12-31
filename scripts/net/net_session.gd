@@ -47,6 +47,7 @@ var muted := false               # a menu is up: his buttons are not for the gam
 var tick := 0                    # the next one the match will take
 var stalled := 0                 # how many times running it could not
 var fixes := 0                   # how often the guest has had to take the host's checkpoint
+var waiting := false             # something is on before the game: hears the other side, but takes no ticks
 var manual := false              # tests call `advance` themselves
 var before_tick := Callable()    # called first on every tick: fetches what has arrived
 
@@ -219,7 +220,7 @@ func _physics_process(_dt: float) -> void:
 		return
 	if before_tick.is_valid():
 		before_tick.call()
-	if game != null and not manual:       # what arrived may have ended it
+	if game != null and not manual and not waiting:       # what arrived may have ended it
 		advance(NetFrame.read(pad) if pad != null and not muted else NetFrame.new())
 
 

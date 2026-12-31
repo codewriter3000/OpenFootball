@@ -15,8 +15,10 @@ var _stick := Vector2i.ZERO
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(0, 74)
-	add_theme_font_size_override("font_size", 40)
+	custom_minimum_size = Vector2(0, 84)
+	add_theme_font_size_override("font_size", 44)
+	add_theme_font_override("font", Look.heavy)
+	add_theme_stylebox_override("focus", Look.box(Look.RAISED, 4, Look.CRIMSON_EDGE, 2))
 	_show()
 
 

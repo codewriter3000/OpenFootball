@@ -6,22 +6,22 @@ extends RefCounted
 ## what a man gets ready for is what he gets.
 
 const STEP := 1.0 / 60.0
-const DEF_HORIZON := 0.4        # seconds ahead a defender sees the ball coming to his hands
-const WIDE := 0.5               # yards off the ball's path before he has to reach across for it
-const ONE_HAND := 1.0           # and before only one hand will get there
-const DIVE_FROM := 1.5         # a ball landing this far from him has to be dived for
-const DIVE_REACH := 2.5         # and further than this is not worth leaving his feet
-const DIVE_LEAD := 0.3          # seconds before it lands that he leaves them
-const HEAD_HIGH := 2.05         # above this it is over his head
-const LOW := 0.85               # below this it is at his knees
-const JUMP_LEAD := 0.30         # seconds before the ball arrives a timed jump starts
-const FREEZE := 0.07            # this close to the touch he no longer changes his mind
+static var DEF_HORIZON := 0.4   # seconds ahead a defender sees the ball coming to his hands
+static var WIDE := 0.5          # yards off the ball's path before he has to reach across for it
+static var ONE_HAND := 1.0      # and before only one hand will get there
+static var DIVE_FROM := 1.5    # a ball landing this far from him has to be dived for
+static var DIVE_REACH := 2.5    # and further than this is not worth leaving his feet
+static var DIVE_LEAD := 0.3     # seconds before it lands that he leaves them
+static var HEAD_HIGH := 2.05    # above this it is over his head
+static var LOW := 0.85          # below this it is at his knees
+static var JUMP_LEAD := 0.30    # seconds before the ball arrives a timed jump starts
+static var FREEZE := 0.07       # this close to the touch he no longer changes his mind
 
 # When a called catch is pressed, in seconds before the ball gets to his hands.
-const PERFECT_FROM := 0.38
-const PERFECT_TO := 0.20
-const GOOD_FROM := 0.60
-const GOOD_TO := 0.10
+static var PERFECT_FROM := 0.38
+static var PERFECT_TO := 0.20
+static var GOOD_FROM := 0.60
+static var GOOD_TO := 0.10
 
 
 ## Where he will be in `s` seconds, as near as anyone can tell.

@@ -25,29 +25,29 @@ signal kicked                  # the ball has left somebody's foot, or been knoc
 signal finished                # the game is over and the people playing have moved on (see `replay`)
 
 enum State { PLAY_CALL, PRE_SNAP, LIVE, POST_PLAY, DRIVE_OVER, BREAK, GAME_OVER }
-enum Phase { DEAD, SNAP, MESH, QB, AIR, CARRIER, KICK, RETURN, OPTION, SPIKE }
+enum Phase { DEAD, SNAP, MESH, QB, AIR, CARRIER, KICK, RETURN, OPTION, SPIKE, KNEEL }
 
 const MAX_PLAY_TIME := 30.0
-const LUNGE_RANGE := 2.3
-const CARRY_GRACE := 0.45
-const POCKET_WALK := 0.6       # share of top speed for right-stick steps in the pocket
-const POCKET_HALF := 5.0       # yards either side of the ball that count as the pocket
-const READ_WALK := 0.52        # share of top speed while he is going through his reads
-const READ_ESCAPE := 0.85      # and while sprinting to get out of the pocket
-const ROLL_PACE := 0.85        # a naked or boot: how fast he rolls by himself
-const ROLL_WIDE := 10.0        # and how far from the ball he goes
-const RIDE := 0.34             # option plays: how long the ball stays in the back's stomach
-const RIDE_BY := 1.5           # and when it is decided even if he never gets there
-const PITCH_REACH := 11.0      # yards the pitch man can be away
-const PITCH_BACK := 0.3        # and how far behind the quarterback he has to be, at least
+static var LUNGE_RANGE := 2.3
+static var CARRY_GRACE := 0.45
+static var POCKET_WALK := 0.6  # share of top speed for right-stick steps in the pocket
+static var POCKET_HALF := 5.0  # yards either side of the ball that count as the pocket
+static var READ_WALK := 0.52   # share of top speed while he is going through his reads
+static var READ_ESCAPE := 0.85  # and while sprinting to get out of the pocket
+static var ROLL_PACE := 0.85   # a naked or boot: how fast he rolls by himself
+static var ROLL_WIDE := 10.0   # and how far from the ball he goes
+static var RIDE := 0.34        # option plays: how long the ball stays in the back's stomach
+static var RIDE_BY := 1.5      # and when it is decided even if he never gets there
+static var PITCH_REACH := 11.0  # yards the pitch man can be away
+static var PITCH_BACK := 0.3   # and how far behind the quarterback he has to be, at least
 const SKIP_BUDGET := 11000     # microseconds a frame spent running through the computer's possessions
-const SKIP_PLAY := 0.4         # and seconds each of their plays stays up to be read,
-const SKIP_LAST := 1.6         # the last one longer
-const CONTEST_LEAD := 0.26     # seconds before he would touch it that a covering man leaves his feet
-const PLACED_OVER := 0.45      # a high pass leaves a man less of a play than this when it is over his head
-const CONTEST_RANGE := 2.2     # and how near the receiver he has to be to go up with him
-const CONTACT_GAP := 0.4        # seconds apart before two men meeting again is a new contact
-const DEAD_BALL := 0.9         # seconds, at most, a pass that got away is watched before the whistle
+static var SKIP_PLAY := 0.4    # and seconds each of their plays stays up to be read,
+static var SKIP_LAST := 1.6    # the last one longer
+static var CONTEST_LEAD := 0.26  # seconds before he would touch it that a covering man leaves his feet
+static var PLACED_OVER := 0.45  # a high pass leaves a man less of a play than this when it is over his head
+static var CONTEST_RANGE := 2.2  # and how near the receiver he has to be to go up with him
+static var CONTACT_GAP := 0.4   # seconds apart before two men meeting again is a new contact
+static var DEAD_BALL := 0.9    # seconds, at most, a pass that got away is watched before the whistle
 const BOX_DEPTH := DefFormations.BOX_DEPTH    # a defender this close to the line at the snap,
 const BOX_HALF := DefFormations.BOX_HALF      # and this close to the ball, is counted in the box
 ## What is left to chance at the snap is rolled once, there and nowhere else:
@@ -60,19 +60,21 @@ const ROLL_MOVES := 0          # where each lot starts
 const ROLL_PROTECT := 44
 const ROLL_READS := 49
 const SNAP_ROLLS := 71
-const RUN_BLOCKERS := 3        # this many of the five linemen run blocking and the line is playing a run
+static var RUN_BLOCKERS := 3   # this many of the five linemen run blocking and the line is playing a run
 const FOOLED_AT := 0.6         # the record of a play: a defender's read is judged by the play as it stood this long after the snap,
 const HOLE_REACH := 1.5        # and a gap was filled if its man was this close to the runner as he came through it, with no blocker between them
-const TEMPO_HOLD := 0.4        # seconds a no-huddle or a spike has to be asked for
-const DEFENSE_BY := 15.0       # with this much of the play clock left, a defense that has not called one has its last call again,
-const DEFENSE_HURRY := 3.0     # or this long after an offense that did not huddle has called its play
-const DEFENSE_LEAST := 6.0     # but one that has had time to look at who came on: this long at least
-const DEFENSE_HOLD := 5.0      # and the play clock waits for it here
-const FAKE_SEEN := 0.75        # seconds a defender takes a fake for a kick, for the best there is at seeing it,
-const FAKE_FIELD := 0.55       # the same when they are setting up a punt return, with the field in front of them,
-const FAKE_WARY := 0.2         # and when they were told to look out for one,
-const FAKE_STEP := 0.012       # and more for each point he is short of that
-const SPIKE_AT := 0.12         # seconds the quarterback has the ball before he spikes it
+static var TEMPO_HOLD := 0.4   # seconds a no-huddle or a spike has to be asked for
+static var DEFENSE_BY := 15.0  # with this much of the play clock left, a defense that has not called one has its last call again,
+static var DEFENSE_HURRY := 3.0  # or this long after an offense that did not huddle has called its play
+static var DEFENSE_LEAST := 6.0  # but one that has had time to look at who came on: this long at least
+static var DEFENSE_HOLD := 5.0  # and the play clock waits for it here
+static var FAKE_SEEN := 0.75   # seconds a defender takes a fake for a kick, for the best there is at seeing it,
+static var FAKE_FIELD := 0.55  # the same when they are setting up a punt return, with the field in front of them,
+static var FAKE_WARY := 0.2    # and when they were told to look out for one,
+static var FAKE_STEP := 0.012  # and more for each point he is short of that
+static var SPIKE_AT := 0.12    # seconds the quarterback has the ball before he spikes it
+static var KNEEL_AT := 0.35    # and before he takes a knee with it
+const KNEEL_FOR := 2.0         # seconds he stays down there
 const NO_LUCK := 0.5           # what every one of them is before the ball is snapped
 
 var visual := true
@@ -187,6 +189,7 @@ var contain_spy: Player = null # the defender squaring up a scrambling quarterba
 var last_result: PlayResult
 var last_outcome := ""
 var play_log: Array[PlayResult] = []
+var stats := GameStats.new()     # and what everybody has done on them
 var stuck_plays := 0
 var trace := false             # collect a text log of events (tests and tuning)
 var events: Array[String] = []
@@ -412,13 +415,19 @@ func _same_defense() -> DefPlayData:
 ## True just after a play when the offense may go without a huddle.
 func can_hurry() -> bool:
 	return state == State.POST_PLAY and _on_the_clock() and not drive.over and not rules.period_done() \
-			and rules.in_hurry_window() and last_play != null and play != null and play.formation == last_play.formation
+			and rules.may_hurry() and last_play != null and play != null and play.formation == last_play.formation
 
 
 ## True just after a play when spiking the ball would do some good.
 func can_spike() -> bool:
 	return state == State.POST_PLAY and _on_the_clock() and not drive.over and not rules.period_done() \
-			and rules.running and drive.down < 4
+			and rules.may_hurry() and rules.running and drive.down < 4
+
+
+## True when the quarterback may take a knee: any down from scrimmage that was
+## huddled for.
+func can_kneel() -> bool:
+	return rules != null and drive != null and not drive.is_try and not only_kicks() and tempo == ""
 
 
 ## A no-huddle or a spike is asked for by holding a button. True once it has
@@ -541,9 +550,13 @@ func new_game() -> void:
 	fresh.live_kickoffs = rules.live_kickoffs
 	rules = fresh
 	play_log.clear()
+	stats = GameStats.new()
 	last_result = null
 	last_play = null
 	last_def = null
+	for c: InputProvider in people():
+		c.set_chew(false)
+		c.chewing = false
 	_new_day()
 	start_game()
 
@@ -606,7 +619,8 @@ func return_dir() -> float:
 	return 1.0
 
 
-## The kicking plays that make sense right now.
+## The kicking plays that can be called right now: the ones for a try, for a
+## kickoff, or for any down that was huddled for.
 func offered_specials() -> Array[PlayData]:
 	var out: Array[PlayData] = []
 	if rules == null or drive == null:
@@ -623,13 +637,20 @@ func offered_specials() -> Array[PlayData]:
 		if drive.after_fair:
 			out.append(specials["free_place"])
 			out.append(specials["free_drop"])
-		if not drive.free_only and (drive.down == 4 or rules.last_two()):
-			for id: String in ["punt", "field_goal", "pooch", "rugby", "fake_punt_run", "fake_punt_pass", "drop_kick", "fake_fg_run", "fake_fg_pass"]:
+		if not drive.free_only:
+			var ids: Array[String] = ["punt", "field_goal", "pooch", "rugby", "fake_punt_run", "fake_punt_pass", "drop_kick", "fake_fg_run", "fake_fg_pass"]
+			if in_field_goal_range():
+				ids = ["field_goal", "punt", "pooch", "rugby", "fake_fg_run", "fake_fg_pass", "drop_kick", "fake_punt_run", "fake_punt_pass"]
+			for id: String in ids:
 				out.append(specials[id])
 	return out
 
 
-## The calls against a kick that make sense right now.
+func in_field_goal_range() -> bool:
+	return KickResolver.kick_length(drive.ball_on) <= PlayCaller.FG_RANGE + 4.0
+
+
+## The calls against a kick that can be made right now.
 func offered_against() -> Array[DefPlayData]:
 	var out: Array[DefPlayData] = []
 	if rules == null or drive == null or tempo == "no_huddle":
@@ -639,9 +660,9 @@ func offered_against() -> Array[DefPlayData]:
 		ids = ["kick_return", "hands"]
 	elif drive.is_try:
 		ids = ["fg_block", "fg_safe"]
-	elif drive.down == 4 or rules.last_two():
+	else:
 		ids = ["punt_return", "punt_block", "punt_safe", "fg_block", "fg_safe"]
-		if KickResolver.kick_length(drive.ball_on) <= PlayCaller.FG_RANGE + 4.0:
+		if in_field_goal_range():
 			ids = ["fg_block", "fg_safe", "punt_return", "punt_block", "punt_safe"]
 	for id: String in ids:
 		out.append(def_specials[id])
@@ -749,6 +770,7 @@ func _anyone_confirms() -> bool:
 func _set_state(s: int) -> void:
 	state = s
 	state_t = 0.0
+	PlayerFigure.at_ease = s not in [State.PRE_SNAP, State.LIVE]
 	state_changed.emit(s)
 
 
@@ -1217,7 +1239,7 @@ func _make_off_brain(pl: Player, a: Dictionary) -> Brain:
 				cr.mode = Blocker.Mode.PASS
 				cr.set_point = _back_set_point(pl)
 				cr.route = rr
-				cr.left = chip
+				cr.left = chip * ChipRelease.LEFT
 				return cr
 			return rr
 		"pass_block":
@@ -1677,7 +1699,7 @@ func _pre_snap_defense() -> void:
 func _step_live(dt: float) -> void:
 	time += dt
 	if rules != null and (not drive.is_kickoff or (kicking != null and kicking.touched)):
-		rules.tick(dt, drive)          # a kickoff takes no time until somebody has it
+		rules.tick(dt, drive, 1 - poss if returning else poss)          # a kickoff takes no time until somebody has it
 	catch_grace = maxf(0.0, catch_grace - dt)
 
 	match phase:
@@ -1691,6 +1713,9 @@ func _step_live(dt: float) -> void:
 				elif play.kind == "spike":
 					phase = Phase.SPIKE
 					kick_at = time + SPIKE_AT
+				elif play.kind == "kneel":
+					phase = Phase.KNEEL
+					kick_at = time + KNEEL_AT
 				elif play.kind == "pass" and not play.play_action:
 					phase = Phase.QB
 					user = qb
@@ -1730,6 +1755,9 @@ func _step_live(dt: float) -> void:
 		Phase.SPIKE:
 			if time > kick_at:
 				_spike()
+		Phase.KNEEL:
+			if time > kick_at:
+				_kneel()
 	if state != State.LIVE:
 		return
 
@@ -2290,6 +2318,12 @@ func _spike() -> void:
 	ball.vel = Vector3(0.0, -9.0, -2.5)
 	_tally.spiked = true
 	_end_play("incomplete", ball.position)
+
+
+## Down on one knee with it: the play is over where he is, and the clock runs on.
+func _kneel() -> void:
+	qb.play_timed("hold", KNEEL_FOR)
+	_end_play("tackle", qb.position)
 
 
 # ------------------------------------------------------------------ kicks
@@ -3287,7 +3321,7 @@ func _tally_tackler(d: Player, blocked: bool) -> void:
 ## be, now that it is clear who had the ball.
 func _tally_run(res: PlayResult) -> void:
 	res.sacked = res.type == "sack"
-	if res.type != "run":
+	if res.type != "run" or res.kneeled:
 		return
 	var kept_it := ball.holder == qb
 	match String(play.option.get("kind", "")):
@@ -3343,9 +3377,22 @@ func _end_play(how: String, spot: Vector3) -> void:
 	if rules != null and rules.record(res, drive) == "warning":
 		_warn()
 	play_log.append(res)
+	_count_stats(res)
 	var text := _describe(res)
 	_set_state(State.POST_PLAY)
 	play_ended.emit(text[0], text[1])
+
+
+## Adds a finished play to the stats.
+func _count_stats(res: PlayResult) -> void:
+	var tackler: PlayerData = null
+	if res.tackler != "":
+		for d: Player in defense:
+			if d.role == res.tackler:
+				tackler = d.data
+	var foot := kicking.kicker if kicking != null else null
+	stats.record(res, poss, qb.data if qb != null else null, ball.holder.data if ball.holder != null else null,
+		tackler, foot.data if foot != null else null)
 
 
 func _fill_result(res: PlayResult, how: String, spot: Vector3) -> void:
@@ -3369,6 +3416,7 @@ func _fill_result(res: PlayResult, how: String, spot: Vector3) -> void:
 				res.type = "sack"
 			else:
 				res.type = "run"
+				res.kneeled = play.kind == "kneel"
 
 
 ## Whoever has just scored on a kick shows it.
@@ -3409,12 +3457,17 @@ func _describe(res: PlayResult) -> Array[String]:
 				sub = "%s brings it back %d" % [who, ry]
 		"turnover_downs":
 			title = "TURNOVER ON DOWNS"
+			sub = "4th down conversion failed"
 		"safety":
+			var who := ball.holder.data.last_name() if ball.holder != null else "Ball carrier"
 			title = "SAFETY"
+			sub = "%s was tackled in the endzone"
 		"try_good":
 			title = "TWO-POINT TRY IS GOOD"
+			sub = "+2 points"
 		"try_failed":
 			title = "TRY FAILED"
+			sub = "Tough shit"
 		_:
 			match res.type:
 				"incomplete":
@@ -3424,12 +3477,15 @@ func _describe(res: PlayResult) -> Array[String]:
 					title = "SACK"
 					sub = "Loss of %d" % g
 				_:
-					if g == 0:
+					if res.kneeled:
+						title = "QB KNEEL"
+					elif g == 0:
 						title = "NO GAIN"
 					elif res.gain < 0.0:
 						title = "LOSS OF %d" % g
 					else:
 						title = "+%d YARDS" % g
+					sub = "The clock keeps running" if res.kneeled else "Next down"
 			if last_outcome == "first_down":
 				sub = title.capitalize() if res.type != "incomplete" else ""
 				title = "FIRST DOWN"

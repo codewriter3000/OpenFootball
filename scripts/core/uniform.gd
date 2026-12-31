@@ -18,7 +18,6 @@ const WHITE := Color(0.95, 0.95, 0.94)
 const INK := Color(0.08, 0.08, 0.10)
 const MIN_CONTRAST := 2.2        # numbers against the jersey
 const ALIKE := 0.22              # a team's own two colours must be further apart than this
-const CLASH := 0.06              # two teams' primaries closer than this are easy to mix up
 
 
 ## Fills in the kit colours of `team` from its primary and secondary.

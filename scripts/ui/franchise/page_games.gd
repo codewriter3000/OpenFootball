@@ -18,6 +18,9 @@ func build() -> void:
 			touch(), "split games", off)
 	if r.split_games:
 		for ci in r.conferences.size():
+			if not several:
+				_numbers(body, ci, off)
+				continue
 			FrUI.gap(body, 2)
 			FrUI.label(body, "%s  ·  %s" % [String(r.conferences[ci]["name"]).to_upper(), _shape(ci)], 14, FrUI.SOFT)
 			_numbers(body, ci, off)
@@ -26,7 +29,8 @@ func build() -> void:
 	FrUI.stepper(body, "Weeks off for each team", str(r.byes), func(by: int) -> void:
 		r.byes = clampi(r.byes + by, 0, 3)
 		touch(), "byes", off)
-	FrUI.note(body, "Asking for more meetings makes the season longer when it has to. If you then shorten it so that not everything fits, games against other conferences go first, then conference games, then division games. Games that are left over are played against other conferences when that is allowed, otherwise inside the conference.")
+	FrUI.note(body, "Asking for more meetings makes the season longer when it has to. If you then shorten it so that not everything fits, games against other divisions go before division games. Games that are left over are spread over the whole league." if not several else
+		"Asking for more meetings makes the season longer when it has to. If you then shorten it so that not everything fits, games against other conferences go first, then conference games, then division games. Games that are left over are played against other conferences when that is allowed, otherwise inside the conference.")
 	for line: String in _summary():
 		FrUI.label(body, line, FrUI.FONT, FrUI.GOOD).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for line: String in fr.schedule_notes:
@@ -64,8 +68,8 @@ func _shape(ci: int) -> String:
 
 
 ## The four game numbers of conference `ci`, or of the league for -1. A row
-## that cannot apply (no other divisions, no other conferences) is switched
-## off.
+## that cannot apply for want of other divisions is switched off, and there is
+## none about other conferences when there are none.
 func _numbers(parent: Node, ci: int, off: bool) -> void:
 	var r := fr.rules
 	var s := r.sched(ci)
@@ -80,12 +84,14 @@ func _numbers(parent: Node, ci: int, off: bool) -> void:
 	var one_conference := r.conferences.size() < 2
 	FrUI.stepper(parent, "Games each team plays", str(s["games"]), step.bind("games"), "games" + tag, off, 380.0, 170.0)
 	FrUI.stepper(parent, "Games against each team in your division", str(s["division_games"]), step.bind("division_games"), "division games" + tag, off, 380.0, 170.0)
-	FrUI.stepper(parent, "Games against each other team in your conference",
+	FrUI.stepper(parent, "Games against each team in the other divisions" if one_conference else "Games against each other team in your conference",
 		"no other divisions" if one_division else str(s["conference_games"]), step.bind("conference_games"), "conference games" + tag, off or one_division, 380.0, 170.0)
+	if one_conference:
+		return
 	var outside := int(s["outside_games"])
 	var text := "what is left over" if outside < 0 else ("none" if outside == 0 else str(outside))
 	FrUI.stepper(parent, "Games against other conferences",
-		"no other conferences" if one_conference else text, step.bind("outside_games"), "outside games" + tag, off or one_conference, 380.0, 170.0)
+		text, step.bind("outside_games"), "outside games" + tag, off, 380.0, 170.0)
 
 
 ## What the schedule as drawn gives each conference, and your team.
@@ -123,5 +129,8 @@ func _summary() -> Array[String]:
 			out.append("%s teams play %s." % [r.conferences[ci]["name"], ", ".join(parts) if not parts.is_empty() else "no games"])
 	if mix.has(fr.user_team):
 		var mine: Array = mix[fr.user_team]
+		if r.single():
+			out.append("Your team plays %d division games and %d against other divisions." % [mine[0], mine[1]])
+			return out
 		out.append("Your team plays %d division games, %d other conference games and %d outside the conference." % [mine[0], mine[1], mine[2]])
 	return out

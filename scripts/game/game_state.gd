@@ -7,20 +7,22 @@ extends RefCounted
 ## what to set up: the next down, a try, a new possession, a break between
 ## periods, or the end of the game.
 
-const HUDDLE := 15.0             # seconds a huddle takes off a running clock, at least
-const PLAY_CLOCK := 40.0         # seconds to snap the ball after a play,
-const PLAY_CLOCK_STOPPED := 25.0 # and after anything else that has stopped the game
-const WARNING := 120.0           # the two-minute warning
-const TIMEOUTS := 3              # for each half,
-const OVERTIME_TIMEOUTS := 2     # and for each overtime period
-const KICKOFF_SPOT := 25.0       # where the ball comes out to after a touchback on one,
-const TOUCHBACK := 20.0          # and after any other
-const KICK_FROM := 35.0          # a kickoff is made from here,
-const SAFETY_KICK_FROM := 20.0   # or from here after a safety
-const KICK_OUT := 25.0           # one that goes out of bounds comes back to this far past where it was made
-const FREE_KICK_RANGE := 72.0    # with no time left, a fair catch kick longer than this is not worth lining up for
-const FREE_KICK_SPOT := 35.0     # where the ball comes out to after a safety when kickoffs are not played
-const MISSED_FG_BACK := 7.0      # a missed kick is spotted where it was kicked
+static var HUDDLE := 15.0        # seconds a huddle takes off a running clock, at least
+static var CHEW_TO := 10.0       # an offense chewing the clock breaks its huddle with this much of the play clock left
+static var PLAY_CLOCK := 40.0    # seconds to snap the ball after a play,
+static var PLAY_CLOCK_STOPPED := 25.0 # and after anything else that has stopped the game
+static var WARNING := 120.0      # the two-minute warning
+static var BIG_DEFICIT := 17     # an offense this many points behind may hurry at any time
+static var TIMEOUTS := 3         # for each half,
+static var OVERTIME_TIMEOUTS := 2  # and for each overtime period
+static var KICKOFF_SPOT := 25.0  # where the ball comes out to after a touchback on one,
+static var TOUCHBACK := 20.0     # and after any other
+static var KICK_FROM := 35.0     # a kickoff is made from here,
+static var SAFETY_KICK_FROM := 20.0  # or from here after a safety
+static var KICK_OUT := 25.0      # one that goes out of bounds comes back to this far past where it was made
+static var FREE_KICK_RANGE := 72.0  # with no time left, a fair catch kick longer than this is not worth lining up for
+static var FREE_KICK_SPOT := 35.0  # where the ball comes out to after a safety when kickoffs are not played
+static var MISSED_FG_BACK := 7.0  # a missed kick is spotted where it was kicked
 const LAST_QUARTER := 4
 const OVERTIME := 5
 
@@ -35,6 +37,7 @@ var over := false
 var overtime := true             # level after four quarters: play an extra period
 var must_have_winner := false    # a playoff game: keep adding periods until someone scores
 var live_kickoffs := true        # false = every drive starts at the 25, with no kickoff to play
+var held: Array[float] = [0.0, 0.0]   # seconds of the clock each team has had the ball
 var scoring: Array[String] = []  # one line per score, for the summaries
 
 var running := false             # between plays: the clock keeps going until the next snap
@@ -84,9 +87,10 @@ func clock_text() -> String:
 
 
 ## Runs the clock during a live play. A try is untimed.
-func tick(dt: float, drive: Drive) -> void:
+func tick(dt: float, drive: Drive, with_ball: int = poss) -> void:
 	if over or drive.is_try:
 		return
+	held[with_ball] += minf(dt, clock)
 	clock = maxf(0.0, clock - dt)
 
 
@@ -102,10 +106,16 @@ func last_two() -> bool:
 	return ends_a_half() and clock <= WARNING
 
 
-## The part of the game in which going out of bounds stops the clock and an
-## offense may go without a huddle: the second quarter after the two-minute
-## warning, and all of the fourth quarter and overtime. A quarter too short to
-## have a warning is after it from the start.
+## True when the side with the ball may go without a huddle or spike it: in the
+## last two minutes of a half, or at any time once it is far enough behind.
+func may_hurry() -> bool:
+	return last_two() or margin(poss) <= -BIG_DEFICIT
+
+
+## The part of the game in which going out of bounds stops the clock: the
+## second quarter after the two-minute warning, and all of the fourth quarter
+## and overtime. A quarter too short to have a warning is after it from the
+## start.
 func in_hurry_window() -> bool:
 	return quarter >= LAST_QUARTER or (quarter == 2 and (warned or quarter_len <= WARNING))
 
@@ -123,6 +133,12 @@ func idle(dt: float) -> String:
 	since_whistle += dt
 	play_clock = maxf(0.0, play_clock - dt)
 	return _spend(dt) if running else ""
+
+
+## How long a huddle has to be, counted from the whistle, to leave CHEW_TO on
+## the play clock. Never shorter than an ordinary one.
+func chew_time() -> float:
+	return maxf(HUDDLE, since_whistle + play_clock - CHEW_TO)
 
 
 ## The teams come out of a huddle, which costs a running clock `least` seconds
@@ -144,8 +160,10 @@ func _spend(seconds: float) -> String:
 	clock = maxf(0.0, clock - seconds)
 	if _warning_due() and before > WARNING:
 		clock = WARNING          # it stops exactly there
+		held[poss] += before - clock
 		_give_warning()
 		return "warning"
+	held[poss] += before - clock
 	if clock <= 0.0:
 		running = false
 		_period_done = true

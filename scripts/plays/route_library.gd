@@ -11,7 +11,7 @@ enum Kind { WIDEOUT, INSIDE, BACK }
 const BLOCK := "pass_block"
 const BUTTONS := {"X": 0, "H": 1, "Z": 2, "Y": 3, "RB": 4}
 const RECEIVERS := ["X", "H", "Z", "Y"]
-const CHIP_TIME := 1.0           # bump and release: seconds spent blocking
+const CHIP_TIME := 1.0           # bump and release: how long he blocks, as a share of ChipRelease.LEFT
 const EDGE_X := 23.5             # keeps diagrams and routes off the sideline
 
 const LABELS := {

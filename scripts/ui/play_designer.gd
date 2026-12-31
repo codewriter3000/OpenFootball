@@ -20,10 +20,10 @@ const KIND_NAMES := ["Custom Pass", "Custom Run", "Custom Option"]
 
 const NEW_NAMES := ["Custom Pass", "Custom Formation", "Custom Defense", "Custom Front"]
 
-const DIM := Color(0.72, 0.76, 0.84)
-const GOLD := Color(1.0, 0.85, 0.2)
-const RED := Color(1.0, 0.52, 0.46)
-const GREEN := Color(0.55, 0.95, 0.60)
+const DIM := Look.SOFT
+const GOLD := Look.GOLD
+const RED := Look.BAD
+const GREEN := Look.GOOD
 
 var book: CustomPlaybook
 
@@ -103,7 +103,7 @@ func build() -> void:
 	visible = false
 
 	var bg := ColorRect.new()
-	bg.color = Color(0.04, 0.06, 0.10)
+	bg.color = Look.NAVY
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
@@ -119,7 +119,9 @@ func build() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	page.add_child(head)
-	head.add_child(_label("PLAY DESIGNER   ", 24))
+	var name_l := _label("PLAY DESIGNER   ", 24)
+	name_l.add_theme_font_override("font", Look.display)
+	head.add_child(name_l)
 	for i in 2:
 		var b := _button(["Offense", "Defense"][i], head, _on_side.bind(i))
 		b.toggle_mode = true

@@ -31,33 +31,15 @@ var code := ""                   # of the game being hosted
 var _want := Callable()          # what to ask the server for once it answers
 var _status := ""
 var _teams: Array[TeamData] = []
-var _box: VBoxContainer
+var _shell: MenuShell
 var _waiting: Label
 
 
 func build() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_teams = Teams.both(RandomNumberGenerator.new())
-	var bg := ColorRect.new()
-	bg.color = Color(0.04, 0.07, 0.10)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-	var centre := CenterContainer.new()
-	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(centre)
-	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.07, 0.11, 0.96)
-	sb.set_corner_radius_all(12)
-	sb.set_content_margin_all(30)
-	sb.border_color = Color(1, 1, 1, 0.12)
-	sb.set_border_width_all(1)
-	panel.add_theme_stylebox_override("panel", sb)
-	panel.custom_minimum_size = Vector2(600, 0)
-	centre.add_child(panel)
-	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", 10)
-	panel.add_child(_box)
+	_shell = MenuShell.new()
+	add_child(_shell)
 
 	client = NetClient.new()
 	add_child(client)
@@ -165,89 +147,79 @@ func _wait(says: String) -> void:
 
 # ------------------------------------------------------------------ the pages
 
-func _label(text: String, fs: int, col: Color = Color.WHITE) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", fs)
-	l.add_theme_color_override("font_color", col)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_box.add_child(l)
-	return l
-
-
-func _button(text: String, action: Callable) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(0, 46)
-	b.add_theme_font_size_override("font_size", 20)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.clip_text = true
-	b.pressed.connect(action)
-	_box.add_child(b)
-	return b
+## A row, and what the panel at the lower right says while it is chosen.
+func _row(text: String, icon: String, action: Callable, head: String = "", says: String = "", go: String = "") -> Button:
+	var r := _shell.row(text, icon, action)
+	if head != "":
+		r.focus_entered.connect(_shell.detail.bind(head, "", says, go, action))
+	return r
 
 
 func show_page(to: int, focus: int = 0) -> void:
 	page = to
-	for c: Node in _box.get_children():
-		_box.remove_child(c)
-		c.queue_free()
+	_shell.clear()
+	_shell.detail("", "", "")
+	_shell.prompts.items = [["move", "Navigate"], ["south", "Select"], ["east", "Cancel" if page == Page.WAIT else "Back"]]
 	var list: Array[Control] = []
 	match page:
 		Page.HOME:
-			_label("PLAY ONLINE", 34)
-			if address == "":
-				_label("Put in the address of a server first.", 16, SOFT)
-			_label(" ", 6)
-			for b: Array in [["Host a game", show_page.bind(Page.HOST, 2)], ["Join with a code", show_page.bind(Page.CODE)], ["Quick match", _quick]]:
-				var made := _button(b[0], b[1])
+			_shell.title("Online head to head", "Put in the address of a server first." if address == "" else "")
+			for b: Array in [
+					["Host a game", "host", show_page.bind(Page.HOST, 2), "Pick your team and the length of the quarters, then pass the code on to whoever you want to play.", "Set up the game"],
+					["Join with a code", "key", show_page.bind(Page.CODE), "Somebody has given you the code of their game. Put it in and you are on the field.", "Enter the code"],
+					["Quick match", "bolt", _quick, "Play whoever is looking for a game now. Quarters are %d minutes and the teams are drawn." % int(QUICK_QUARTER / 60.0), "Find an opponent"]]:
+				var made := _row(b[0], b[1], b[2], b[0], b[3], b[4])
 				made.disabled = address == ""
 				made.focus_mode = Control.FOCUS_NONE if made.disabled else Control.FOCUS_ALL
 				if not made.disabled:
 					list.append(made)
-			list.append(_button("Server:   %s" % (address if address != "" else "none"), show_page.bind(Page.SERVER)))
-			list.append(_button("Back", exit_requested.emit))
+			list.append(_row("Server:   %s" % (address if address != "" else "none"), "server", show_page.bind(Page.SERVER), "Server", "The two of you meet on a server. Both have to use the same one.", "Change the address"))
+			list.append(_row("Back", "back", exit_requested.emit, "Main menu", "Back to the main menu."))
 		Page.HOST:
-			_label("HOST A GAME", 34)
-			_label(" ", 6)
-			list.append(_button("Your team:   %s" % _teams[team].full_name(), func() -> void:
+			_shell.title("Host a game")
+			list.append(_row("Your team:   %s" % _teams[team].full_name(), "shield", func() -> void:
 				team = 1 - team
 				show_page(Page.HOST, 0)))
-			list.append(_button("Quarter length:   %d minutes" % int(QUARTERS[quarter_i] / 60.0), func() -> void:
+			list.append(_row("Quarter length:   %d minutes" % int(QUARTERS[quarter_i] / 60.0), "clock", func() -> void:
 				quarter_i = (quarter_i + 1) % QUARTERS.size()
 				show_page(Page.HOST, 1)))
-			list.append(_button("Open the game", _host))
-			list.append(_button("Back", show_page.bind(Page.HOME)))
+			list.append(_row("Open the game", "play", _host))
+			list.append(_row("Back", "back", show_page.bind(Page.HOME)))
+			_shell.detail("Your game", "4 qtrs  •  %d min" % int(QUARTERS[quarter_i] / 60.0), "", "", Callable(),
+				MatchupCard.make(_teams[team], _teams[1 - team], "You", "Your opponent"))
 		Page.CODE:
-			_label("JOIN WITH A CODE", 34)
-			_label("Type it, or on a controller: up and down for the letter, right for the next one.", 16, SOFT)
-			_label(" ", 6)
+			_shell.title("Join with a code", "Type it, or on a controller: up and down for the letter, right for the next one.")
 			var entry := CodeEntry.new()
-			_box.add_child(entry)
+			_shell.column.add_child(entry)
 			entry.entered.connect(_join)
 			list.append(entry)
-			list.append(_button("Join", entry._pressed))
-			list.append(_button("Back", show_page.bind(Page.HOME, 1)))
+			list.append(_row("Join", "play", entry._pressed))
+			list.append(_row("Back", "back", show_page.bind(Page.HOME, 1)))
 		Page.WAIT:
-			_label("YOUR CODE" if code != "" else "PLAY ONLINE", 34)
 			if code != "":
-				_label("  ".join(code.split("")), 54, GOLD).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-				_label("Give it to whoever you want to play.", 16, SOFT)
-			_waiting = _label(_status, 18)
-			_label(" ", 6)
+				_shell.title("Your code", "Give it to whoever you want to play.")
+				var card := PanelContainer.new()
+				card.add_theme_stylebox_override("panel", Look.panel(0.9, 12))
+				_shell.column.add_child(card)
+				var big := Look.label("  ".join(code.split("")), 56, GOLD, Look.heavy)
+				big.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+				card.add_child(big)
+			else:
+				_shell.title("Online head to head")
+			_waiting = _shell.note(_status, 19, Color.WHITE)
+			_shell.space(8)
 			if code != "":
-				list.append(_button("Copy the code", func() -> void: DisplayServer.clipboard_set(code)))
-			list.append(_button("Cancel", enter))
+				list.append(_row("Copy the code", "copy", func() -> void: DisplayServer.clipboard_set(code)))
+			list.append(_row("Cancel", "back", enter))
 		Page.SERVER:
-			_label("SERVER", 34)
-			_label("The address of an Open Football server, such as football.example.com", 16, SOFT)
+			_shell.title("Server", "The address of an Open Football server, such as football.example.com")
 			var line := LineEdit.new()
 			line.text = address
 			line.placeholder_text = "football.example.com"
 			line.max_length = 200
-			line.custom_minimum_size = Vector2(0, 46)
-			line.add_theme_font_size_override("font_size", 20)
-			_box.add_child(line)
+			line.custom_minimum_size = Vector2(0, MenuRow.HEIGHT)
+			line.add_theme_font_size_override("font_size", 21)
+			_shell.column.add_child(line)
 			var keep := func(_t: String = "") -> void:
 				var tidy := NetClient.tidy_url(line.text)
 				if tidy == "" and line.text.strip_edges() != "":
@@ -259,17 +231,14 @@ func show_page(to: int, focus: int = 0) -> void:
 				show_page(Page.HOME)
 			line.text_submitted.connect(keep)
 			list.append(line)
-			list.append(_button("Save", keep))
-			list.append(_button("Back", show_page.bind(Page.HOME)))
+			list.append(_row("Save", "check", keep))
+			list.append(_row("Back", "back", show_page.bind(Page.HOME)))
 		Page.NOTE:
-			_label("PLAY ONLINE", 34)
-			_label(_status, 20)
-			_label(" ", 6)
-			list.append(_button("OK", show_page.bind(Page.HOME)))
-	var to_focus := list[clampi(focus, 0, list.size() - 1)]
-	(func() -> void:
-		if is_instance_valid(to_focus) and to_focus.is_inside_tree() and is_visible_in_tree():
-			to_focus.grab_focus()).call_deferred()
+			_shell.title("Online head to head")
+			_shell.note(_status, 21, Color.WHITE)
+			_shell.space(8)
+			list.append(_row("OK", "check", show_page.bind(Page.HOME)))
+	MenuShell.focus_soon(list[clampi(focus, 0, list.size() - 1)])
 
 
 func _input(e: InputEvent) -> void:

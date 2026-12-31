@@ -22,9 +22,9 @@ extends InputProvider
 ## The device is read in `_pressed`, `_held` and `_stick` and nowhere else, so
 ## that NetInput can answer the same questions for somebody far away.
 
-const FLICK_REST := 0.3          # the stick counts as at rest inside this
-const FLICK_FULL := 0.8          # and as thrown over outside this
-const FLICK_TIME := 0.12         # rest to full in this long is a flick, not a push
+static var FLICK_REST := 0.3     # the stick counts as at rest inside this
+static var FLICK_FULL := 0.8     # and as thrown over outside this
+static var FLICK_TIME := 0.12    # rest to full in this long is a flick, not a push
 
 var prefix := ""
 var device := InputSetup.DEV_ANY     # see InputSetup; decides whose events count

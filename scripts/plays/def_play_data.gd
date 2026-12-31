@@ -20,9 +20,9 @@ extends RefCounted
 const SWAP := {"DE1": "DE2", "DE2": "DE1", "DT1": "DT2", "DT2": "DT1"}
 const PLACE_SPOT := "spot"      # he lines up where the play has him, whatever the offense does
 const PLACE_MAN := "man"        # he lines up across from the man he covers
-const OVER_MIN_DEPTH := 1.8     # a man lined up over his man is never nearer the line than this,
-const OVER_MAX_DEPTH := 9.0     # or further off it than this,
-const OVER_SHADE := 0.5         # and stands this far inside him
+static var OVER_MIN_DEPTH := 1.8  # a man lined up over his man is never nearer the line than this,
+static var OVER_MAX_DEPTH := 9.0  # or further off it than this,
+static var OVER_SHADE := 0.5    # and stands this far inside him
 
 var id := ""          # what the call is known by, whatever it is called: the same from one game to the next
 var name := ""

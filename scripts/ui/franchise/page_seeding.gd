@@ -21,10 +21,20 @@ func build() -> void:
 	FrUI.choice(left, "Division winners", "always qualify" if r.winners_qualify else "must earn a place like anyone else", func() -> void:
 		r.winners_qualify = not r.winners_qualify
 		touch(), "winners qualify", off)
+	if r.winners_qualify:
+		for s: Dictionary in r.scopes():
+			var winners := 0
+			for ci: int in s["conferences"]:
+				winners += (r.conferences[ci]["divisions"] as Array).size()
+			var places := r.field_size((s["teams"] as Array).size())
+			if winners > places:
+				FrUI.note(left, "%s %d divisions but only %d playoff places, so only the best %d division winners get in." % [
+					"There are" if not many else "%s has" % s["name"], winners, places, places], FrUI.GOLD)
 	var shared := r.shares_brackets()
-	FrUI.stepper(left, "Places kept for the best teams of each conference", str(r.conference_berths) if shared else "no shared bracket", func(by: int) -> void:
-		r.conference_berths = clampi(r.conference_berths + by, 0, _most_kept())
-		touch(), "conference places", off or not shared, 380.0, 150.0)
+	if not r.single():
+		FrUI.stepper(left, "Places kept for the best teams of each conference", str(r.conference_berths) if shared else "no shared bracket", func(by: int) -> void:
+			r.conference_berths = clampi(r.conference_berths + by, 0, _most_kept())
+			touch(), "conference places", off or not shared, 380.0, 150.0)
 	FrUI.choice(left, "Teams owed a place are seeded", "above the wild cards" if r.winners_first else "where their ranking puts them", func() -> void:
 		r.winners_first = not r.winners_first
 		touch(), "winners first", off or not (r.winners_qualify or (shared and r.conference_berths > 0)))
@@ -40,6 +50,9 @@ func build() -> void:
 	if r.seed_mode == "formula":
 		FrUI.note(left, "A team's score is each number below times its weight, added up. The highest score is seeded first. Use a negative weight for something that should count against a team.")
 		for term: Dictionary in r.formula:
+			# With one conference it is the same number as win percentage.
+			if r.single() and term["stat"] == "conf_pct" and is_zero_approx(float(term["weight"])):
+				continue
 			var row := FrUI.hbox(left, 4)
 			FrUI.label(row, LeagueRules.STAT_LABELS[term["stat"]]).custom_minimum_size.x = 260
 			for step: float in [-0.1, -0.01]:
@@ -65,7 +78,7 @@ func build() -> void:
 		var tb: Dictionary = r.tiebreakers[i]
 		var row := FrUI.hbox(left, 4)
 		var on := bool(tb["on"])
-		var name := FrUI.label(row, "%d.  %s" % [i + 1, LeagueRules.TB_LABELS[tb["id"]]], FrUI.FONT, Color.WHITE if on else FrUI.DIM)
+		var name := FrUI.label(row, "%d.  %s" % [i + 1, "Overall record" if r.single() and tb["id"] == "conf" else String(LeagueRules.TB_LABELS[tb["id"]])], FrUI.FONT, Color.WHITE if on else FrUI.DIM)
 		name.custom_minimum_size.x = 260
 		FrUI.button(row, "On" if on else "Off", func() -> void:
 			tb["on"] = not on

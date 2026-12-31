@@ -52,9 +52,9 @@ func _initialize() -> void:
 		"test_gaps_and_techniques", "test_only_the_furthest_rusher_is_free", "test_slides_and_fan",
 		"test_line_calls", "test_hot_routes", "test_calls_are_refused", "test_tom_chips_the_edge",
 		"test_naked_and_boot", "test_reading_quarterback", "test_line_menu", "test_saved_play_keeps_its_name",
-		"test_uniform_pattern", "test_overtime_options", "test_schedules", "test_schedule_edits",
+		"test_uniform_pattern", "test_overtime_options", "test_schedules", "test_large_leagues", "test_schedule_edits",
 		"test_standings_and_tiebreakers", "test_seeding_rules", "test_brackets", "test_conference_playoffs",
-		"test_snake_draft", "test_depth_chart", "test_quick_sim", "test_aging", "test_alignment_edits",
+		"test_snake_draft", "test_depth_chart", "test_quick_sim", "test_aging", "test_alignment_edits", "test_single_conference",
 		"test_franchise_round_trip",
 		"test_conference_schedules",
 		"test_shared_brackets",
@@ -1422,7 +1422,7 @@ func test_punt_changes_possession() -> void:
 	var flips := [0]
 	g.possession_changed.connect(func() -> void: flips[0] += 1)
 	_ok(g.state == FootballMatch.State.PLAY_CALL and g.poss == 0 and g.drive.ball_on == 25.0 and g.arrival == "kickoff", "a game starts with team 0 at its 25")
-	_ok(not g.flipped() and g.offered_specials().is_empty(), "no kicks are offered on first down")
+	_ok(not g.flipped() and not g.only_kicks(), "and with any play to call")
 	var home := g.teams[0]
 	var away := g.teams[1]
 	_spot(g, 30.0, 4)
@@ -3624,6 +3624,50 @@ func test_schedules() -> void:
 	_ok(fair, "home games are shared out: %s of %d" % [homes, rules.games])
 
 
+## Leagues past 32 teams have made-up towns and a scheduler of their own.
+func test_large_leagues() -> void:
+	var f := Franchise.create("Large", 8, 6)
+	for n: int in [33, 100, 333, 1000, 5000]:
+		f.set_team_count(n)
+		var size := mini(n, LeagueRules.MAX_TEAMS)
+		_ok(f.teams.size() == size and f.rules.team_ids().size() == size, "%d asked for: %d teams (%d)" % [n, size, f.teams.size()])
+		_ok(f.setup_problems().is_empty(), "%d teams: ready to play: %s" % [n, f.setup_problems().slice(0, 3)])
+		var ids := {}
+		var names := {}
+		var abbrs := {}
+		for t: FranchiseTeam in f.teams:
+			ids[t.id] = true
+			names[TeamNames.name_key(t.city, t.nickname)] = true
+			abbrs[t.abbr] = true
+		_ok(ids.size() == size and names.size() == size and abbrs.size() == size, "%d teams: no id, name or abbreviation is used twice (%d, %d, %d)" % [n, ids.size(), names.size(), abbrs.size()])
+		_ok(f.team(f.teams[size - 1].id) == f.teams[size - 1], "%d teams: the last one can be looked up" % n)
+		_ok(ScheduleMaker.problems(f.schedule).is_empty(), "%d teams: nobody plays twice in a week" % n)
+		var per := ScheduleMaker.games_per_team(f.schedule)
+		var short := 0
+		var over := 0
+		for id: int in f.team_ids():
+			short += int(int(per.get(id, 0)) < f.rules.games)
+			over += int(int(per.get(id, 0)) > f.rules.games)
+		_ok(over == 0 and short == (size * f.rules.games) % 2, "%d teams: everybody plays %d games (%d short, %d over)" % [n, f.rules.games, short, over])
+	# An alignment made by hand outlives a change in the number of teams.
+	f.set_team_count(8)
+	f.rules.add_conference()
+	f.rules.conferences[2]["name"] = "Mine"
+	f.rules.move_team(f.teams[0].id, 2, 0)
+	f.set_team_count(40)
+	_ok(f.rules.conferences.size() == 3 and f.rules.conferences[2]["name"] == "Mine" and f.rules.where(f.teams[0].id) == [2, 0], "conferences made by hand are kept")
+	_ok(f.setup_problems().is_empty() and ScheduleMaker.problems(f.schedule).is_empty(), "with every new team placed: %s" % [f.setup_problems()])
+	while f.rules.conferences.size() > 1:
+		f.rules.remove_conference(1)
+	while (f.rules.conferences[0]["divisions"] as Array).size() > 1:
+		f.rules.remove_division(0, 1)
+	f.set_team_count(400)
+	_ok(f.setup_problems().is_empty() and f.rules.division_teams(f.teams[0].id).size() == 400 and ScheduleMaker.problems(f.schedule).is_empty(), "400 teams in a single division can be scheduled")
+	f.rules.align(f.team_ids())
+	f.set_team_count(1)
+	_ok(f.teams.size() == LeagueRules.MIN_TEAMS and f.setup_problems().is_empty(), "and back down to the smallest league")
+
+
 func test_schedule_edits() -> void:
 	var weeks: Array = [[ScheduleMaker.game(0, 1), ScheduleMaker.game(2, 3)], [_played(1, 0, 7, 3)]]
 	_ok(ScheduleMaker.flip(weeks, 0, 0) and weeks[0][0]["h"] == 1 and weeks[0][0]["a"] == 0, "flip swaps home and away")
@@ -4043,6 +4087,45 @@ func test_alignment_edits() -> void:
 	_ok(JSON.stringify(again.to_dict()) == JSON.stringify(rules.to_dict()), "the rules survive being saved")
 
 
+func test_single_conference() -> void:
+	var rules := _league(32)
+	var ids := rules.team_ids()
+	var before := rules.conferences.duplicate(true)
+	rules.set_split_games(true)
+	rules.step_sched(0, "games", 1)
+	var own: int = rules.sched(0)["games"]
+	rules.merge_conferences()
+	var divs: Array = rules.conferences[0]["divisions"]
+	_ok(rules.single() and divs.size() == 8 and rules.team_ids() == ids, "merging keeps the divisions and their teams")
+	_ok(divs[0]["name"] == "Eastern North" and divs[4]["name"] == "Western North" and divs[4]["teams"] == before[1]["divisions"][0]["teams"], "and tells two divisions of one name apart: %s" % [divs[4]["name"]])
+	_ok(not rules.split_games and rules.games == own, "one conference has no game numbers of its own")
+	_ok(rules.scopes().size() == 1 and rules.problems(ids).is_empty(), "it plays for one bracket")
+	rules.set_division_count(0, 40)
+	var names := {}
+	for d: Dictionary in divs:
+		names[d["name"]] = true
+	_ok(divs.size() == 40 and names.size() == 40, "a conference can have forty divisions, each with its own name")
+	_ok(rules.problems(ids).size() == 32 and not rules.problems(ids)[0].contains("League"), "empty ones are reported without the conference: %s" % rules.problems(ids)[0])
+	rules.set_division_count(0, 16)
+	rules.balance()
+	_ok(rules.problems(ids).is_empty() and rules.team_ids() == ids, "sixteen divisions of two")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var made := ScheduleMaker.build(rules, rng)
+	_ok(not (made["weeks"] as Array).is_empty(), "have a schedule")
+	var again := LeagueRules.from_dict(JSON.parse_string(JSON.stringify(rules.to_dict())))
+	_ok((again.conferences[0]["divisions"] as Array).size() == 16, "and survive being saved")
+	rules.set_division_count(0, 0)
+	_ok(divs.size() == 1 and rules.team_ids() == ids, "one division is always left, with every team")
+	rules.remove_division(0, 0)
+	rules.set_division_count(0, 4)
+	rules.remove_division(0, 1)
+	rules.add_division(0)
+	_ok(divs[2]["name"] != divs[3]["name"], "a new division does not repeat a name: %s" % divs[3]["name"])
+	rules.add_conference()
+	_ok(rules.conferences[0]["name"] == "Eastern" and rules.conferences[1]["name"] == "Western", "a second conference gives the first a name")
+
+
 func test_franchise_round_trip() -> void:
 	var f := Franchise.create("Round Trip", 6, 99)
 	_ok(f.phase == Franchise.Phase.SETUP and f.teams.size() == 6 and f.user().is_human, "a new league is in setup with a team for the person")
@@ -4057,12 +4140,9 @@ func test_franchise_round_trip() -> void:
 	f.set_team_count(5)
 	f.set_team_count(6)
 	_ok(f.teams.size() == 6 and f.setup_problems().is_empty(), "teams can be taken away and added")
-	_ok(f.colour_clashes().is_empty(), "the ready-made teams are easy to tell apart: %s" % [f.colour_clashes()])
 	var own_colour := f.teams[4].primary
 	f.teams[4].primary = f.teams[3].primary.lightened(0.04)
-	_ok(f.colour_clashes().size() == 1 and f.colour_clashes(f.teams[4].id).size() == 1 and f.colour_clashes(f.teams[0].id).is_empty(),
-		"two teams in nearly the same colour are pointed out, to those two only")
-	_ok(f.setup_problems().is_empty(), "but that does not stop the league")
+	_ok(f.setup_problems().is_empty(), "two teams may wear nearly the same colour")
 	f.teams[4].primary = own_colour
 	_ok(f.begin_fantasy_draft(), "then the draft starts")
 	_ok(JSON.stringify(Franchise.from_dict(JSON.parse_string(JSON.stringify(f.to_dict()))).to_dict()) == JSON.stringify(f.to_dict()), "a draft in progress survives being saved")
@@ -9118,12 +9198,12 @@ func test_call_screen_levels() -> void:
 	_ok(not off.on_defense() and def.on_defense(), "one panel is the offense's and one the defense's")
 
 	# Formations first.
-	_ok(off.level() == forms and _card_names(off) == ["Singleback", "Shotgun", "Trips"] and off.selected == 0, "the offense is offered its formations: the game's, then theirs %s" % [_card_names(off)])
+	_ok(off.level() == forms and _card_names(off) == ["Singleback", "Shotgun", "Trips", "QB kneel", "Special teams"] and off.selected == 0, "the offense is offered its formations: the game's, then theirs, then the knee and the kicks %s" % [_card_names(off)])
 	_ok(off.cards.size() == off._items.size() and off.arts.size() == off.cards.size(), "one card each, with a picture")
 	_ok(off.arts[1].play != null and off.arts[1].play.positions == Formations.shotgun() and off.arts[1].play.assign.is_empty(), "a formation's picture is where it lines up, with no play drawn on it")
 	var gun_plays := _named_in(g.plays, "Mesh").size() + OffensePlaybook.for_people().filter(func(p: PlayData) -> bool: return p.formation == "Shotgun").size() - 1
 	_ok(off._tag(off._items[1]) == "%d plays" % gun_plays and off._tag(off._items[2]) == "1 play", "and each says how many plays it holds (%s, %s)" % [off._tag(off._items[1]), off._tag(off._items[2])])
-	_ok(def.level() == forms and _card_names(def) == DefFormations.built_in().keys() + ["Big Nickel"], "the defense is offered its fronts the same way %s" % [_card_names(def)])
+	_ok(def.level() == forms and _card_names(def) == DefFormations.built_in().keys() + ["Big Nickel", "Special teams"], "the defense is offered its fronts the same way %s" % [_card_names(def)])
 	_ok(def.arts[0].def_play != null and def.arts[0].shown_positions() == DefFormations.base(), "drawn as they stand")
 	_ok("Inside Zone" in off.blurb.text and "Enter" in off.blurb.text, "under the cards: the plays in the formation the cursor is on, and the buttons (%s)" % off.blurb.text)
 
@@ -9173,7 +9253,10 @@ func test_call_screen_levels() -> void:
 	_tap_panel(off, "designer_next")
 	_ok(off.open_group() == "own:trips" and _card_names(off) == ["Mesh"] and off._trail.text.begins_with("Trips"), "the next-formation button turns to the next formation's plays %s" % [_card_names(off)])
 	_tap_panel(off, "designer_next")
+	_ok(off.open_group() == PlayCallScreen.SPECIAL_KEY, "past the last formation, the special teams")
+	_tap_panel(off, "designer_next")
 	_ok(off.open_group() == "b:singleback", "round the end to the first")
+	_tap_panel(off, "designer_prev")
 	_tap_panel(off, "designer_prev")
 	_tap_panel(off, "designer_prev")
 	_ok(off.open_group() == "b:shotgun" and off.selected == gun_mesh, "and back, to the play the cursor was on there")
@@ -9246,8 +9329,8 @@ func test_call_screen_levels() -> void:
 	_ok(off._sign() != off._signature, "the ball changes hands: the cards are out of date")
 	off.rebuild()
 	def.rebuild()
-	_ok(off.on_defense() and off.level() == forms and _card_names(off) == DefFormations.built_in().keys() + ["Big Nickel"], "a panel that goes over to defense starts on the fronts")
-	_ok(not def.on_defense() and def.level() == forms and _card_names(def) == ["Singleback", "Shotgun", "Trips"], "and the other on the offense's formations")
+	_ok(off.on_defense() and off.level() == forms and _card_names(off) == DefFormations.built_in().keys() + ["Big Nickel", "Special teams"], "a panel that goes over to defense starts on the fronts")
+	_ok(not def.on_defense() and def.level() == forms and _card_names(def) == ["Singleback", "Shotgun", "Trips", "QB kneel", "Special teams"], "and the other on the offense's formations")
 	_ok(off.go_to("b:nickel 4-2-5") and off.open_group() == "b:nickel 4-2-5", "it opens a front")
 	off.press("move_down")
 	var nickel_card := off.selected
@@ -9270,7 +9353,7 @@ func test_call_screen_levels() -> void:
 	_spot(g, 60.0, 4)
 	_ok(off._sign() != off._signature and def._sign() != def._signature, "fourth down changes what both sides are offered")
 	off.rebuild()
-	_ok(off.level() == forms and _card_names(off).slice(0, 2) == ["Punt", "Field Goal"] and _card_names(off).slice(-3) == ["Singleback", "Shotgun", "Trips"] and off.selected == 0, "fourth down goes back to the formations, with the kicks in front of them %s" % [_card_names(off)])
+	_ok(off.level() == forms and _card_names(off).slice(0, 2) == ["Punt", "Field Goal"] and _card_names(off).slice(-4) == ["Singleback", "Shotgun", "Trips", "QB kneel"] and off.selected == 0, "fourth down goes back to the formations, with the kicks in front of them %s" % [_card_names(off)])
 	_ok(off._items[0] is PlayData and off._tag(off._items[0]) == "Special teams" and off._tag(off._items[1]).ends_with("yards"), "as cards that say what they are")
 	_tap_panel(off, "designer_next")
 	_tap_panel(off, "confirm")
@@ -9279,7 +9362,7 @@ func test_call_screen_levels() -> void:
 	_ok(off.go_to("special.punt") and off.selected == 0 and off.level() == forms, "and can be gone to by what it is known by")
 	_spot(g, 60.0, 1)
 	off.rebuild()
-	_ok(off.level() == forms and _card_names(off)[off.selected] == "Shotgun" and off._items.size() == 3, "when the kicks go, the cursor is on the formation last used")
+	_ok(off.level() == forms and _card_names(off)[off.selected] == "Shotgun" and off._items.size() == 5, "when the kicks go, the cursor is on the formation last used")
 	_tap_panel(off, "confirm")
 	_ok(off.open_group() == "b:shotgun" and off._items[off.selected] == gun_mesh_play, "and one press is back at the play")
 	g.drive.is_try = true
@@ -9304,7 +9387,7 @@ func test_call_screen_levels() -> void:
 	g.plays = OffensePlaybook.for_people()
 	_ok(off._sign() != off._signature, "the playbook changes")
 	off.rebuild()
-	_ok(off.level() == forms and _card_names(off) == Formations.built_in().keys() and off.selected == 0, "the formation that was open is gone, so the formations are shown %s" % [_card_names(off)])
+	_ok(off.level() == forms and _card_names(off) == Formations.built_in().keys() + ["QB kneel", "Special teams"] and off.selected == 0, "the formation that was open is gone, so the formations are shown %s" % [_card_names(off)])
 
 	# Flipping turns the formations round as well as the plays.
 	g.plays = OffensePlaybook.with_saved(book.play_data())

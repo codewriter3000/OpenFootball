@@ -48,12 +48,12 @@ func _draw() -> void:
 		for i in games:
 			var c := _centre(r, i, games)
 			var rect := Rect2(c - Vector2(BOX_W, BOX_H) * 0.5, Vector2(BOX_W, BOX_H))
-			draw_rect(rect, Color(1, 1, 1, 0.07))
-			draw_rect(rect, Color(1, 1, 1, 0.18), false, 1.0)
+			draw_rect(rect, Color(Look.RAISED, 0.8))
+			draw_rect(rect, Look.LINE, false, 1.0)
 			if joined:
 				var to := _centre(r + 1, i / 2, sizes[r + 1])
 				var mid := (c.x + BOX_W * 0.5 + to.x - BOX_W * 0.5) * 0.5
-				var line := Color(1, 1, 1, 0.25)
+				var line := Look.LINE
 				draw_line(Vector2(c.x + BOX_W * 0.5, c.y), Vector2(mid, c.y), line, 1.0)
 				draw_line(Vector2(mid, c.y), Vector2(mid, to.y), line, 1.0)
 				draw_line(Vector2(mid, to.y), Vector2(to.x - BOX_W * 0.5, to.y), line, 1.0)
@@ -78,7 +78,9 @@ func _side(font: Font, at: Vector2, g: Dictionary, which: String, round_index: i
 	elif id == mine:
 		color = FrUI.GOLD
 	if t != null:
-		draw_rect(Rect2(at + Vector2(0, -11), Vector2(6, 13)), t.primary)
+		var chip := Rect2(at + Vector2(0, -11), Vector2(6, 13))
+		draw_rect(chip, t.primary)
+		draw_rect(chip, FrUI.SWATCH_EDGE, false, 1.0)
 	var place := "R" if bracket.came_back(seed_index, round_index) else str(seed_index + 1)
 	draw_string(font, at + Vector2(10, 0), "%s  %s" % [place, t.abbr if t != null else "?"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, color)
 	var score := int(g["sa" if which == "a" else "sb"])

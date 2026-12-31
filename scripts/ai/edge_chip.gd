@@ -4,9 +4,9 @@ extends ChipRelease
 ## his path, then goes out on his route. It is a bump, not a block, so the
 ## tackle still has the man, and has him easier.
 
-const CONTACT := 1.35
-const GIVE_UP := 0.9             # seconds he will spend looking for him
-const SLOWED := 0.6              # seconds the rusher is out of stride
+static var CONTACT := 1.35
+static var GIVE_UP := 0.9        # seconds he will spend looking for him
+static var SLOWED := 0.6         # seconds the rusher is out of stride
 
 var way := 1.0                   # the side he chips on
 

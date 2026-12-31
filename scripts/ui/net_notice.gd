@@ -27,7 +27,7 @@ func _ready() -> void:
 	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_line.add_theme_font_size_override("font_size", 20)
-	_line.add_theme_color_override("font_color", Color(1.0, 0.86, 0.3))
+	_line.add_theme_color_override("font_color", Look.GOLD)
 	_line.add_theme_constant_override("outline_size", 8)
 	_line.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	add_child(_line)
@@ -36,11 +36,7 @@ func _ready() -> void:
 	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(centre)
 	_panel = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.05, 0.07, 0.11, 0.97)
-	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(26)
-	_panel.add_theme_stylebox_override("panel", sb)
+	_panel.add_theme_stylebox_override("panel", Look.panel(0.97, 26))
 	_panel.custom_minimum_size = Vector2(520, 0)
 	_panel.visible = false
 	centre.add_child(_panel)

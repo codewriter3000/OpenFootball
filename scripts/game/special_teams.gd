@@ -27,7 +27,7 @@ const UNITS := {
 const RETURNERS := ["RB", "H", "X", "Z", "CB1", "CB2", "SS", "FS"]
 ## Who a person starts as when he has called something that is not a return.
 const STARTS_AS := {"special.punt_block": "DE2", "special.fg_block": "CB2", "special.fg_safe": "MLB"}
-const THROWS := 62               # a kicker who fakes it can throw at least this well
+static var THROWS := 62          # a kicker who fakes it can throw at least this well
 
 
 ## How good a man is with a kick to run back.

@@ -335,6 +335,7 @@ func _process(dt: float) -> bool:
 				was_paused = paused
 				if not paused:
 					_fail("Esc did not pause the game")
+				_walk_the_pause()
 				_tap(KEY_ESCAPE)
 				_next("paused = %s; pressed Esc again" % was_paused)
 		9:
@@ -765,3 +766,23 @@ func _finish() -> bool:
 	print("RESULT: %s" % ("FAIL" if not failures.is_empty() else "PASS"))
 	quit(1 if not failures.is_empty() else 0)
 	return true
+
+
+## Every page of the pause menu opens, with a row in focus, and leads back.
+func _walk_the_pause() -> void:
+	var pause: PauseMenu = (main.get("hud") as Hud)._pause
+	var rows := pause._shell.find_children("*", "MenuRow", true, false).map(func(r: Button) -> String: return r.text)
+	if rows != ["Resume", "Stats", "Depth Chart", "Controls", "Options", "Quit Game"]:
+		_fail("the pause menu has these rows: %s" % [rows])
+	for page: int in [PauseMenu.Page.STATS, PauseMenu.Page.DEPTH, PauseMenu.Page.CONTROLS, PauseMenu.Page.OPTIONS, PauseMenu.Page.QUIT]:
+		pause.show_page(page)
+		var tabs := pause._shell.find_children("*", "MenuRow", true, false)
+		if tabs.size() < 3 or (tabs[-1] as Button).text != "Back":
+			_fail("page %d of the pause menu has no way back" % page)
+		for tab: Button in tabs:
+			tab.focus_entered.emit()
+		if pause._sheet.visible and pause._sheet.get_child_count() == 0:
+			_fail("page %d of the pause menu is empty" % page)
+		pause._back()
+		if pause.page != PauseMenu.Page.MAIN:
+			_fail("back from page %d did not lead to the first page" % page)

@@ -4,8 +4,8 @@ extends InputProvider
 ## field roughly the way a competent person would, so headless simulations
 ## produce football-like numbers and the game can demo itself.
 
-const FLIPS := 0.5          # how many of its plays it runs the other way
-const HANG := 0.5           # seconds in the air before a defender can run under it
+static var FLIPS := 0.5     # how many of its plays it runs the other way
+static var HANG := 0.5      # seconds in the air before a defender can run under it
 
 ## A runner picking his lane behind the line. He looks at the gaps this often,
 ## and judges each by how much sooner he can be through it than the first
@@ -16,20 +16,20 @@ const HANG := 0.5           # seconds in the air before a defender can run under
 ## than LANE_REACH gaps from the design when that one looks better by a
 ## margin: CUT_MARGIN seconds for an ordinary back, and less for each point of
 ## awareness over CUT_PAR.
-const LANE_LOOK := 0.15
-const LANE_STICK := 0.12
-const LANE_REACH := 2
-const LANE_DEPTH := 1.0     # yards past the line that he judges a lane at
-const LANE_MOST := 1.5      # the most a lane can be worth, or cost, in seconds
-const LANE_PACE := 6.0      # how fast he takes a defender to be coming once he is moving, in yards a second,
-const LANE_START := 0.2     # and how long to get going from a stand
-const LANE_NEAR := 1.0      # a tied-up defender this close to a lane is standing in it
-const LANE_BODY := 0.5
-const LANE_FROM := 0.3      # he picks lanes until he is this close to the line
-const CUT_MARGIN := 0.6
-const CUT_PAR := 50
-const CUT_STEP := 0.008
-const CUT_LEAST := 0.15
+static var LANE_LOOK := 0.15
+static var LANE_STICK := 0.12
+static var LANE_REACH := 2
+static var LANE_DEPTH := 1.0  # yards past the line that he judges a lane at
+static var LANE_MOST := 1.5  # the most a lane can be worth, or cost, in seconds
+static var LANE_PACE := 6.0  # how fast he takes a defender to be coming once he is moving, in yards a second,
+static var LANE_START := 0.2  # and how long to get going from a stand
+static var LANE_NEAR := 1.0  # a tied-up defender this close to a lane is standing in it
+static var LANE_BODY := 0.5
+static var LANE_FROM := 0.3  # he picks lanes until he is this close to the line
+static var CUT_MARGIN := 0.6
+static var CUT_PAR := 50
+static var CUT_STEP := 0.008
+static var CUT_LEAST := 0.15
 
 var rng := RandomNumberGenerator.new()
 var think := 0.0            # seconds to linger in menus (0 for headless runs)

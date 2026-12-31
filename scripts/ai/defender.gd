@@ -9,27 +9,27 @@ enum Rush { BULL, SPEED, SWIM, RIP }
 
 const RUSH_NAMES := ["bull rush", "speed rush", "swim move", "rip move"]
 ## How hard each move drives a blocker back while he is tied up with him.
-const DRIVE := {Rush.BULL: 1.35, Rush.SPEED: 0.9, Rush.SWIM: 0.85, Rush.RIP: 1.05}
+static var DRIVE := {Rush.BULL: 1.35, Rush.SPEED: 0.9, Rush.SWIM: 0.85, Rush.RIP: 1.05}
 
 ## Yards beyond what he can cover before the ball lands that a deep zone
 ## defender still breaks from: if he cannot play the ball he is there to tackle.
-const DEEP_BREAK := 8.0
-const ZONE_PAR := 78.0           # an ordinary zone coverage rating
+static var DEEP_BREAK := 8.0
+static var ZONE_PAR := 78.0      # an ordinary zone coverage rating
 ## A vertical hook: how far past the line a receiver is when he has shown he is
 ## going deep, and how far when he is too deep to be let go again.
-const CARRY_FROM := 4.0
-const CARRY_KEEP := 12.0
-const LET_GO := 0.35             # seconds to see that he has broken his route off
+static var CARRY_FROM := 4.0
+static var CARRY_KEEP := 12.0
+static var LET_GO := 0.35        # seconds to see that he has broken his route off
 
 ## A cut holds a man-to-man defender up for a moment: this long when his man
 ## coverage equals the receiver's route running, and this much more or less for
 ## each point between them.
-const CUT_FOOL := 0.05
-const CUT_FOOL_STEP := 0.005
-const CUT_FOOL_MAX := 0.22
+static var CUT_FOOL := 0.05
+static var CUT_FOOL_STEP := 0.005
+static var CUT_FOOL_MAX := 0.22
 
-const LB_STEP := 1.3             # yards a second a linebacker steps up at while he reads
-const DB_PEDAL := 3.6            # and a defensive back gives ground at
+static var LB_STEP := 1.3        # yards a second a linebacker steps up at while he reads
+static var DB_PEDAL := 3.6       # and a defensive back gives ground at
 
 ## What he makes of the play so far, and how far along he is in playing a run.
 enum Belief { READ, RUN, PASS }
@@ -42,68 +42,68 @@ enum Eyes { LINE, BOX, FORCE, SHALLOW, WIDE, DEEP }
 ## this many seconds for the best there is from each place, and this much
 ## longer for each point of play recognition short of 99; and on the day
 ## anything from LAG_QUICK to LAG_SLOW of that.
-const LAG_BASE := [0.10, 0.22, 0.28, 0.35, 0.45, 0.55]
-const LAG_STEP := [0.002, 0.005, 0.005, 0.006, 0.006, 0.007]
-const LAG_QUICK := 0.85
-const LAG_SLOW := 1.25
+static var LAG_BASE := [0.10, 0.22, 0.28, 0.35, 0.45, 0.55]
+static var LAG_STEP := [0.002, 0.005, 0.005, 0.006, 0.006, 0.007]
+static var LAG_QUICK := 0.85
+static var LAG_SLOW := 1.25
 ## Some men watch the back and some the linemen in front of them. An ordinary
 ## reader is as likely one as the other; each point of play recognition over
 ## TRUST_PAR makes him less likely to go by the back, who is the one who lies.
-const TRUST_EVEN := 0.5
-const TRUST_PAR := 75
-const TRUST_STEP := 0.012
-const STEP_SHORT := 0.2          # the least of the way to his fit a man goes before he has seen the ball,
-const STEP_LONG := 0.7           # and the most
-const RECOVER := 0.2             # seconds to gather himself when what he sees turns out to be wrong,
-const RECOVER_PACE := 0.8        # at no more than this share of his speed
-const FAST_SEEN := 0.15          # seconds to see a ball that changed hands in the open: a catch, a pitch, a scramble
-const READ_WAIT := 0.6           # a linebacker who has seen nothing to go by this long after it would reach him drops
-const SIDE_SURE := 0.12          # seconds a back has to keep going the other way before anybody believes it
-const SIDE_LEAD := 0.4           # which side a runner is going to: where he will be this many seconds on,
-const SIDE_CLEAR := 1.0          # if that is this far from where the ball was snapped
-const TRAIL_BACK := 1.0          # a man coming from the backside keeps this far behind the runner along the line,
-const TRAIL_NEAR := 4.0          # until he is this close to him
+static var TRUST_EVEN := 0.5
+static var TRUST_PAR := 75
+static var TRUST_STEP := 0.012
+static var STEP_SHORT := 0.2     # the least of the way to his fit a man goes before he has seen the ball,
+static var STEP_LONG := 0.7      # and the most
+static var RECOVER := 0.2        # seconds to gather himself when what he sees turns out to be wrong,
+static var RECOVER_PACE := 0.8   # at no more than this share of his speed
+static var FAST_SEEN := 0.15     # seconds to see a ball that changed hands in the open: a catch, a pitch, a scramble
+static var READ_WAIT := 0.6      # a linebacker who has seen nothing to go by this long after it would reach him drops
+static var SIDE_SURE := 0.12     # seconds a back has to keep going the other way before anybody believes it
+static var SIDE_LEAD := 0.4      # which side a runner is going to: where he will be this many seconds on,
+static var SIDE_CLEAR := 1.0     # if that is this far from where the ball was snapped
+static var TRAIL_BACK := 1.0     # a man coming from the backside keeps this far behind the runner along the line,
+static var TRAIL_NEAR := 4.0     # until he is this close to him
 
 ## Choosing a pass-rush move: how much the day's luck can be worth next to
 ## his skill with it, and how much of what the man across from him is short
 ## of counts as well.
-const MOVE_LUCK := 18.0
-const MOVE_SUITS := 0.5
+static var MOVE_LUCK := 18.0
+static var MOVE_SUITS := 0.5
 ## What an ordinary lineman has against each move (BlockSystem.answer_to).
-const ORDINARY_ANSWER := {Rush.BULL: 90.0, Rush.SPEED: 76.0, Rush.SWIM: 78.5, Rush.RIP: 87.5}
-const PASS_RUSH_SHARE := 0.25    # how much of any move is plain pass-rush ability
+static var ORDINARY_ANSWER := {Rush.BULL: 90.0, Rush.SPEED: 76.0, Rush.SWIM: 78.5, Rush.RIP: 87.5}
+static var PASS_RUSH_SHARE := 0.25  # how much of any move is plain pass-rush ability
 
 ## Pursuit: the angle he takes to a man with the ball. The best look again at
 ## where the runner is going this often, and everybody else later by this much
 ## for each point of pursuit short of 99. From a distance a poor pursuer leads
 ## him by too little, down to this share of the right lead at POOR_PURSUIT:
 ## he chases the man where a good one cuts him off.
-const PURSUE_LOOK := 0.10
-const PURSUE_LOOK_STEP := 0.004
-const PURSUE_LEAD := 0.6
-const POOR_PURSUIT := 40.0
+static var PURSUE_LOOK := 0.10
+static var PURSUE_LOOK_STEP := 0.004
+static var PURSUE_LEAD := 0.6
+static var POOR_PURSUIT := 40.0
 ## Up close it is the other way about. Beyond TAKE_ANGLE yards he is running
 ## to cut the man off; inside BREAK_DOWN he should have come to balance in
 ## front of him, and the best aim only this share of the way to where the two
 ## would have met, so a cut does not leave them running past the play. A poor
 ## pursuer never breaks down at all.
-const TAKE_ANGLE := 6.0
-const BREAK_DOWN := 2.5
-const BALANCE := 0.3
+static var TAKE_ANGLE := 6.0
+static var BREAK_DOWN := 2.5
+static var BALANCE := 0.3
 
 ## Press coverage. A man-to-man defender this close to the line, and this
 ## nearly head up on his man, jams him as he comes off it.
-const PRESS_DEPTH := 2.5
-const PRESS_WIDTH := 1.5
-const JAM_REACH := 1.1           # yards: he gets his hands on him inside this
-const JAM_WINDOW := 1.2          # seconds after the snap that a jam is still on
-const JAM_EVEN := 0.5            # the chance it lands when the two are a match,
-const JAM_STEP := 0.012          # what each rating point between them is worth,
-const JAM_STRENGTH := 0.25       # and how much either man's strength counts next to his technique
-const JAM_HOLD := 0.4            # seconds a jam holds an even match up,
-const JAM_HOLD_STEP := 0.006     # and more or less for each point
-const JAM_BEATEN := 0.28         # seconds a missed jam leaves an even match flat-footed,
-const JAM_BEATEN_STEP := 0.004   # and more or less for each point
+static var PRESS_DEPTH := 2.5
+static var PRESS_WIDTH := 1.5
+static var JAM_REACH := 1.1      # yards: he gets his hands on him inside this
+static var JAM_WINDOW := 1.2     # seconds after the snap that a jam is still on
+static var JAM_EVEN := 0.5       # the chance it lands when the two are a match,
+static var JAM_STEP := 0.012     # what each rating point between them is worth,
+static var JAM_STRENGTH := 0.25  # and how much either man's strength counts next to his technique
+static var JAM_HOLD := 0.4       # seconds a jam holds an even match up,
+static var JAM_HOLD_STEP := 0.006  # and more or less for each point
+static var JAM_BEATEN := 0.28    # seconds a missed jam leaves an even match flat-footed,
+static var JAM_BEATEN_STEP := 0.004  # and more or less for each point
 
 var kind: int = Kind.RUSH
 var read_steps := 0.0        # coverage only: seconds after the snap spent on his read steps

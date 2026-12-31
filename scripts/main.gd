@@ -22,6 +22,11 @@ extends Node3D
 ##   --trainer=PATH    keep the trainer's personal bests in this file instead
 ##   --server=ADDRESS  the server for online games, instead of the saved one
 ##   --online=PATH     keep the online settings in this file instead
+##   --settings=PATH  keep the display and camera settings in this file instead
+##   --sliders=DIR     keep the custom sliders in this folder instead
+##   --players=DIR     keep the players you make in this folder instead
+##   --no-splash       open on the menu, without the splash screen and its fanfare
+##   --no-entrance     straight to the kickoff, without the team running in
 ##   --overhead        debug camera looking straight down
 
 const P2_TINT := Color(0.3, 0.85, 1.0)
@@ -36,10 +41,18 @@ var franchise_dir := Franchise.DIR
 var trainer: TrainerScreen
 var drill_hud: DrillHud
 var online: OnlineScreen
+var sliders: SlidersScreen
+var creator: PlayerCreator
 var online_path := OnlineScreen.PATH
 var server := ""
 var trainer_path := TrainerRecords.PATH
 var book_path := CustomPlaybook.DEFAULT_PATH
+var splash: SplashScreen
+var sound: StadiumSound
+var entrance: TeamEntrance
+var music: MenuMusic
+var with_splash := false         # the game itself opens with it; a test that only holds this scene does not
+var with_entrance := false       # and so with the team running in before a full game
 var start_mode := ""             # "practice", "1p" or "2p" skips the menu
 var quarter_len := 300.0
 var human_team := 0
@@ -60,7 +73,13 @@ var _level := 0
 
 
 func _ready() -> void:
+	Look.apply()
 	InputSetup.ensure()
+	# A demo or a test looks the same on every computer.
+	with_splash = with_splash or get_tree().current_scene == self
+	with_entrance = with_entrance or get_tree().current_scene == self
+	var settings := "" if DisplayServer.get_name() == "headless" else GameSettings.PATH
+	var remembered := "" if settings == "" else Tuning.PATH
 	for a: String in OS.get_cmdline_user_args():
 		if a == "--autoplay":
 			_autoplay = true
@@ -92,8 +111,30 @@ func _ready() -> void:
 			_side = a.trim_prefix("--side=")
 		elif a.begins_with("--level="):
 			_level = int(a.trim_prefix("--level=")) - 1
+		elif a.begins_with("--settings="):
+			settings = a.trim_prefix("--settings=")
+		elif a.begins_with("--sliders="):
+			Tuning.dir = a.trim_prefix("--sliders=")
+			remembered = Tuning.dir.path_join("in_use.cfg")
+		elif a.begins_with("--players="):
+			PlayerFile.dir = a.trim_prefix("--players=")
+		elif a == "--no-splash":
+			with_splash = false
+		elif a == "--no-entrance":
+			with_entrance = false
 		elif a == "--overhead":
 			_overhead = true
+	if _autoplay or _shots != "":
+		with_entrance = false
+	if _autoplay and settings == GameSettings.PATH:
+		settings = ""
+	if _autoplay and remembered == Tuning.PATH:
+		remembered = ""
+	GameSettings.path = settings
+	GameSettings.load_saved()
+	GameSettings.apply(get_viewport())
+	Tuning.path = remembered
+	Tuning.load_saved()
 	if _autoplay and start_mode == "":
 		start_mode = "practice"
 	if start_mode == "franchise":
@@ -107,6 +148,8 @@ func _ready() -> void:
 			start_drill(_drill, DrillCatalog.side_index(_drill, _side), _level)
 	elif start_mode != "":
 		start({"mode": start_mode, "devices": devices, "team": human_team, "quarter": quarter_len})
+	elif with_splash:
+		_show_splash()
 	else:
 		show_menu()
 
@@ -118,6 +161,24 @@ func _input(e: InputEvent) -> void:
 		_pad = e.device
 	elif e is InputEventKey:
 		_pad = -1
+	PromptBar.device = _pad
+
+
+## The splash screen, and the menu when it is over. The menus are made first, so
+## that nothing has to be loaded while the fanfare plays.
+func _show_splash() -> void:
+	_build_menus()
+	_menu_layer.visible = false
+	var layer := CanvasLayer.new()
+	layer.name = "Splash"
+	layer.layer = 10
+	add_child(layer)
+	splash = SplashScreen.new()
+	layer.add_child(splash)
+	splash.build()
+	splash.pressed.connect(_input)
+	splash.finished.connect(show_menu)
+	splash.tree_exited.connect(layer.queue_free)
 
 
 func _build_menus() -> void:
@@ -126,6 +187,8 @@ func _build_menus() -> void:
 	_menu_layer = CanvasLayer.new()
 	_menu_layer.name = "Menu"
 	add_child(_menu_layer)
+	music = MenuMusic.new(_menu_layer)
+	add_child(music)
 	menu = MainMenu.new()
 	_menu_layer.add_child(menu)
 	menu.build()
@@ -156,6 +219,29 @@ func _build_menus() -> void:
 		online.address = NetClient.tidy_url(server)
 	online.play_requested.connect(start)
 	online.exit_requested.connect(show_menu)
+	menu.sliders_requested.connect(show_sliders)
+	sliders = SlidersScreen.new()
+	sliders.visible = false
+	_menu_layer.add_child(sliders)
+	sliders.build()
+	sliders.exit_requested.connect(func() -> void:
+		show_menu()
+		menu.show_page(MainMenu.Page.CREATION))
+	menu.players_requested.connect(show_players)
+	franchise.edit_requested.connect(edit_player)
+	creator = PlayerCreator.new()
+	creator.visible = false
+	_menu_layer.add_child(creator)
+	creator.build()
+	creator.kept.connect(func(p: PlayerData) -> void:
+		show_franchise()
+		franchise.player_changed(p))
+	creator.exit_requested.connect(func() -> void:
+		if creator.for_franchise:
+			show_franchise()
+			return
+		show_menu()
+		menu.show_page(MainMenu.Page.CREATION))
 
 
 func show_menu() -> void:
@@ -166,6 +252,8 @@ func show_menu() -> void:
 	franchise.visible = false
 	trainer.visible = false
 	online.visible = false
+	sliders.visible = false
+	creator.visible = false
 	menu.visible = true
 	menu.show_page(MainMenu.Page.MODES)
 
@@ -179,7 +267,10 @@ func show_franchise() -> void:
 	menu.visible = false
 	trainer.visible = false
 	online.visible = false
+	sliders.visible = false
+	creator.visible = false
 	franchise.visible = true
+	Tuning.refresh()             # it plays out the other games by them
 	if franchise.page != null:
 		franchise.page.focus()
 
@@ -193,6 +284,8 @@ func show_trainer() -> void:
 	menu.visible = false
 	franchise.visible = false
 	online.visible = false
+	sliders.visible = false
+	creator.visible = false
 	trainer.visible = true
 	trainer.show_list()
 
@@ -206,9 +299,48 @@ func show_online() -> void:
 	menu.visible = false
 	franchise.visible = false
 	trainer.visible = false
+	sliders.visible = false
+	creator.visible = false
 	online.visible = true
 	online.book_path = book_path
 	online.enter()
+
+
+## The player creator, from the creation center.
+func show_players() -> void:
+	_show_creator()
+	creator.open()
+
+
+## The same screen, on one of a franchise's players.
+func edit_player(p: PlayerData, team: TeamData, taken: Array) -> void:
+	_show_creator()
+	creator.edit(p, team, taken)
+
+
+func _show_creator() -> void:
+	get_tree().paused = false
+	_clear_world()
+	_build_menus()
+	_menu_layer.visible = true
+	for other: Control in [menu, franchise, trainer, online, sliders]:
+		other.visible = false
+	creator.visible = true
+
+
+## The custom sliders, from the creation center.
+func show_sliders() -> void:
+	get_tree().paused = false
+	_clear_world()
+	_build_menus()
+	_menu_layer.visible = true
+	menu.visible = false
+	franchise.visible = false
+	trainer.visible = false
+	online.visible = false
+	creator.visible = false
+	sliders.visible = true
+	sliders.enter()
 
 
 func _records() -> TrainerRecords:
@@ -223,6 +355,7 @@ func _records() -> TrainerRecords:
 func start_drill(id: String, variant: int = 0, level: int = 0, sizes: Array = []) -> void:
 	get_tree().paused = false
 	_clear_world()
+	Tuning.refresh()
 	if _menu_layer != null:
 		_menu_layer.visible = false
 	_world = Node3D.new()
@@ -285,6 +418,29 @@ func start_drill(id: String, variant: int = 0, level: int = 0, sizes: Array = []
 		_world.add_child(st)
 
 
+## The person's team runs in. Not before the rest of the world is there: the HUD
+## adds a part of itself to it late.
+func _run_in(whose: int, session: NetSession) -> void:
+	if game == null:
+		return
+	var hold: Array[Node] = []
+	for n: Node in _world.get_children():
+		if n != field and n != camera and n != sound and n != session and not n is NetNotice:
+			hold.append(n)
+	entrance = TeamEntrance.new()
+	entrance.build(game.teams[whose], whose == 1, sound, hold, session)
+	field.furnish(entrance)
+	entrance.finished.connect(func() -> void:
+		entrance = null
+		camera.current = true
+		camera.cut())
+
+
+## Which team the person at this machine has: player one's when there are two.
+func _own_team(config: Dictionary, session: NetSession) -> int:
+	return clampi(int(config.get("team", 0)), 0, 1) if session == null else maxi(game.controllers.find(session.mine), 0)
+
+
 ## A franchise game has been played to the end: hand the score back.
 func _franchise_game_over() -> void:
 	var r := game.rules
@@ -306,6 +462,7 @@ func _franchise_game_left() -> void:
 
 
 func _clear_world() -> void:
+	Tuning.resume()
 	if _world != null:
 		remove_child(_world)
 		_world.queue_free()
@@ -315,6 +472,8 @@ func _clear_world() -> void:
 	camera = null
 	hud = null
 	drill_hud = null
+	sound = null
+	entrance = null
 
 
 func _bot(seed_from: RandomNumberGenerator) -> BotInput:
@@ -351,12 +510,14 @@ func start(config: Dictionary) -> void:
 
 	var session: NetSession = config.get("session")
 	if session != null:
+		Tuning.suspend()         # both sides have to play by the same numbers
 		session.pad = _person(1, InputSetup.DEV_ANY, false)
 		session.pad.using_gamepad = _pad >= 0
 		session.pad.last_pad = maxi(_pad, 0)
 		session.add_child(session.pad)
 		game = session.make_match(config["agreed"])
 	else:
+		Tuning.refresh()
 		game = FootballMatch.new()
 		game.name = "Match"
 		if _seed >= 0:
@@ -369,6 +530,8 @@ func start(config: Dictionary) -> void:
 		game.replay = false
 	elif session == null:
 		game.teams = Teams.both(game.rng)
+		if not _autoplay:            # a run by itself uses nothing of the player's own
+			PlayerFile.join(game.teams)
 	if session != null:
 		pass                     # it is all set up
 	elif mode == "practice":
@@ -458,6 +621,13 @@ func start(config: Dictionary) -> void:
 		game.finished.connect(_franchise_game_over, CONNECT_DEFERRED)
 	else:
 		hud.menu_requested.connect(show_menu, CONNECT_DEFERRED)
+
+	sound = StadiumSound.new()
+	sound.build(game, field)
+	_world.add_child(sound)
+	if with_entrance and game.rules != null:
+		var whose := _own_team(config, session)
+		_run_in.call_deferred(whose, session)
 
 	if _shots != "":
 		var st := ShotTaker.new()

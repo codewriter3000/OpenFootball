@@ -8,12 +8,12 @@ extends RefCounted
 ## The numbers are set to match what the real match engine produces (see
 ## tests/sim_games.gd), so simulated scores sit beside played ones.
 
-const DRIVES_AT_FIVE_MINUTES := 11.0     # per team, with five-minute quarters
-const TD_BASE := 0.31
-const FG_TRY := 0.11
-const TURNOVER_BASE := 0.21
-const HOME_EDGE := 0.12
-const TWO_POINT_RATE := 0.05
+static var DRIVES_AT_FIVE_MINUTES := 11.0  # per team, with five-minute quarters
+static var TD_BASE := 0.31
+static var FG_TRY := 0.11
+static var TURNOVER_BASE := 0.21
+static var HOME_EDGE := 0.12
+static var TWO_POINT_RATE := 0.05
 
 
 ## `home` and `away` are role -> PlayerData line-ups.

@@ -47,7 +47,7 @@ const BOX_PLAIN := Vector2(38.0, 30.0)   # an overall with nothing beside it
 const GAP := 3.0                 # clear space around a label
 const TOP := 84.0                # below the score
 const BOTTOM := 44.0             # above the hints
-const BACK := Color(0.04, 0.06, 0.10, 0.88)
+const BACK := Color(Look.NAVY, 0.90)
 
 var game: FootballMatch
 var camera: Camera3D
@@ -261,8 +261,8 @@ func _label(m: Dictionary) -> void:
 	draw_rect(Rect2(r.position, Vector2(3.0, r.size.y)), p.team.primary)
 	draw_rect(r, Color(1, 1, 1, 0.22), false, 1.0)
 	var x := r.position.x + 5.0
-	draw_string(font, Vector2(x, r.get_center().y + BIG * 0.36), str(m["ovr"]), HORIZONTAL_ALIGNMENT_CENTER, 28.0, BIG, Color(1.0, 0.86, 0.3))
+	draw_string(font, Vector2(x, r.get_center().y + BIG * 0.36), str(m["ovr"]), HORIZONTAL_ALIGNMENT_CENTER, 28.0, BIG, Look.GOLD)
 	for i in lines.size():
 		var y := r.position.y + 1.0 + LINE * (i + 1)
-		draw_string(font, Vector2(x + 30.0, y - 1.0), lines[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, Color(0.78, 0.83, 0.92))
+		draw_string(font, Vector2(x + 30.0, y - 1.0), lines[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, Look.SOFT)
 		draw_string(font, Vector2(r.end.x - 19.0, y - 1.0), str(lines[i][1]), HORIZONTAL_ALIGNMENT_RIGHT, 16.0, SMALL, Color.WHITE)

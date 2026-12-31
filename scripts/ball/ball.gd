@@ -29,25 +29,19 @@ var _slip_t := 0.0
 var _drawn_at := Vector3.INF    # where it was drawn last frame
 
 const SHAPE := Vector3(1.0, 1.0, 1.7)
-const GRIP_TIME := 0.07         # seconds to bring it from where it was to his grip
+static var GRIP_TIME := 0.07    # seconds to bring it from where it was to his grip
 
 
 func setup(visual: bool) -> void:
 	name = "Ball"
 	if not visual:
 		return
-	var sm := SphereMesh.new()
-	sm.radius = 0.125
-	sm.height = 0.25
-	sm.radial_segments = 12
-	sm.rings = 6
 	mesh = MeshInstance3D.new()
-	mesh.mesh = sm
+	mesh.mesh = _shape()
 	mesh.scale = SHAPE
 	process_priority = 10       # after the players, so their hands are where they will be drawn
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.55, 0.28, 0.13)
-	mat.roughness = 0.6
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://scripts/ball/football.gdshader")
 	mesh.material_override = mat
 	add_child(mesh)
 
@@ -68,6 +62,32 @@ func setup(visual: bool) -> void:
 	marker.visible = false
 	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(marker)
+
+
+## A football before SHAPE stretches it: as long as it is wide, with its ends
+## drawn in to points.
+static func _shape() -> ArrayMesh:
+	const R := 0.125
+	const ROUND := 24
+	const LONG := 20
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in LONG + 1:
+		var a := PI * i / LONG
+		var z := -cos(a)
+		var r := pow(sin(a), 1.45)
+		var slope := 1.45 * pow(maxf(sin(a), 0.0001), 0.45) * cos(a)      # of r, against a
+		for j in ROUND + 1:
+			var b := TAU * j / ROUND
+			var out := Vector3(sin(b), cos(b), 0.0)
+			st.set_normal((out * maxf(sin(a), 0.02) - Vector3(0, 0, slope)).normalized())
+			st.add_vertex((out * r + Vector3(0, 0, z)) * R)
+	for i in LONG:
+		for j in ROUND:
+			var k := i * (ROUND + 1) + j
+			for v: int in [k, k + 1, k + ROUND + 1, k + 1, k + ROUND + 2, k + ROUND + 1]:
+				st.add_index(v)
+	return st.commit()
 
 
 func _clear_holder() -> void:

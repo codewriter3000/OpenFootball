@@ -4,7 +4,7 @@ extends ReceiverIcons
 ## is playing: small until there are hands on him, then lit and beating, with
 ## a ring round it that fills as he works free.
 
-const LIT := Color(1.0, 0.86, 0.3)
+const LIT := Look.GOLD
 const SOUTH := 1             # where that button is in FC.BUTTON_ACTIONS
 
 

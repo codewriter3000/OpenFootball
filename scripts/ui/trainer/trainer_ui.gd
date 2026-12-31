@@ -2,24 +2,17 @@ class_name TrainerUi
 extends RefCounted
 ## The pieces the trainer's screens are made of.
 
-const GOLD := Color(1.0, 0.86, 0.3)
-const SOFT := Color(0.75, 0.80, 0.88)
-const DIM := Color(0.60, 0.66, 0.76)
-const WON := Color(0.36, 0.92, 0.48)
-const HALF := Color(1.0, 0.88, 0.2)
-const LOST := Color(1.0, 0.42, 0.36)
-const DARK := Color(0.05, 0.07, 0.11, 0.94)
+const GOLD := Look.GOLD
+const SOFT := Look.SOFT
+const DIM := Look.DIM
+const WON := Look.GOOD
+const HALF := Look.GOLD
+const LOST := Look.BAD
 
 
-static func panel(parent: Node, margin: float = 24.0) -> VBoxContainer:
+static func panel(parent: Node, margin: int = 24) -> VBoxContainer:
 	var p := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = DARK
-	sb.set_corner_radius_all(12)
-	sb.set_content_margin_all(margin)
-	sb.border_color = Color(1, 1, 1, 0.12)
-	sb.set_border_width_all(1)
-	p.add_theme_stylebox_override("panel", sb)
+	p.add_theme_stylebox_override("panel", Look.panel(0.94, margin))
 	parent.add_child(p)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
@@ -39,11 +32,19 @@ static func label(parent: Node, text: String, fs: int, col: Color = Color.WHITE,
 	return l
 
 
+## The title of a panel.
+static func head(parent: Node, text: String, fs: int = 28) -> Label:
+	var l := label(parent, text, fs)
+	l.add_theme_font_override("font", Look.display)
+	return l
+
+
 static func button(parent: Node, text: String, action: Callable, high: float = 42.0) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(0, high)
 	b.add_theme_font_size_override("font_size", 19)
+	b.add_theme_font_override("font", Look.heavy)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.pressed.connect(action)
 	parent.add_child(b)

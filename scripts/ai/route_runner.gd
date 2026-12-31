@@ -13,16 +13,16 @@ var helper := Blocker.new()
 var jam_t := 0.0             # seconds he is still held up by a jam at the line
 var jam_side := 0.0          # and the way it is riding him: -1 left, 1 right
 
-const CUT_COST := 0.9        # yards lost in a 90 degree cut, for leading passes
+static var CUT_COST := 0.9   # yards lost in a 90 degree cut, for leading passes
 ## Route running: the rating at which a cut costs what it costs anybody, and how
 ## much of his speed each point above or below that is worth.
-const ROUTE_PAR := 85.0
-const ROUTE_STEP := 0.007
-const BLOCK_REACTION := 0.5  # seconds before a receiver turns into a blocker
-const TURN_TO_BALL := 0.5    # seconds before a pass arrives that a receiver who is not running squares up to it
-const IN_STRIDE := 0.45      # the share of his top speed above which he takes it on the run
-const JAM_PACE := 0.3        # the share of his top speed he makes with a defender's hands on him
-const JAM_RIDE := 0.8        # how far sideways a jam pushes him for each yard he gets upfield
+static var ROUTE_PAR := 85.0
+static var ROUTE_STEP := 0.007
+static var BLOCK_REACTION := 0.5  # seconds before a receiver turns into a blocker
+static var TURN_TO_BALL := 0.5  # seconds before a pass arrives that a receiver who is not running squares up to it
+static var IN_STRIDE := 0.45  # the share of his top speed above which he takes it on the run
+static var JAM_PACE := 0.3   # the share of his top speed he makes with a defender's hands on him
+static var JAM_RIDE := 0.8   # how far sideways a jam pushes him for each yard he gets upfield
 
 
 func _init() -> void:

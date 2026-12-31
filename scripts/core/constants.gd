@@ -6,11 +6,11 @@ const HALF_WIDTH := 26.6667      # sideline to centre
 const GOAL_Z := 50.0             # goal lines sit at z = +50 (own) and z = -50 (opponent)
 const END_DEPTH := 10.0
 const HASH_X := 3.0833
-const GRAVITY := 10.72           # yards / s^2
-const PLAYER_RADIUS := 0.42
-const DRIVE_START := 25.0
-const TRY_SPOT := 98.0           # a two-point try starts at the opponent's 2
-const PAT_SPOT := 85.0           # an extra point is kicked from the 15
+static var GRAVITY := 10.72      # yards / s^2
+static var PLAYER_RADIUS := 0.42
+static var DRIVE_START := 25.0
+static var TRY_SPOT := 98.0      # a two-point try starts at the opponent's 2
+static var PAT_SPOT := 85.0      # an extra point is kicked from the 15
 const KICK_EXTRA := 17.0         # end zone plus the snap: added to get a kick's length
 
 const OFF_ROLES := ["QB", "RB", "X", "Z", "H", "Y", "LT", "LG", "C", "RG", "RT"]

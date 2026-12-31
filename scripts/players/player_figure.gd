@@ -1,7 +1,7 @@
 class_name PlayerFigure
 extends Node3D
-## A low-poly football player assembled from boxes and a sphere, animated in
-## code. No art files. Forward is -Z. Sizes are in yards (a player is ~2 tall).
+## A football player whose parts are shaped (FigureMesh), dressed
+## (player.gdshader) and animated in code. No art files. Forward is -Z. Sizes are in yards (a player is ~2 tall).
 ##
 ## A pose is a set of joint angles (KEYS). Angles named for a limb are
 ## rotations about X: positive swings a hanging limb forward. On top of the
@@ -20,6 +20,9 @@ const SHOULDER_Y := 0.50         # above the waist
 const WAIST_Y := 0.08            # above the hips
 const NECK_Y := 0.62             # above the waist
 const STRIDE := 0.95 * (THIGH + SHIN)    # yards a foot under him covers per radian of the run cycle
+const TOP_SPEED := 9.5           # yards a second, flat out
+const TOP_CADENCE := 14.0        # radians of the run cycle a second at that: 4.5 steps
+const TUCK := Vector3(-0.055, -0.215, -0.10)     # the middle of a tucked ball from the elbow, along the right forearm
 const SKIN := [
 	Color(0.93, 0.76, 0.62), Color(0.78, 0.58, 0.42),
 	Color(0.55, 0.38, 0.26), Color(0.36, 0.24, 0.16),
@@ -34,7 +37,20 @@ const KEYS := [
 const SIDES := [-1.0, 1.0]       # left, right: the order of every pair below
 const LR := ["l", "r"]
 
-static var _meshes := {}
+const DRAWN_TALL := 73.0         # the height the figure is drawn to, in inches
+const HEAD_Y := 0.155             # the middle of his head above the neck
+const VISORS := {
+	"clear": Color(0.80, 0.88, 0.95, 0.13), "smoke": Color(0.03, 0.03, 0.04, 0.72),
+	"gold": Color(0.75, 0.50, 0.10, 0.55), "blue": Color(0.10, 0.25, 0.65, 0.55),
+}
+const HANDS_ON_HIPS := {"ls": -0.35, "rs": -0.35, "lsz": 0.75, "rsz": 0.75, "le": 1.75, "re": 1.75, "lsy": 0.9, "rsy": 0.9}
+const ARMS_FOLDED := {"ls": 0.42, "rs": 0.34, "le": 1.35, "re": 1.30, "lsy": 1.05, "rsy": 1.05}
+
+## Between plays, when men may stand how they like. Set by the match.
+static var at_ease := false
+
+const SHADER := preload("res://scripts/players/player.gdshader")
+
 static var _mats := {}
 
 var hips: Node3D
@@ -50,6 +66,18 @@ var foot: Array[Node3D] = [null, null]
 var ring: MeshInstance3D
 var _ring_color := Color(1.0, 0.9, 0.2)
 var bulk := 1.0
+## His own build. Without a look they all follow from `bulk`.
+var look: PlayerLook
+var size := 1.0                   # his height against the one everything is drawn to
+var shoulder_w := 0.37
+var hip_w := 0.12
+var chest_w := 1.0
+var face: HeadModel
+var _headgear: Array[MeshInstance3D] = []
+var _still_t := 0.0
+var _glance := 0.0
+var _mood := {}
+var _shown := {}
 
 var phase := 0.0
 var clock := 0.0
@@ -91,27 +119,6 @@ static func _mat(c: Color, unshaded: bool = false) -> StandardMaterial3D:
 	return _mats[key]
 
 
-static func _box(size: Vector3) -> Mesh:
-	var key := "b%s" % size
-	if not _meshes.has(key):
-		var m := BoxMesh.new()
-		m.size = size
-		_meshes[key] = m
-	return _meshes[key]
-
-
-static func _sphere(r: float) -> Mesh:
-	var key := "s%s" % r
-	if not _meshes.has(key):
-		var m := SphereMesh.new()
-		m.radius = r
-		m.height = r * 2.0
-		m.radial_segments = 16
-		m.rings = 8
-		_meshes[key] = m
-	return _meshes[key]
-
-
 func _pivot(parent: Node3D, pos: Vector3) -> Node3D:
 	var n := Node3D.new()
 	n.position = pos
@@ -119,83 +126,155 @@ func _pivot(parent: Node3D, pos: Vector3) -> Node3D:
 	return n
 
 
-func _part(parent: Node3D, mesh: Mesh, mat: Material, pos: Vector3) -> MeshInstance3D:
+func _part(parent: Node3D, what: String, mat: Material, side: float = 1.0, w: float = bulk, shape: Array = []) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
+	mi.mesh = FigureMesh.part(what, w, side, shape)
 	mi.material_override = mat
-	mi.position = pos
 	parent.add_child(mi)
 	return mi
 
 
-func build(team: TeamData, number: int, p_bulk: float, skin_idx: int) -> void:
-	var jersey := _mat(team.jersey)
-	var pants := _mat(team.pants)
-	var helmet := _mat(team.helmet)
-	var accent := _mat(team.accent)
-	var trim := _mat(team.trim)
-	var stripe := _mat(team.pants_stripe)
-	var socks := _mat(team.socks)
-	var skin := _mat(SKIN[skin_idx % SKIN.size()])
-	var dark := _mat(Color(0.12, 0.12, 0.13))
-	var white := _mat(Color(0.92, 0.92, 0.92))
-	var w := p_bulk
-	bulk = p_bulk
+## One man's kit, as the shader wants it. A few things that are his own and not
+## the team's (a sleeve on the arms, white boots) go by his number.
+static func dress(team: TeamData, number: int, skin_idx: int, p_look: PlayerLook = null) -> ShaderMaterial:
+	var skin: Color = SKIN[skin_idx % SKIN.size()]
+	var white := Color(0.92, 0.92, 0.93)
+	var dark := Color(0.07, 0.07, 0.08)
+	var c := PackedColorArray()
+	c.resize(FigureMesh.S.size())
+	c[FigureMesh.S.JERSEY] = team.jersey
+	c[FigureMesh.S.NUMBERED] = team.jersey
+	c[FigureMesh.S.PANTS] = team.pants
+	c[FigureMesh.S.HELMET] = team.helmet
+	c[FigureMesh.S.TRIM] = team.trim
+	c[FigureMesh.S.SOCKS] = team.socks
+	c[FigureMesh.S.SKIN] = skin
+	c[FigureMesh.S.GLOVE] = dark if number % 5 == 3 else white
+	c[FigureMesh.S.SHOE] = white if number % 3 == 0 else dark
+	c[FigureMesh.S.MASK] = Color(0.16, 0.16, 0.18)
+	c[FigureMesh.S.BELT] = dark
+	c[FigureMesh.S.SOLE] = dark if number % 3 == 0 else white
+	c[FigureMesh.S.WHITE] = white
+	c[FigureMesh.S.ARM] = [skin, skin, skin, white, dark, skin, skin][number % 7]
+	c[FigureMesh.S.EYE] = Color(0.05, 0.04, 0.04)
+	c[FigureMesh.S.BAND] = white
+	c[FigureMesh.S.TOWEL] = white
+	var m := ShaderMaterial.new()
+	m.shader = SHADER
+	if p_look != null:
+		skin = p_look.colour("skin_colour")
+		var cloth := {"white": white, "dark": dark, "team": team.primary}
+		c[FigureMesh.S.SKIN] = skin
+		c[FigureMesh.S.ARM] = skin
+		var gloves: Color = cloth.get(p_look.choice("gloves"), skin)
+		c[FigureMesh.S.GLOVE] = gloves
+		c[FigureMesh.S.BAND] = cloth.get(p_look.choice("wristbands"), gloves)
+		c[FigureMesh.S.SHOE] = cloth.get(p_look.choice("shoes"), dark)
+		c[FigureMesh.S.SOLE] = dark if p_look.choice("shoes") == "white" else white
+		c[FigureMesh.S.TOWEL] = cloth.get(p_look.choice("towel"), white)
+		c[FigureMesh.S.MASK] = p_look.colour("mask_colour")
+		var over := PackedColorArray()
+		for id: String in ["left_sleeve", "right_sleeve"]:
+			over.append(cloth.get(p_look.choice(id), Color(0, 0, 0, 0)))
+		m.set_shader_parameter("arm_cloth", over)
+		m.set_shader_parameter("arm_ink", PackedInt32Array([p_look.pick("left_arm_ink"), p_look.pick("right_arm_ink")]))
+		m.set_shader_parameter("ink_colour", p_look.colour("ink_colour"))
+	m.set_shader_parameter("colours", c)
+	m.set_shader_parameter("helmet_stripe", team.accent)
+	m.set_shader_parameter("pants_stripe", team.pants_stripe)
+	m.set_shader_parameter("number_colour", team.numbers)
+	m.set_shader_parameter("number_edge", team.trim)
+	m.set_shader_parameter("digits", BlockDigits.texture())
+	m.set_shader_parameter("number", number)
+	return m
+
+
+## A man standing about on the sideline, as one still mesh. The number and the
+## skin come with each instance (see player.gdshader).
+static func statue(team: TeamData, pose: int) -> ArrayMesh:
+	var fig := PlayerFigure.new()
+	fig.build(team, 0, [1.0, 1.12, 0.96][pose % 3], 0)
+	var v := fig._blank()
+	match pose % 3:
+		0:      # hands on hips
+			v.merge(HANDS_ON_HIPS, true)
+			v["head"] = 0.25
+		1:      # leaning in to see
+			v.merge({"torso": -0.18, "ls": 0.15, "rs": 0.10, "le": 0.35, "re": 0.5, "lsz": -0.12, "rsz": 0.12, "head": -0.35}, true)
+		2:      # weight on one leg, arms folded
+			v.merge(ARMS_FOLDED, true)
+			v["head_x"] = -0.08
+	v["lhz"] = -0.10
+	v["rhz"] = 0.10
+	fig._apply(v, 0.0)
+	var st := SurfaceTool.new()
+	fig._cast(st, fig, Transform3D.IDENTITY)
+	fig.free()
+	return st.commit()
+
+
+func _cast(st: SurfaceTool, node: Node3D, t: Transform3D) -> void:
+	for child in node.get_children():
+		if child == ring or not child is Node3D:
+			continue
+		var here := t * (child as Node3D).transform
+		if child is MeshInstance3D:
+			st.append_from((child as MeshInstance3D).mesh, 0, here)
+		_cast(st, child, here)
+
+
+## `p_look` is what he looks like (PlayerLook). Without one he is the plain
+## figure the statues are made from, as thick as `p_bulk`.
+func build(team: TeamData, number: int, p_bulk: float, skin_idx: int, p_look: PlayerLook = null) -> void:
+	look = p_look
+	var kit := dress(team, number, skin_idx, look)
+	var shape := {}
+	if look != null:
+		shape = look.build()
+		for k: String in shape:
+			if k != "head":
+				# Meshes are kept and shared, so sizes go in steps.
+				shape[k] = snappedf(shape[k], 0.04)
+		size = look.dial("height") / DRAWN_TALL
+		scale = Vector3.ONE * size
+	bulk = shape.get("w", p_bulk)
+	chest_w = shape.get("chest", p_bulk)
+	shoulder_w = 0.37 * bulk
+	hip_w = 0.12 * float(shape.get("hip_w", p_bulk))
+	kit.set_shader_parameter("number_scale", bulk)
 
 	hips = _pivot(self, Vector3(0, HIP_Y, 0))
-	_part(hips, _box(Vector3(0.40 * w, 0.20, 0.25 * w)), pants, Vector3(0, 0.02, 0))
-
-	torso = _pivot(hips, Vector3(0, 0.08, 0))
-	_part(torso, _box(Vector3(0.44 * w, 0.52, 0.26 * w)), jersey, Vector3(0, 0.28, 0))
-	_part(torso, _box(Vector3(0.66 * w, 0.17, 0.33 * w)), jersey, Vector3(0, 0.50, 0))
-	_part(torso, _box(Vector3(0.12, 0.10, 0.12)), skin, Vector3(0, 0.62, 0))
-	head = _pivot(torso, Vector3(0, 0.62, 0))
-	_part(head, _sphere(0.165), helmet, Vector3(0, 0.16, -0.01))
-	_part(head, _box(Vector3(0.045, 0.03, 0.30)), accent, Vector3(0, 0.315, -0.01))
-	_part(head, _box(Vector3(0.20, 0.11, 0.05)), dark, Vector3(0, 0.12, -0.165))
+	torso = _pivot(hips, Vector3(0, WAIST_Y, 0))
+	head = _pivot(torso, Vector3(0, NECK_Y, 0))
+	if look == null:
+		_part(hips, "hips", kit)
+		_part(torso, "torso", kit)
+		_part(head, "head", kit)
+	else:
+		_part(hips, "hips", kit, 1.0, shape["hip_w"], [shape["waist"], shape["belly"]])
+		_part(torso, "torso", kit, 1.0, bulk, [chest_w, shape["belly"], shape["waist"], 0.76])
+		if look.choice("towel") != "none":
+			_part(hips, "towel", kit, 1.0, shape["hip_w"], [shape["waist"], shape["belly"]])
+		_build_head(team, kit, shape)
 
 	for i in 2:
 		var side: float = SIDES[i]
-		var s_piv := _pivot(torso, Vector3(0.37 * w * side, SHOULDER_Y, 0))
-		_part(s_piv, _box(Vector3(0.13 * w, UPPER_ARM + 0.02, 0.13 * w)), jersey, Vector3(0, -UPPER_ARM * 0.5 + 0.01, 0))
-		# Two stripes round the sleeve.
-		_part(s_piv, _box(Vector3(0.14 * w, 0.035, 0.14 * w)), trim, Vector3(0, -0.20, 0))
-		_part(s_piv, _box(Vector3(0.14 * w, 0.035, 0.14 * w)), trim, Vector3(0, -0.265, 0))
-		var e_piv := _pivot(s_piv, Vector3(0, -UPPER_ARM, 0))
-		_part(e_piv, _box(Vector3(0.105, FOREARM, 0.105)), skin, Vector3(0, -FOREARM * 0.5, 0))
-		# A gloved hand: a flat palm facing the body's middle, and a thumb.
-		var h_piv := _pivot(e_piv, Vector3(0, -FOREARM, 0))
-		_part(h_piv, _box(Vector3(0.055, 0.15, 0.12)), white, Vector3(0, -PALM, 0))
-		_part(h_piv, _box(Vector3(0.05, 0.07, 0.045)), white, Vector3(-0.03 * side, -0.045, -0.075))
-		var hip_piv := _pivot(hips, Vector3(0.12 * w * side, 0, 0))
-		_part(hip_piv, _box(Vector3(0.175 * w, THIGH, 0.19 * w)), pants, Vector3(0, -THIGH * 0.5, 0))
-		# A stripe down the outside of the leg.
-		_part(hip_piv, _box(Vector3(0.02, THIGH, 0.06)), stripe, Vector3(0.0885 * w * side, -THIGH * 0.5, 0))
-		var k_piv := _pivot(hip_piv, Vector3(0, -THIGH, 0))
-		_part(k_piv, _box(Vector3(0.13, SHIN, 0.14)), socks, Vector3(0, -SHIN * 0.5, 0))
-		var f_piv := _pivot(k_piv, Vector3(0, -SHIN, 0))
-		_part(f_piv, _box(Vector3(0.14, SOLE, 0.29)), dark, Vector3(0, -SOLE * 0.5, -0.05))
-		sh[i] = s_piv
-		el[i] = e_piv
-		hand[i] = h_piv
-		carry[i] = _pivot(e_piv, Vector3(-0.05 * side, -FOREARM, -0.08))
-		hip[i] = hip_piv
-		knee[i] = k_piv
-		foot[i] = f_piv
-
-	for back: bool in [false, true]:
-		var lab := Label3D.new()
-		lab.text = str(number)
-		lab.font_size = 96
-		lab.pixel_size = 0.0032
-		lab.outline_size = 0
-		lab.modulate = team.numbers
-		lab.shaded = false
-		lab.double_sided = false
-		lab.alpha_cut = Label3D.ALPHA_CUT_DISCARD
-		lab.position = Vector3(0, 0.27, (0.132 if back else -0.132) * w)
-		lab.rotation.y = 0.0 if back else PI
-		torso.add_child(lab)
+		sh[i] = _pivot(torso, Vector3(shoulder_w * side, SHOULDER_Y, 0))
+		_part(sh[i], "upper_arm", kit, side, shape.get("upper_arm", bulk))
+		el[i] = _pivot(sh[i], Vector3(0, -UPPER_ARM, 0))
+		_part(el[i], "forearm", kit, side, shape.get("forearm", bulk))
+		hand[i] = _pivot(el[i], Vector3(0, -FOREARM, 0))
+		var fist := _part(hand[i], "hand", kit, side, p_bulk if look == null else 1.0)
+		fist.scale = Vector3.ONE * float(shape.get("hand", 1.0))
+		carry[i] = _pivot(el[i], Vector3(TUCK.x * side, TUCK.y, TUCK.z))
+		hip[i] = _pivot(hips, Vector3(hip_w * side, 0, 0))
+		_part(hip[i], "thigh", kit, side, shape.get("thigh", bulk))
+		knee[i] = _pivot(hip[i], Vector3(0, -THIGH, 0))
+		_part(knee[i], "shin", kit, side, shape.get("shin", bulk))
+		foot[i] = _pivot(knee[i], Vector3(0, -SHIN, 0))
+		var boot := _part(foot[i], "foot", kit, side, p_bulk if look == null else 1.0)
+		var long: float = shape.get("foot", 1.0)
+		boot.scale = Vector3(long, 1.0, long)
 
 	var rm := TorusMesh.new()
 	rm.inner_radius = 0.62
@@ -215,6 +294,42 @@ func build(team: TeamData, number: int, p_bulk: float, skin_idx: int) -> void:
 		cur[k] = 0.0
 	cur["hips_y"] = HIP_Y
 	_apply(cur, 0.0)
+
+
+## His own face, and the helmet over it.
+func _build_head(team: TeamData, kit: ShaderMaterial, shape: Dictionary) -> void:
+	var skull := _pivot(head, Vector3.ZERO)
+	skull.scale = Vector3.ONE * float(shape["head"])
+	face = HeadModel.new()
+	face.position = Vector3(0.0, HEAD_Y, 0.0)
+	skull.add_child(face)
+	face.wear(look, team.primary, get_index())
+	_headgear = [_part(skull, "helmet " + look.choice("mask_style"), kit, 1.0, 1.0)]
+	if VISORS.has(look.choice("visor")):
+		var glass := _part(skull, "visor", _visor(look.choice("visor")), 1.0, 1.0)
+		glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_headgear.append(glass)
+
+
+static func _visor(what: String) -> StandardMaterial3D:
+	var key := "visor " + what
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = VISORS[what]
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.roughness = 0.06
+		m.metallic_specular = 0.8
+		_mats[key] = m
+	return _mats[key]
+
+
+## Helmet off, for a look at him.
+func bare_head(on: bool) -> void:
+	for mi in _headgear:
+		mi.visible = not on
+	if face != null:
+		face.show_hair(on)
 
 
 func _blank() -> Dictionary:
@@ -357,37 +472,66 @@ func _sack(t: Dictionary, p: Player, dt: float) -> float:
 			return 20.0
 
 
-func _run_cycle(t: Dictionary, p: Player, dt: float, scale: float) -> void:
+## Running, at whatever speed he is going. Faster means both longer strides and
+## more of them, and his arms keep time with his legs. `rate` is how fast the
+## pose is being eased, which flattens a quick stride unless it is allowed for.
+func _run_cycle(t: Dictionary, p: Player, dt: float, scale: float, rate: float = 16.0) -> void:
 	var sp := p.vel.length()
 	var amp := clampf(sp / 8.5, 0.0, 1.0) * scale
-	# The stride is as long as the ground he covers in it, so the foot under
-	# him stays where he put it instead of skating.
-	var cadence := lerpf(7.0, 11.5, clampf(sp / 9.5, 0.0, 1.0))
-	var reach := clampf(sp / (STRIDE * cadence), 0.0, 1.08) * scale
+	# Cadence and stride each grow with the square root of his speed, and
+	# together they make up all of it, so the foot under him stays where he
+	# put it instead of skating.
+	# A taller man covers more ground with the same stride, so he takes fewer.
+	var own := sp / size
+	var cadence := maxf(TOP_CADENCE * sqrt(own / TOP_SPEED), 3.0)
+	var reach := minf(own / (STRIDE * cadence), 1.0) * scale
 	if sp > 0.3:
-		phase += dt * cadence
-	var s := sin(phase)
-	var c := cos(phase)
-	var backwards := sp > 0.5 and p.vel.dot(p.forward()) < -0.3 * sp
+		phase = fmod(phase + dt * cadence, TAU)
+	var ahead := p.vel.dot(p.forward()) / sp if sp > 0.5 else 0.0
+	var backwards := ahead < -0.3
 	if backwards:
 		amp *= 0.6
-		reach = -reach * 0.8
-	t["lh"] = s * 0.95 * reach
-	t["rh"] = -s * 0.95 * reach
-	t["lk"] = -(0.2 + 0.95 * maxf(0.0, c)) * amp - 0.06
-	t["rk"] = -(0.2 + 0.95 * maxf(0.0, -c)) * amp - 0.06
-	t["ls"] = -s * 0.8 * amp
-	t["rs"] = s * 0.8 * amp
-	t["le"] = 0.25 + 1.1 * amp
-	t["re"] = 0.25 + 1.1 * amp
-	t["torso"] = -0.06 if backwards else -0.08 - 0.26 * amp
-	t["hips_y"] = HIP_Y - 0.05 * amp + absf(c) * 0.035 * amp
+		reach *= 0.8
+	var kept := sqrt(1.0 + pow(cadence / rate, 2.0))
+	var s := sin(phase) * kept
+	var c := cos(phase) * kept
+	var way := -1.0 if backwards else 1.0
+
+	# The whole body tips into the run from the feet, and his chest a bit more.
+	var lean := sqrt(amp) * clampf(ahead, 0.0, 1.0)
+	t["hips_pitch"] = -0.11 * lean
+	t["torso"] = -0.06 - 0.23 * lean
+	t["head_x"] = 0.20 * lean           # eyes up
+	# Hips and shoulders turn against each other.
+	var twist := s * amp * way
+	t["hips_yaw"] = -0.08 * twist
+	t["torso_y"] = 0.24 * twist
+	t["head"] = -0.16 * twist
+
+	for i in 2:
+		var n: String = LR[i]
+		var side := 1.0 if i == 0 else -1.0
+		var leg := s * side
+		var through := maxf(0.0, c * side)      # this leg is swinging through
+		var planted := maxf(0.0, -c * side)     # this one has his weight on it
+		t[n + "h"] = leg * 0.95 * reach * way + 0.20 * lean
+		t[n + "k"] = -0.06 - (0.24 + 1.15 * through) * amp
+		# Flat on the ground under him, toes pointing as it leaves.
+		var flat: float = -(t["hips_pitch"] + t[n + "h"] + t[n + "k"])
+		t[n + "a"] = lerpf(-0.35 * amp, clampf(flat, -0.6, 0.5), minf(planted, 1.0))
+		# Each arm goes with the other leg, the elbow closing as it comes up.
+		var arm := -leg * way * amp
+		t[n + "s"] = 0.85 * arm - 0.24 * amp
+		t[n + "e"] = 0.25 + 1.35 * minf(1.0, amp * 1.4) + 0.3 * arm
+	t["hips_y"] = HIP_Y - 0.045 * amp + absf(c) * 0.035 * amp
 	if p.has_ball:
-		# Tucked under the arm away from the nearest tackler.
-		var arm := _carry(p)
-		t[arm + "s"] = 0.45
-		t[arm + "e"] = 1.95
-		t[arm + "sz"] = -0.15
+		# Tucked under the arm away from the nearest tackler. It still goes
+		# with his stride, in a shorter swing, and stays tight to his ribs.
+		var n := _carry(p)
+		var arm := s * way * amp * (1.0 if n == "r" else -1.0)
+		t[n + "s"] = 0.06 + 0.52 * arm
+		t[n + "e"] = 1.85 - 0.18 * arm
+		t[n + "sz"] = 0.02 - 0.08 * arm
 
 
 ## The arm he carries the ball in: "l" or "r".
@@ -409,9 +553,9 @@ func _plant_leg(t: Dictionary, side: float, hold: float, sink: float) -> void:
 
 
 ## Short steps on bent knees, whether or not he is going anywhere.
-func _read_feet(t: Dictionary, p: Player, quick: float, hips_y: float) -> void:
-	var beat := sin(clock * quick)
-	phase += p.vel.length() * 0.02
+func _read_feet(t: Dictionary, p: Player, dt: float, quick: float, hips_y: float) -> void:
+	phase = fmod(phase + dt * quick * lerpf(0.65, 1.0, clampf(p.vel.length() / 4.0, 0.0, 1.0)), TAU)
+	var beat := sin(phase)
 	t["hips_y"] = hips_y + 0.012 * absf(beat)
 	t["lh"] = 0.55 + 0.22 * maxf(0.0, beat)
 	t["rh"] = 0.55 + 0.22 * maxf(0.0, -beat)
@@ -501,7 +645,7 @@ func tick(dt: float, p: Player) -> void:
 		"pump":
 			# A pump fake: the arm comes up and starts forward, and he pulls it
 			# back down. His head goes with it and his shoulders stay square.
-			_run_cycle(t, p, dt, 0.5)
+			_run_cycle(t, p, dt, 0.5, 30.0)
 			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
 			rate = 30.0
 			t["hips_y"] = 0.90
@@ -518,7 +662,7 @@ func tick(dt: float, p: Player) -> void:
 				t["rs"] = 0.6
 				t["re"] = 1.5
 		"throw":
-			_run_cycle(t, p, dt, 0.5)
+			_run_cycle(t, p, dt, 0.5, 30.0)
 			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
 			rate = 30.0
 			t["torso_y"] = p.look_body
@@ -618,7 +762,7 @@ func tick(dt: float, p: Player) -> void:
 				t["le"] = 0.9
 		"reach":
 			# Hands going out to meet the ball, the near one leading.
-			_run_cycle(t, p, dt, 0.8)
+			_run_cycle(t, p, dt, 0.8, 24.0)
 			rate = 24.0
 			var up := lerpf(1.35, 2.9, p.play_height)
 			var near := "r" if p.play_side > 0.0 else "l"
@@ -634,7 +778,7 @@ func tick(dt: float, p: Player) -> void:
 			var u := 1.0 - p.timed_left / maxf(p.timed_total, 0.01)
 			var near := "r" if p.play_side > 0.0 else "l"
 			var far := "l" if p.play_side > 0.0 else "r"
-			_run_cycle(t, p, dt, 0.5)
+			_run_cycle(t, p, dt, 0.5, 34.0)
 			rate = 34.0
 			if u < 0.22:
 				# Full stretch: off his toes for a high one, lunging at a low one.
@@ -778,7 +922,7 @@ func tick(dt: float, p: Player) -> void:
 		"cut":
 			# A receiver's cut: he sinks, sticks the outside foot in the ground
 			# and comes out of it leaning the new way, arms still driving.
-			_run_cycle(t, p, dt, 0.7)
+			_run_cycle(t, p, dt, 0.7, 26.0)
 			rate = 26.0
 			var u := 1.0 - p.plant_left / Player.PLANT_TIME
 			var hold := clampf((1.0 - u) / 0.6, 0.0, 1.0)
@@ -798,7 +942,7 @@ func tick(dt: float, p: Player) -> void:
 		"read_lb":
 			# A linebacker's read steps: low and square, short quick steps in
 			# place, hands ready in front of him.
-			_read_feet(t, p, 13.0, 0.88)
+			_read_feet(t, p, dt, 13.0, 0.88)
 			t["torso"] = -0.42
 			t["ls"] = 0.75
 			t["rs"] = 0.75
@@ -808,8 +952,8 @@ func tick(dt: float, p: Player) -> void:
 			t["re"] = 1.25
 		"read_db":
 			# A defensive back's: a pedal, weight over his toes, arms pumping.
-			_read_feet(t, p, 16.0, 0.90)
-			var pump := sin(clock * 16.0)
+			_read_feet(t, p, dt, 16.0, 0.90)
+			var pump := sin(phase) * lerpf(0.4, 1.0, clampf(p.vel.length() / 4.0, 0.0, 1.0))
 			t["torso"] = -0.34
 			t["ls"] = 0.25 - 0.45 * pump
 			t["rs"] = 0.25 + 0.45 * pump
@@ -818,7 +962,7 @@ func tick(dt: float, p: Player) -> void:
 		"break_lb":
 			# Out of his stance and downhill: a hard first step, pads low, the
 			# near arm ripping through as if there were a blocker there.
-			_run_cycle(t, p, dt, 0.9)
+			_run_cycle(t, p, dt, 0.9, 24.0)
 			rate = 24.0
 			var u := 1.0 - p.plant_left / Player.PLANT_TIME
 			var hold := clampf((1.0 - u) / 0.55, 0.0, 1.0)
@@ -834,7 +978,7 @@ func tick(dt: float, p: Player) -> void:
 		"break_db":
 			# Out of the pedal: the back foot sticks behind him, hips open to
 			# where he is going, and he drives off it.
-			_run_cycle(t, p, dt, 0.9)
+			_run_cycle(t, p, dt, 0.9, 28.0)
 			rate = 28.0
 			var u := 1.0 - p.plant_left / Player.PLANT_TIME
 			var hold := clampf((1.0 - u) / 0.6, 0.0, 1.0)
@@ -918,15 +1062,14 @@ func tick(dt: float, p: Player) -> void:
 			t["ls"] = 1.2
 			t["rs"] = 0.9
 		"celebrate":
-			t["ls"] = 3.0
-			t["rs"] = 3.0
-			t["lsz"] = 0.3
-			t["rsz"] = 0.3
-			t["hips_y"] = HIP_Y + absf(sin(clock * 7.0)) * 0.28
+			_celebrate(t)
 			if p.has_ball:
 				t[_carry(p) + "e"] = 0.2
 		_:
 			_run_cycle(t, p, dt, 1.0)
+			_stand(t, p, dt)
+	if face != null:
+		_feel(p, dt)
 
 	var w := 1.0 - exp(-rate * dt)
 	for k: String in KEYS:
@@ -945,6 +1088,110 @@ func tick(dt: float, p: Player) -> void:
 	else:
 		catcher.rest(dt)
 	_apply(out, spin_yaw)
+
+
+## How he takes a touchdown.
+func _celebrate(t: Dictionary) -> void:
+	var beat := sin(clock * 7.0)
+	match look.choice("celebration") if look != null else "jump":
+		"flex":
+			t.merge({"ls": 1.35, "rs": 1.35, "lsz": 1.45, "rsz": 1.45, "lsy": 0.15, "rsy": 0.15, "le": 1.95, "re": 1.95, "torso": 0.03, "head_x": 0.10}, true)
+			t["torso_y"] = 0.25 * sin(clock * 2.5)
+			t["lhz"] = 0.22
+			t["rhz"] = 0.22
+			t["hips_y"] = HIP_Y - 0.03
+		"arms wide":
+			t.merge({"lsz": 1.5, "rsz": 1.5, "le": 0.12, "re": 0.12, "torso": 0.05, "head_x": 0.35}, true)
+			t["torso_y"] = 0.3 * sin(clock * 1.8)
+		"point up":
+			t.merge({"rs": 3.0, "rsz": 0.12, "re": 0.05, "ls": 0.1, "lsz": 0.1, "le": 0.3, "head_x": 0.6, "torso": 0.08}, true)
+			t["hips_y"] = HIP_Y + 0.01 * beat
+		"dance":
+			t.merge({"ls": 0.9 + 0.5 * beat, "rs": 0.9 - 0.5 * beat, "lsz": 0.35, "rsz": 0.35, "le": 1.3, "re": 1.3}, true)
+			t["hips_yaw"] = 0.35 * beat
+			t["torso_y"] = -0.45 * beat
+			t["hips_x"] = 0.05 * beat
+			var sink := 0.5 + 0.35 * cos(clock * 14.0)
+			t["lh"] = 0.45 * sink
+			t["rh"] = 0.45 * sink
+			t["lk"] = -0.9 * sink
+			t["rk"] = -0.9 * sink
+			t["la"] = 0.45 * sink
+			t["ra"] = 0.45 * sink
+			t["hips_y"] = HIP_Y - 0.09 * sink
+			t["head_x"] = 0.12 * cos(clock * 14.0)
+		"nod":
+			t.merge({"lsz": 0.12, "rsz": 0.12, "le": 0.3, "re": 0.3, "torso": 0.06}, true)
+			t["head_x"] = 0.12 + 0.16 * beat
+		_:
+			t.merge({"ls": 3.0, "rs": 3.0, "lsz": 0.3, "rsz": 0.3}, true)
+			t["hips_y"] = HIP_Y + absf(beat) * 0.28
+
+
+## Standing about with nothing to do, each in his own way. Only for show: none
+## of it is seen by the rules.
+func _stand(t: Dictionary, p: Player, dt: float) -> void:
+	_still_t = _still_t + dt if p.vel.length() < 0.35 and p.act == Player.Act.FREE else 0.0
+	if look == null or _still_t < 0.4:
+		return
+	var energy := look.part("energy")
+	var swagger := look.part("swagger")
+	t["torso"] += 0.07 * swagger
+	t["head_x"] += 0.10 * swagger
+	# Weight from one foot to the other, and looking about.
+	var slow := clock * (0.5 + energy)
+	t["hips_x"] = 0.018 * sin(slow)
+	t["hips_roll"] = 0.02 * sin(slow)
+	var nerves := 1.0 - look.part("composure")
+	_glance = move_toward(_glance, signf(sin(clock * (0.4 + nerves * 1.3) + get_index() * 1.7)) * (0.12 + 0.4 * nerves), dt * 2.0)
+	t["head"] += _glance
+	if not at_ease or p.has_ball or _still_t < 1.2:
+		return
+	match look.choice("stance"):
+		"hands on hips":
+			t.merge(HANDS_ON_HIPS, true)
+		"arms folded":
+			t.merge(ARMS_FOLDED, true)
+		"bouncing":
+			var up := absf(sin(clock * (3.0 + 2.5 * energy)))
+			t["hips_y"] = HIP_Y + 0.045 * up
+			t["la"] = -0.3 * up
+			t["ra"] = -0.3 * up
+			t["le"] = 0.9
+			t["re"] = 0.9
+			t["ls"] = 0.25 * sin(clock * 5.0)
+			t["rs"] = -0.25 * sin(clock * 5.0)
+
+
+## What shows on his face: his temper, and what is happening to him.
+func _feel(p: Player, dt: float) -> void:
+	var effort := clampf(p.vel.length() / 8.0, 0.0, 1.0)
+	var heat := look.part("intensity")
+	var calm := look.part("composure")
+	var to := {
+		"smile": look.part("cheer") * 0.5, "furrow": heat * 0.5, "squint": 0.15 * heat,
+		"brows": -0.25 * heat + 0.2 * maxf(-look.part("swagger"), 0.0), "open": 0.0,
+	}
+	to["smile"] *= 1.0 - 0.8 * effort
+	to["open"] = 0.35 * effort * (1.2 - 0.5 * calm)
+	to["squint"] += 0.3 * effort
+	to["furrow"] = maxf(to["furrow"], 0.5 * effort)
+	if p.act == Player.Act.DOWN:
+		to = {"smile": -0.5, "furrow": 0.7 - 0.4 * calm, "squint": 0.7, "brows": 0.1, "open": 0.25}
+	elif p.anim == "celebrate":
+		to = {"smile": 1.0 if look.dial("cheer") > -50 else 0.35, "furrow": 0.25 * heat, "squint": 0.35, "brows": 0.4, "open": 0.55 if look.choice("celebration") != "nod" else 0.0}
+	elif p.act == Player.Act.STUNNED or p.anim.contains("block") or p.anim.contains("tackle") or p.anim.contains("dive"):
+		to = {"smile": -0.35, "furrow": 1.0, "squint": 0.55, "brows": -0.4, "open": 0.35}
+	var step := 1.0 - exp(-7.0 * dt)
+	var moved := false
+	for k: String in to:
+		var now: float = _mood.get(k, 0.0)
+		var next := lerpf(now, to[k], step)
+		moved = moved or absf(next - float(_shown.get(k, 9.0))) > 0.02
+		_mood[k] = next
+	if moved:
+		_shown = _mood.duplicate()
+		face.express(_mood)
 
 
 ## Where the ball is drawn when this man has it.
@@ -971,12 +1218,12 @@ func _forearm(i: int, v: Dictionary) -> Transform3D:
 		Vector3(v["hips_x"], v["hips_y"], v["hips_z"]))
 	var torso_t := hips_t * Transform3D(Basis.from_euler(Vector3(v["torso"], v["torso_y"], v["torso_z"])), Vector3(0.0, WAIST_Y, 0.0))
 	var s_b := Basis.from_euler(Vector3(v[n + "s"], side * (v["hands_in"] + v[n + "sy"]), side * v[n + "sz"]))
-	return torso_t * Transform3D(s_b, Vector3(0.37 * bulk * side, SHOULDER_Y, 0.0)) * Transform3D(Basis(Vector3.RIGHT, v[n + "e"]), Vector3(0.0, -UPPER_ARM, 0.0))
+	return torso_t * Transform3D(s_b, Vector3(shoulder_w * side, SHOULDER_Y, 0.0)) * Transform3D(Basis(Vector3.RIGHT, v[n + "e"]), Vector3(0.0, -UPPER_ARM, 0.0))
 
 
 ## Where a ball carried in arm `i` sits under pose `v`.
 func carry_point(i: int, v: Dictionary) -> Vector3:
-	return _forearm(i, v) * Vector3(-0.05 * SIDES[i], -FOREARM, -0.08)
+	return _forearm(i, v) * Vector3(TUCK.x * SIDES[i], TUCK.y, TUCK.z)
 
 
 ## Where the palm of arm `i` is under pose `v`.
@@ -991,7 +1238,7 @@ func to_figure(world: Vector3) -> Vector3:
 
 ## A direction on the field, in the figure's own space.
 func dir_to_figure(world: Vector3) -> Vector3:
-	return global_transform.basis.inverse() * world
+	return global_transform.basis.inverse() * world * size
 
 
 ## Where the ball sits when both hands have it: between the palms.
@@ -1005,16 +1252,16 @@ func palm_world(i: int) -> Vector3:
 
 ## The hip joint of leg `i`, in the figure's space, as the last pose left it.
 func hip_at(i: int) -> Vector3:
-	return _hips_t * Vector3(0.12 * bulk * SIDES[i], 0.0, 0.0)
+	return _hips_t * Vector3(hip_w * SIDES[i], 0.0, 0.0)
 
 
 ## The shoulder joint, in the figure's space, as the last pose left it.
 func shoulder_at(i: int) -> Vector3:
-	return _torso_t * Vector3(0.37 * bulk * SIDES[i], SHOULDER_Y, 0.0)
+	return _torso_t * Vector3(shoulder_w * SIDES[i], SHOULDER_Y, 0.0)
 
 
 func chest_at() -> Vector3:
-	return _torso_t * Vector3(0.0, 0.36, -0.16 * bulk)
+	return _torso_t * Vector3(0.0, 0.36, -0.16 * chest_w)
 
 
 ## Sets every joint from a pose, then bends the limbs that are being aimed.
@@ -1039,7 +1286,7 @@ func _apply(v: Dictionary, spin_yaw: float) -> void:
 		var side: float = SIDES[i]
 		var n: String = LR[i]
 		# Arms.
-		var s_at := Vector3(0.37 * bulk * side, SHOULDER_Y, 0.0)
+		var s_at := Vector3(shoulder_w * side, SHOULDER_Y, 0.0)
 		var s_b := Basis.from_euler(Vector3(v[n + "s"], side * (v["hands_in"] + v[n + "sy"]), side * v[n + "sz"]))
 		var bend: float = v[n + "e"]
 		var h_b := Basis.IDENTITY
@@ -1063,7 +1310,7 @@ func _apply(v: Dictionary, spin_yaw: float) -> void:
 		palm_at[i] = fore_t * Transform3D(h_b, Vector3(0.0, -FOREARM, 0.0)) * Vector3(0.0, -PALM, 0.0)
 
 		# Legs.
-		var hip_at := Vector3(0.12 * bulk * side, 0.0, 0.0)
+		var hip_at := Vector3(hip_w * side, 0.0, 0.0)
 		var hip_b := Basis.from_euler(Vector3(v[n + "h"], 0.0, side * v[n + "hz"]))
 		var fold: float = v[n + "k"]
 		var ankle: float = v[n + "a"]

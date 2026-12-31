@@ -6,8 +6,8 @@ extends CanvasLayer
 
 signal menu_requested
 
-const GOLD := Color(1.0, 0.86, 0.3)
-const SOFT := Color(0.75, 0.80, 0.88)
+const GOLD := Look.GOLD
+const SOFT := Look.SOFT
 
 var game: FootballMatch
 var camera: Camera3D
@@ -25,6 +25,7 @@ var _tempo: TempoPrompt
 var _team_boxes: Array[PanelContainer] = []
 var _team_scores: Array[Label] = []
 var _team_dots: Array[ColorRect] = []
+var _band: Control
 var _banner: Label
 var _banner_sub: Label
 var _banner_t := 0.0
@@ -104,6 +105,7 @@ func _ready() -> void:
 			p.rebuild(saved_id))
 
 	_pause = PauseMenu.new()
+	_pause.game = game
 	_pause.full_game = game.rules != null
 	_pause.franchise = not game.replay
 	_pause.online = online != null
@@ -161,11 +163,13 @@ func _on_joy_changed(device: int, connected: bool) -> void:
 			_pause.open("%s's controller was disconnected. Plug it back in and resume." % (hi.label if hi.label != "" else "Your"))
 
 
-func _label(text: String, fs: int, col: Color = Color.WHITE) -> Label:
+func _label(text: String, fs: int, col: Color = Color.WHITE, font: Font = null) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", fs)
 	l.add_theme_color_override("font_color", col)
+	if font != null:
+		l.add_theme_font_override("font", font)
 	return l
 
 
@@ -174,8 +178,8 @@ func _team_box(team: TeamData, left_round: bool) -> PanelContainer:
 	var tsb := StyleBoxFlat.new()
 	tsb.bg_color = team.primary
 	if left_round:
-		tsb.corner_radius_top_left = 8
-		tsb.corner_radius_bottom_left = 8
+		tsb.corner_radius_top_left = 6
+		tsb.corner_radius_bottom_left = 6
 	tsb.content_margin_left = 14
 	tsb.content_margin_right = 14
 	tsb.content_margin_top = 8
@@ -187,13 +191,10 @@ func _team_box(team: TeamData, left_round: bool) -> PanelContainer:
 func _build_scorebug(root: Control) -> void:
 	var panel := PanelContainer.new()
 	panel.position = Vector2(16, 14)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.04, 0.06, 0.10, 0.86)
-	sb.set_corner_radius_all(8)
+	var sb := Look.panel(0.92, 0)
+	sb.set_corner_radius_all(6)
 	sb.content_margin_left = 0
 	sb.content_margin_right = 14
-	sb.content_margin_top = 0
-	sb.content_margin_bottom = 0
 	panel.add_theme_stylebox_override("panel", sb)
 	root.add_child(panel)
 
@@ -219,8 +220,8 @@ func _build_scorebug(root: Control) -> void:
 			dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			_team_dots.append(dot)
 			row.add_child(dot)
-			row.add_child(_label(t.abbr, 22, ink))
-			var sc := _label("0", 24, ink)
+			row.add_child(_label(t.abbr, 23, ink, Look.heavy))
+			var sc := _label("0", 27, ink, Look.heavy)
 			sc.custom_minimum_size.x = 30
 			sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			_team_scores.append(sc)
@@ -237,20 +238,20 @@ func _build_scorebug(root: Control) -> void:
 			_timeouts.append(pips)
 			_team_boxes.append(box)
 			teams_box.add_child(box)
-		_clock = _label("1st 5:00", 22)
+		_clock = _label("1st 5:00", 22, Look.WHITE, Look.heavy)
 		_clock.custom_minimum_size.x = 104
 		hb.add_child(_clock)
-		_play_clock = _label("", 18, SOFT)
+		_play_clock = _label("", 19, SOFT, Look.heavy)
 		_play_clock.custom_minimum_size.x = 30
 		hb.add_child(_play_clock)
 	else:
 		var team := _team_box(game.off_team, true)
-		team.add_child(_label(game.off_team.abbr, 22, Uniform.readable(game.off_team.secondary, game.off_team.primary, 3.0)))
+		team.add_child(_label(game.off_team.abbr, 23, Uniform.readable(game.off_team.secondary, game.off_team.primary, 3.0), Look.heavy))
 		hb.add_child(team)
 
-	_down = _label("1st & 10", 22)
+	_down = _label("1st & 10", 22, Look.WHITE, Look.heavy)
 	hb.add_child(_down)
-	_spot = _label("OWN 25", 22, GOLD)
+	_spot = _label("OWN 25", 22, GOLD, Look.heavy)
 	hb.add_child(_spot)
 	_drive = _label("", 15, SOFT)
 	hb.add_child(_drive)
@@ -258,27 +259,35 @@ func _build_scorebug(root: Control) -> void:
 	hb.add_child(_session)
 
 	if game.rules == null:
-		var vs := _label("vs %s" % game.def_team.full_name(), 14, Color(0.9, 0.9, 0.9, 0.8))
-		vs.position = Vector2(20, 60)
-		vs.add_theme_constant_override("outline_size", 4)
-		vs.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-		root.add_child(vs)
+		hb.add_child(_label("vs %s" % game.def_team.full_name(), 15, SOFT))
 
 
 func _build_banner(root: Control) -> void:
-	_banner = _label("", 68)
+	# A dark band across the field that fades out at both ends, so that the
+	# result can be read over grass, sky or stands.
+	_band = Control.new()
+	_band.anchor_right = 1.0
+	_band.anchor_top = 0.2
+	_band.anchor_bottom = 0.2
+	_band.offset_top = -4
+	_band.offset_bottom = 136
+	_band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_band.draw.connect(_draw_band)
+	root.add_child(_band)
+
+	_banner = _label("", 62, Look.WHITE, Look.display)
 	_banner.anchor_left = 0.0
 	_banner.anchor_right = 1.0
 	_banner.anchor_top = 0.2
 	_banner.anchor_bottom = 0.2
 	_banner.offset_bottom = 86
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_banner.add_theme_constant_override("outline_size", 12)
-	_banner.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_banner.add_theme_constant_override("outline_size", 6)
+	_banner.add_theme_color_override("font_outline_color", Color(Look.NAVY, 0.9))
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(_banner)
 
-	_banner_sub = _label("", 28, Color(1.0, 0.9, 0.5))
+	_banner_sub = _label("", 26, Look.WHITE, Look.strong)
 	_banner_sub.anchor_left = 0.0
 	_banner_sub.anchor_right = 1.0
 	_banner_sub.anchor_top = 0.2
@@ -292,6 +301,18 @@ func _build_banner(root: Control) -> void:
 	root.add_child(_banner_sub)
 	_banner.modulate.a = 0.0
 	_banner_sub.modulate.a = 0.0
+	_band.modulate.a = 0.0
+
+
+func _draw_band() -> void:
+	var mid := _band.size.x / 2.0
+	var high := _band.size.y
+	var clear := Color(Look.NAVY, 0.0)
+	var dark := Color(Look.NAVY, 0.82)
+	var from := 0.0 if _banner.text != "" else 84.0      # only the small line
+	for line: Array in [[from, high - from, clear, dark], [high - 3.0, 3.0, Color(Look.CRIMSON, 0.0), Look.CRIMSON]]:
+		Look.shaded(_band, Rect2(0, line[0], mid, line[1]), line[2], line[3])
+		Look.shaded(_band, Rect2(mid, line[0], mid, line[1]), line[3], line[2])
 
 
 ## One line of hints along the bottom for a single player (or the demo); one
@@ -335,19 +356,15 @@ func _build_summary(root: Control) -> void:
 	centre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(centre)
 	_summary = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.04, 0.06, 0.10, 0.93)
-	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(24)
-	_summary.add_theme_stylebox_override("panel", sb)
+	_summary.add_theme_stylebox_override("panel", Look.panel(0.95, 24))
 	_summary.custom_minimum_size = Vector2(520, 0)
 	centre.add_child(_summary)
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 10)
 	_summary.add_child(vb)
-	_summary_title = _label("", 34)
+	_summary_title = _label("", 32, Look.WHITE, Look.display)
 	vb.add_child(_summary_title)
-	_summary_body = _label("", 17, Color(0.86, 0.89, 0.95))
+	_summary_body = _label("", 18, Look.SOFT)
 	vb.add_child(_summary_body)
 	_summary_foot = _label("", 16, GOLD)
 	vb.add_child(_summary_foot)
@@ -359,7 +376,7 @@ func _build_summary(root: Control) -> void:
 ## top of it.
 func _build_away(root: Control) -> void:
 	_away = ColorRect.new()
-	_away.color = Color(0.03, 0.05, 0.08, 0.95)
+	_away.color = Color(Look.NAVY, 0.95)
 	_away.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_away.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_away.visible = false
@@ -371,9 +388,9 @@ func _build_away(root: Control) -> void:
 	vb.custom_minimum_size = Vector2(620, 320)
 	vb.add_theme_constant_override("separation", 12)
 	centre.add_child(vb)
-	_away_title = _label("", 30, GOLD)
+	_away_title = _label("", 30, Look.WHITE, Look.display)
 	vb.add_child(_away_title)
-	_away_body = _label("", 17, Color(0.86, 0.89, 0.95))
+	_away_body = _label("", 18, Look.SOFT)
 	vb.add_child(_away_body)
 
 
@@ -407,11 +424,11 @@ func _on_play_ended(title: String, sub: String) -> void:
 	var col := Color.WHITE
 	match game.last_outcome:
 		"touchdown", "field_goal", "try_good", "kick_td", "return_td", "recovered":
-			col = Color(1.0, 0.86, 0.25)
+			col = Look.GOLD
 		"interception", "turnover_downs", "safety", "missed_fg", "try_failed", "blocked_kick", "return_safety":
-			col = Color(1.0, 0.42, 0.38)
+			col = Look.BAD
 		"first_down":
-			col = Color(0.55, 0.95, 0.60)
+			col = Look.GOOD
 	_banner.add_theme_color_override("font_color", col)
 
 
@@ -534,7 +551,7 @@ func _process(dt: float) -> void:
 		_clock.add_theme_color_override("font_color", GOLD if r.last_two() else Color.WHITE)
 		var waiting := game.state in [FootballMatch.State.POST_PLAY, FootballMatch.State.PLAY_CALL, FootballMatch.State.PRE_SNAP] and not d.is_try and not r.period_done()
 		_play_clock.text = ":%02d" % int(ceil(r.play_clock)) if waiting else ""
-		_play_clock.add_theme_color_override("font_color", Color(1.0, 0.42, 0.38) if r.play_clock <= 5.0 else SOFT)
+		_play_clock.add_theme_color_override("font_color", Look.BAD if r.play_clock <= 5.0 else SOFT)
 		for i in 2:
 			for n in _timeouts[i].get_child_count():
 				(_timeouts[i].get_child(n) as ColorRect).modulate.a = 1.0 if n < r.timeouts[i] else 0.2
@@ -555,6 +572,8 @@ func _process(dt: float) -> void:
 	var a := clampf(_banner_t / 0.5, 0.0, 1.0)
 	_banner.modulate.a = a
 	_banner_sub.modulate.a = a
+	_band.modulate.a = a
+	_band.queue_redraw()
 
 	for i in _hints.size():
 		var text := _hint_text(_hint_for[i])

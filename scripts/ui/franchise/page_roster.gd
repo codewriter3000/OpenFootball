@@ -41,6 +41,12 @@ func build() -> void:
 			if fr.release_player(chosen):
 				chosen = -1
 				touch(), "release")
+	if not free:
+		FrUI.button(tools, "Edit the selected player", func() -> void:
+			var man := me.find(chosen)
+			if man != null:
+				var taken := me.players.filter(func(p: PlayerData) -> bool: return p != man).map(func(p: PlayerData) -> int: return p.number)
+				screen.edit_requested.emit(man, me.team_data(), taken), "edit")
 	_table = FrUI.table(left, ["No.", "Player", "Pos", "Age", "Overall", "Potential", "Starts at"], [50, 0, 56, 56, 76, 86, 100])
 	_table.set_meta("key", "players")
 	var list: Array = (fr.free_agents if free else me.players).duplicate()

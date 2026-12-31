@@ -35,10 +35,10 @@ const RUSH_JOBS := ["penetrate", "slant", "blitz", "loop", "delay"]   # he rushe
 const LINE_JOBS := ["penetrate", "loop", "slant"]                     # only a man on the line can do these
 const DOES := {"penetrate": "go first", "loop": "loop", "slant": "slant"}
 const PATHS := ["straight", "slant_in", "slant_out", "loop"]
-const MAX_DELAY := 1.5           # seconds, the longest anybody waits
-const LOOP_DELAY := 0.45         # how long a looper waits when the package does not say
-const LATE_DELAY := 0.8          # and a delayed blitzer
-const BEHIND_REACH := 3.2        # yards: further than this from his partner, a looper never gets round him
+static var MAX_DELAY := 1.5      # seconds, the longest anybody waits
+static var LOOP_DELAY := 0.45    # how long a looper waits when the package does not say
+static var LATE_DELAY := 0.8     # and a delayed blitzer
+static var BEHIND_REACH := 3.2   # yards: further than this from his partner, a looper never gets round him
 const MIN_RUSH := 3              # a call with fewer rushers than this,
 const MAX_RUSH := 8              # or more than this, cannot be played
 ## Everybody who has an opposite number on the other side of the formation.

@@ -122,7 +122,8 @@ func _process(dt: float) -> void:
 		position = focus + Vector3(0.0, 48.0, -6.0)
 		look_at(focus + Vector3(0.0, 0.0, -6.01), Vector3(0, 0, -1))
 		return
-	position = focus + Vector3(0.0, height, back * way)
+	var far := GameSettings.reach()
+	position = focus + Vector3(0.0, height * far, back * far * way)
 	look_at(focus + Vector3(0.0, 1.0, ahead * way), Vector3.UP)
 
 

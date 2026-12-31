@@ -7,31 +7,31 @@ extends Node3D
 enum Act { STANCE, FREE, STUNNED, DOWN }
 enum Move { NONE, JUKE_L, JUKE_R, SPIN, TRUCK, DIVE, SIDESTEP }
 
-const MOVE_TIME := {
+static var MOVE_TIME := {
 	Move.JUKE_L: 0.34, Move.JUKE_R: 0.34, Move.SPIN: 0.46, Move.TRUCK: 0.5, Move.DIVE: 0.38,
 	Move.SIDESTEP: 0.28,
 }
-const MOVE_COOLDOWN := {
+static var MOVE_COOLDOWN := {
 	Move.JUKE_L: 0.85, Move.JUKE_R: 0.85, Move.SPIN: 1.2, Move.TRUCK: 1.0, Move.DIVE: 9.0,
 	Move.SIDESTEP: 0.7,
 }
-const DODGE_TIME := 0.55         # seconds from the start of a sidestep that a rusher has to reach for him
-const STAND_REACH := 2.6          # how high he can get his hands, in yards
-const JUMP_REACH := 3.2
-const JUMP_TIME := 0.5
-const JUMP_GATHER := 0.14         # the share of a jump spent getting off the ground
-const GATHER_BRAKE := 22.0        # yards a second, each second, that securing a catch takes off him
-const DIVE_TIME := 0.42           # a receiver laid out for a pass
-const WRAP_TIME := 0.5
-const STRAFE_SPEED := 0.62        # share of top speed while shuffling
-const STRAFE_SPRINT := 0.82
-const READ_QUICK := 0.55          # how slowly a reading passer gets moving
-const TURN_ANGLE := 0.5           # radians: a sharper change of direction than this is a cut
-const TURN_DELAY_BEST := 0.02     # seconds before the best player acts on one,
-const TURN_DELAY_WORST := 0.12    # and the worst
-const TURN_LOSS := 0.4            # the share of his speed a right-angle turn costs
-const PLANT_TIME := 0.32          # how long the planted foot of a cut or break shows
-const STRAFE_QUICK := 2.2         # how much faster he changes direction when square
+static var DODGE_TIME := 0.55    # seconds from the start of a sidestep that a rusher has to reach for him
+static var STAND_REACH := 2.6     # how high he can get his hands, in yards
+static var JUMP_REACH := 3.2
+static var JUMP_TIME := 0.5
+static var JUMP_GATHER := 0.14    # the share of a jump spent getting off the ground
+static var GATHER_BRAKE := 22.0   # yards a second, each second, that securing a catch takes off him
+static var DIVE_TIME := 0.42      # a receiver laid out for a pass
+static var WRAP_TIME := 0.5
+static var STRAFE_SPEED := 0.62   # share of top speed while shuffling
+static var STRAFE_SPRINT := 0.82
+static var READ_QUICK := 0.55     # how slowly a reading passer gets moving
+static var TURN_ANGLE := 0.5      # radians: a sharper change of direction than this is a cut
+static var TURN_DELAY_BEST := 0.02  # seconds before the best player acts on one,
+static var TURN_DELAY_WORST := 0.12  # and the worst
+static var TURN_LOSS := 0.4       # the share of his speed a right-angle turn costs
+static var PLANT_TIME := 0.32     # how long the planted foot of a cut or break shows
+static var STRAFE_QUICK := 2.2    # how much faster he changes direction when square
 
 var data: PlayerData
 var team: TeamData
@@ -129,7 +129,7 @@ func setup(p_data: PlayerData, p_role: String, offense: bool, p_team: TeamData, 
 	if visual:
 		figure = PlayerFigure.new()
 		add_child(figure)
-		figure.build(team, data.number, bulk_of(role), data.skin)
+		figure.build(team, data.number, bulk_of(role), data.skin, data.looks())
 
 
 ## How big a man is drawn, by the place he plays.
@@ -149,7 +149,7 @@ func redress(p_data: PlayerData, from_role: String = "QB") -> void:
 		figure.queue_free()
 		figure = PlayerFigure.new()
 		add_child(figure)
-		figure.build(team, data.number, bulk_of(from_role), data.skin)
+		figure.build(team, data.number, bulk_of(from_role), data.skin, data.looks())
 
 
 func top_speed() -> float:

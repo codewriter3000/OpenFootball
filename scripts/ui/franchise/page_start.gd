@@ -8,8 +8,9 @@ func build() -> void:
 	FrUI.heading(self, "READY TO DRAFT?")
 	var r := fr.rules
 	var lines: Array[String] = []
-	lines.append("%d teams in %d conference%s. You run the %s." % [
-		fr.teams.size(), r.conferences.size(), "" if r.conferences.size() == 1 else "s", fr.user().full_name()])
+	var groups: int = (r.conferences[0]["divisions"] as Array).size() if r.single() else r.conferences.size()
+	lines.append("%d teams in %d %s%s. You run the %s." % [
+		fr.teams.size(), groups, "division" if r.single() else "conference", "" if groups == 1 else "s", fr.user().full_name()])
 	var fewest := r.most_games()
 	for ci in r.conferences.size():
 		fewest = mini(fewest, int(r.sched(ci)["games"]))
@@ -34,10 +35,7 @@ func build() -> void:
 	FrUI.gap(self)
 	var problems := fr.setup_problems()
 	FrUI.problems(self, problems)
-	for line: String in fr.colour_clashes():
-		FrUI.note(self, "•  %s" % line, FrUI.GOLD)
-	for line: String in fr.schedule_notes:
-		FrUI.note(self, "•  %s" % line, FrUI.SOFT)
+	FrUI.points(self, fr.schedule_notes, FrUI.SOFT, 8)
 	FrUI.gap(self)
 	var row := FrUI.hbox(self)
 	var go := FrUI.button(row, "Start the fantasy draft", _start, "start")

@@ -38,7 +38,7 @@ var formation := ""
 var src := "built"          # whose formation the label means: "built" (one that comes with the game), "own" or "lost"
 var own := false            # made in the play designer
 var shown := ""             # the name to show when it is not the plain one; "" = `name`
-var kind := "pass"          # "run", "pass", "rpo", "punt", "field_goal", "pat", "kickoff" or "spike"
+var kind := "pass"          # "run", "pass", "rpo", "punt", "field_goal", "pat", "kickoff", "spike" or "kneel"
 var play_action := false
 var blurb := ""
 var positions := {}         # role -> Vector2
@@ -236,6 +236,7 @@ func is_kick() -> bool:
 
 
 ## True for a play that is not in the playbook and not chosen by formation:
-## the kicks and the fakes that look like them, and spiking the ball.
+## the kicks and the fakes that look like them, spiking the ball and
+## taking a knee.
 func is_special() -> bool:
-	return is_kick() or kind == "spike" or unit != ""
+	return is_kick() or kind == "spike" or kind == "kneel" or unit != ""

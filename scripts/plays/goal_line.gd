@@ -3,7 +3,7 @@ extends RefCounted
 ## Close to the end zone there is no room to run a go route, so every
 ## wideout's go becomes a fade to the back corner.
 
-const FADE_FROM := 95.0          # the opponent's 5, in yards from the offense's goal
+static var FADE_FROM := 95.0     # the opponent's 5, in yards from the offense's goal
 
 
 ## The play as it will be run from this spot. Returns the same play when

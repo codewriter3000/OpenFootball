@@ -10,6 +10,9 @@ extends Node
 ## Colour of the ring under the player this provider is steering.
 var tint := Color(1.0, 0.9, 0.2)
 
+## His offense is chewing the clock, as the match goes by it (see wants_chew()).
+var chewing := false
+
 ## Called once per simulation tick before anything else is asked.
 func tick(_g: FootballMatch, _dt: float) -> void:
 	pass
@@ -139,8 +142,17 @@ func timeout_pressed(_g: FootballMatch) -> bool:
 	return false
 
 ## The seconds a huddle takes off a running clock before he lines up.
-func huddle_time(_g: FootballMatch) -> float:
-	return GameState.HUDDLE
+func huddle_time(g: FootballMatch) -> float:
+	return g.rules.chew_time() if chewing else GameState.HUDDLE
+
+## Whether he has asked for the clock to be chewed: his huddles then run the
+## play clock down to GameState.CHEW_TO. `chewing` is what the match goes by.
+## NetInput keeps what he has asked for apart from it until it has been sent.
+func wants_chew() -> bool:
+	return chewing
+
+func set_chew(on: bool) -> void:
+	chewing = on
 
 
 # ------------------------------------------------------------------ kicks

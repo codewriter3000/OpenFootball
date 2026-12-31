@@ -8,60 +8,60 @@ extends RefCounted
 ## catches it or drops it. A defender picks it off, knocks it down or misses,
 ## and a miss leaves the ball for the next man.
 
-const REACH := 1.8          # the furthest a ball can land from a man and still be stretched for
-const CONTEST := 2.2        # a defender this near the catch makes it harder
-const HANDS := 0.9          # how close the ball has to pass the man it was thrown to
-const HANDS_ATTACK := 1.3   # the same man coming back up the ball's path to meet it
-const HANDS_DEF := 0.7      # a defender, who has to find the ball first
-const HANDS_DEF_JUMP := 0.9 # a defender who has gone up for it
-const HANDS_DIVE := 1.5     # a receiver laid out for it
-const BEHIND_DEF := 0.85    # a defender gets a hand to one he is not square to more easily than a receiver catches it
-const BEHIND := 0.45        # the share of his reach a man has for a ball coming from behind him
-const PERFECT_BONUS := 0.015    # what calling a catch at the right moment adds to its chance
-const MISTIMED_COST := 0.03     # and what calling it far too early or too late takes away
-const TAP_TIME := 0.3           # a receiver this close (in seconds) to going out has to get his feet down
+static var REACH := 1.8     # the furthest a ball can land from a man and still be stretched for
+static var CONTEST := 2.2   # a defender this near the catch makes it harder
+static var HANDS := 0.9     # how close the ball has to pass the man it was thrown to
+static var HANDS_ATTACK := 1.3  # the same man coming back up the ball's path to meet it
+static var HANDS_DEF := 0.7  # a defender, who has to find the ball first
+static var HANDS_DEF_JUMP := 0.9 # a defender who has gone up for it
+static var HANDS_DIVE := 1.5  # a receiver laid out for it
+static var BEHIND_DEF := 0.85  # a defender gets a hand to one he is not square to more easily than a receiver catches it
+static var BEHIND := 0.45   # the share of his reach a man has for a ball coming from behind him
+static var PERFECT_BONUS := 0.015  # what calling a catch at the right moment adds to its chance
+static var MISTIMED_COST := 0.03  # and what calling it far too early or too late takes away
+static var TAP_TIME := 0.3      # a receiver this close (in seconds) to going out has to get his feet down
 ## The chance a big hit knocks out a ball that is not yet put away, by the catch that was called.
-const JAR_LOOSE := {FC.CATCH_NONE: 0.18, FC.CATCH_AGGRESSIVE: 0.22, FC.CATCH_RAC: 0.32, FC.CATCH_POSSESSION: 0.05}
-const JAR_PLAIN := 0.35         # the share of that for an ordinary tackle
-const CUT_REACH := 0.45     # how far from its path a defender can plan to take a ball
-const CUT_LATE := 0.12      # seconds behind the ball he may look to be and still try for it
-const REACH_TIME := 0.2     # he gets his hands up this long before the ball arrives
-const NEAR_PATH := 2.0      # a ball that will pass this close is coming his way
+static var JAR_LOOSE := {FC.CATCH_NONE: 0.18, FC.CATCH_AGGRESSIVE: 0.22, FC.CATCH_RAC: 0.32, FC.CATCH_POSSESSION: 0.05}
+static var JAR_PLAIN := 0.35    # the share of that for an ordinary tackle
+static var CUT_REACH := 0.45  # how far from its path a defender can plan to take a ball
+static var CUT_LATE := 0.12  # seconds behind the ball he may look to be and still try for it
+static var REACH_TIME := 0.2  # he gets his hands up this long before the ball arrives
+static var NEAR_PATH := 2.0  # a ball that will pass this close is coming his way
 const CUT_STEP := 0.03      # seconds between the points on its path he considers
-const IN_HAND := 0.15       # a ball this fresh is still at the line: nobody can play it yet
-const CONTESTED_INT := 0.4  # share of a clean interception chance when the receiver is there too
-const CONTESTED_DEFLECT := 0.5
-const FIRST_BY := 0.25      # how much nearer a defender must be to beat the receiver to a landing ball
+static var IN_HAND := 0.15  # a ball this fresh is still at the line: nobody can play it yet
+static var CONTESTED_INT := 0.4  # share of a clean interception chance when the receiver is there too
+static var CONTESTED_DEFLECT := 0.5
+static var FIRST_BY := 0.25  # how much nearer a defender must be to beat the receiver to a landing ball
 ## Ball skills: what a defender does with a pass he gets to. An ordinary
 ## defensive back's rating, and what each point above or below it adds to his
 ## chance of catching one and of getting a hand on one.
-const BALL_PAR := 74.0
-const BALL_INT := 0.008
-const BALL_DEFLECT := 0.004
-const IN_FLIGHT_INT := 0.44     # an ordinary defensive back holds a ball that comes straight to him this often,
-const IN_FLIGHT_DEFLECT := 0.36 # and knocks it down this often when he does not
-const SWAT := 0.75              # a person's swat at one he has got to: how often it comes off
-const SWAT_CONTESTED := 0.6     # and with the receiver there too
-const FIRST_INT := 0.39         # first to a ball coming down beside the receiver: how often he catches it,
-const FIRST_ALONE := 0.5        # with nobody else near it,
-const FIRST_DEFLECT := 0.40     # and how often he knocks it away
-const DROPPED_INT := 0.26       # one the receiver could not hold: how often the man on him comes up with it
+static var BALL_PAR := 74.0
+static var BALL_INT := 0.008
+static var BALL_DEFLECT := 0.004
+static var IN_FLIGHT_INT := 0.44  # an ordinary defensive back holds a ball that comes straight to him this often,
+static var IN_FLIGHT_DEFLECT := 0.36 # and knocks it down this often when he does not
+static var SWAT := 0.75         # a person's swat at one he has got to: how often it comes off
+static var SWAT_CONTESTED := 0.6  # and with the receiver there too
+static var FIRST_INT := 0.39    # first to a ball coming down beside the receiver: how often he catches it,
+static var FIRST_ALONE := 0.5   # with nobody else near it,
+static var FIRST_DEFLECT := 0.40  # and how often he knocks it away
+static var DROPPED_INT := 0.26  # one the receiver could not hold: how often the man on him comes up with it
 ## A hit on a man still putting the ball away. Hitting counts for most of it
 ## and how well he was covered for the rest; an ordinary defensive back's mix
 ## of the two, and what each point either side of it is worth.
-const JAR_HIT := 0.6
-const JAR_PAR := 74.0
-const JAR_STEP := 0.035
+static var JAR_HIT := 0.6
+static var JAR_PAR := 74.0
+static var JAR_STEP := 0.035
 
 
 ## Where the ball is put. One that is high goes over a man between the passer
 ## and the receiver, and one that is low is out of reach of a man on the far
 ## side of him. Put the wrong way it is easier for him than one at the chest.
-const PLACED_BEST := 0.12       # what a defender's play on it is worth when it is put where he is not,
-const PLACED_WORST := 2.6       # and when it is put where he is
-const PLACED_TIGHT := 0.5       # yards: nobody can throw it past a man this close to him,
-const PLACED_ROOM := 1.1        # and it takes this much to do it as well as it can be done
-const PLACED_COST := 0.05       # a receiver holds on to fewer of them
+static var PLACED_BEST := 0.12  # what a defender's play on it is worth when it is put where he is not,
+static var PLACED_WORST := 2.6  # and when it is put where he is
+static var PLACED_TIGHT := 0.5  # yards: nobody can throw it past a man this close to him,
+static var PLACED_ROOM := 1.1   # and it takes this much to do it as well as it can be done
+static var PLACED_COST := 0.05  # a receiver holds on to fewer of them
 
 
 ## The share of his play on the ball that is left to a defender at `d_pos`,
@@ -316,10 +316,10 @@ static func hit_factor(d: Player) -> float:
 ## perfect press, some for a good one, and nothing for one that was early or
 ## late. Holding the button from the throw on is early: it is worth what it
 ## always was.
-const TIMED_INT := 0.35      # that share more picks,
-const TIMED_SWAT := 0.12     # this much more of a chance to knock it down
-const TIMED_LEAP := 8.5      # yards a second he can change his way by as he leaves the ground,
-const TIMED_HIT := 0.6       # and that share more balls hit loose
+static var TIMED_INT := 0.35  # that share more picks,
+static var TIMED_SWAT := 0.12  # this much more of a chance to knock it down
+static var TIMED_LEAP := 8.5  # yards a second he can change his way by as he leaves the ground,
+static var TIMED_HIT := 0.6  # and that share more balls hit loose
 
 static func timed(d: Player) -> float:
 	match d.ball_timing:

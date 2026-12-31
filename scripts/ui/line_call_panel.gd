@@ -6,9 +6,11 @@ extends Control
 ## over the defender to read, until it is settled who has the ball.
 
 const NOTE_TIME := 2.5
-const GOLD := Color(1.0, 0.86, 0.3)
-const RED := Color(1.0, 0.45, 0.38)
-const SOFT := Color(0.80, 0.84, 0.92)
+const GOLD := Look.GOLD
+const RED := Look.BAD
+const SOFT := Look.SOFT
+
+var _back := Look.panel(0.90)
 const W := 470.0
 
 var game: FootballMatch
@@ -50,7 +52,7 @@ func _draw() -> void:
 	elif who.label == "P2":
 		x = size.x - W - 16.0
 	var y := 92.0
-	draw_rect(Rect2(x, y, W, rows * 26.0 + 14.0), Color(0.04, 0.06, 0.10, 0.86))
+	draw_style_box(_back, Rect2(x, y, W, rows * 26.0 + 14.0))
 	y += 24.0
 	_text("Protection: %s" % PassProtection.LABELS[game.protection.call_id], x, y, 17, Color.WHITE)
 	if noted:

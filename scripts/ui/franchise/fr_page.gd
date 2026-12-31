@@ -65,6 +65,31 @@ func touch() -> void:
 	screen.changed()
 
 
+## A box for the name of a conference or a division (`holder`).
+func name_box(parent: Node, holder: Dictionary, key: String, off: bool = false, renamed: Callable = Callable()) -> void:
+	var e := LineEdit.new()
+	e.text = holder["name"]
+	e.max_length = 40
+	e.editable = not off
+	e.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	e.set_meta("key", key)
+	e.text_changed.connect(func(text: String) -> void:
+		holder["name"] = text.strip_edges() if text.strip_edges() != "" else "?"
+		if renamed.is_valid():
+			renamed.call()
+		screen.changed_quietly())
+	parent.add_child(e)
+
+
+## The number of divisions in the league's only conference, to step or type.
+func division_count(parent: Node) -> void:
+	var now: int = (fr.rules.conferences[0]["divisions"] as Array).size()
+	# More divisions than teams would leave some empty; "+" is not held to that.
+	FrUI.number_stepper(parent, "Divisions", now, 1, maxi(fr.teams.size(), now + 1), func(n: int) -> void:
+		fr.rules.set_division_count(0, n)
+		touch(), "divisions", 74.0, 64.0)
+
+
 func team_label(id: int) -> String:
 	var t := fr.team(id)
 	return "?" if t == null else t.full_name()

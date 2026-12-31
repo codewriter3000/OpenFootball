@@ -22,6 +22,7 @@ const MAX_CALL := 200            # and the longest id one may have, in bytes
 const PAD := 1
 const CALL := 2
 const FLIPPED := 4
+const CHEW := 8
 
 static var _bits := {}
 
@@ -32,6 +33,7 @@ var rs := Vector2i.ZERO
 var pad := false                 # he is on a gamepad
 var play := ""                   # the id of the play or the defense he has called
 var flipped := false             # and whether he wants it the other way round
+var chew := false                # and whether he is chewing the clock
 
 
 static func bit(action: String) -> int:
@@ -67,7 +69,7 @@ func to_bytes() -> PackedByteArray:
 	var id := play.to_utf8_buffer()
 	var b := PackedByteArray()
 	b.resize(SIZE)
-	b[0] = (PAD if pad else 0) | (CALL if play != "" else 0) | (FLIPPED if flipped else 0)
+	b[0] = (PAD if pad else 0) | (CALL if play != "" else 0) | (FLIPPED if flipped else 0) | (CHEW if chew else 0)
 	b.encode_u32(1, held)
 	b.encode_u32(5, pressed)
 	b.encode_s8(9, move.x)
@@ -89,6 +91,7 @@ static func from_bytes(b: PackedByteArray, at: int = 0) -> NetFrame:
 		return null
 	f.pad = flags & PAD != 0
 	f.flipped = flags & FLIPPED != 0
+	f.chew = flags & CHEW != 0
 	f.held = b.decode_u32(at + 1)
 	f.pressed = b.decode_u32(at + 5)
 	f.move = Vector2i(b.decode_s8(at + 9), b.decode_s8(at + 10))

@@ -24,11 +24,11 @@ const FLIP := {
 	"half_left": "half_right", "half_right": "half_left",
 }
 
-const SHOWN_DEPTH := 3.5         # a rusher this close to the line is no surprise
-const SEE_BLITZ := 0.25          # seconds to see that anybody deeper is coming
-const UNBLOCKED := 100.0         # cost of leaving a man who has to be blocked
-const LINE_FIRST := 8.0          # cost of using the back on a man at all
-const REACH := 9.0               # nobody goes further than this for a rusher
+static var SHOWN_DEPTH := 3.5    # a rusher this close to the line is no surprise
+static var SEE_BLITZ := 0.25     # seconds to see that anybody deeper is coming
+static var UNBLOCKED := 100.0    # cost of leaving a man who has to be blocked
+static var LINE_FIRST := 8.0     # cost of using the back on a man at all
+static var REACH := 9.0          # nobody goes further than this for a rusher
 const SLIDE_STEP := 0.7          # half the space between two linemen
 
 var call_id := "man"

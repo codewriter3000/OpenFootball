@@ -44,37 +44,37 @@ const KIND_NAMES := ["gap", "two_gap", "force", "fold", "cutback", "bcr", "alley
 const TAKE_NAMES := ["spill", "box", "dent"]
 const TAKE_BY_NAME := {"dent": Take.DENT, "spill": Take.SPILL, "box": Take.BOX}
 
-const FIT_BOX_DEPTH := 6.5       # no deeper than this,
-const FIT_BOX_PAD := 2.0         # and no further outside the offense's end man than this, he is in the box
-const LINE_PAD := 3.5            # a man up on the ball this far outside the end man is still part of the front
-const DEEP_FROM := 9.0           # deeper than this he is a deep man
-const WIDE_OVER := 3.0           # less than this far inside the widest receiver, he is out over him
-const WIDE_DEPTH := 10.5         # and no deeper than this
-const SQUAT_DEPTH := 6.5         # a man out wide no deeper than this, with a short zone, is up to stop the run
-const QUARTERS_DEPTH := 14.0     # a safety with a deep quarter no deeper than this still comes up to be the force
-const MIDDLE := 1.0              # a man behind the front this close to the ball belongs to neither side
-const INTERIOR_X := 3.6          # the line from tackle to tackle
-const OVER_CENTER := 0.35        # this close to the ball a man is head up on the center
-const STRENGTH_MIN_X := 2.8      # a receiver counts toward a side only outside the tackles
-const LEAN_MIN := 0.5            # how far the front has to lean to say which way it is set
-const D_GAP_OUT := 0.9           # the D gap is this far outside the tight end
-const ALLEY_REACH := 9.0         # a safety this near an open gap comes down to fill it
-const FOLD_REACH := 6.0          # a man with no gap of his own falls back into one this near
-const FORCE_REACH := 6.0         # a force man this near the outside gap closes it himself
-const FOLD_BACK_REACH := 9.0     # and falls back into an open gap this near when the run goes away
-const FLOW_REACH := 4.5          # a man who goes where the back goes gets to a gap this far along the line
+static var FIT_BOX_DEPTH := 6.5  # no deeper than this,
+static var FIT_BOX_PAD := 2.0    # and no further outside the offense's end man than this, he is in the box
+static var LINE_PAD := 3.5       # a man up on the ball this far outside the end man is still part of the front
+static var DEEP_FROM := 9.0      # deeper than this he is a deep man
+static var WIDE_OVER := 3.0      # less than this far inside the widest receiver, he is out over him
+static var WIDE_DEPTH := 10.5    # and no deeper than this
+static var SQUAT_DEPTH := 6.5    # a man out wide no deeper than this, with a short zone, is up to stop the run
+static var QUARTERS_DEPTH := 14.0  # a safety with a deep quarter no deeper than this still comes up to be the force
+static var MIDDLE := 1.0         # a man behind the front this close to the ball belongs to neither side
+static var INTERIOR_X := 3.6     # the line from tackle to tackle
+static var OVER_CENTER := 0.35   # this close to the ball a man is head up on the center
+static var STRENGTH_MIN_X := 2.8  # a receiver counts toward a side only outside the tackles
+static var LEAN_MIN := 0.5       # how far the front has to lean to say which way it is set
+static var D_GAP_OUT := 0.9      # the D gap is this far outside the tight end
+static var ALLEY_REACH := 9.0    # a safety this near an open gap comes down to fill it
+static var FOLD_REACH := 6.0     # a man with no gap of his own falls back into one this near
+static var FORCE_REACH := 6.0    # a force man this near the outside gap closes it himself
+static var FOLD_BACK_REACH := 9.0  # and falls back into an open gap this near when the run goes away
+static var FLOW_REACH := 4.5     # a man who goes where the back goes gets to a gap this far along the line
 ## What it costs to leave a gap with nobody in it, when there are not enough
 ## men in the box to go round: the nearer the ball the worse, and worse on the
 ## strong side, where most runs go. OPEN_COST is so much more than any walk to
 ## a gap that no gap is left open while a man is free to take it.
-const OPEN_COST := 20.0
-const LETTER_COST := {1: 3.0, 2: 2.5, 3: 1.5, 4: 0.5}
-const STRONG_COST := 2.5
-const SHARE_COST := 1.0          # a gap a lineman playing two already has: only a man right behind it takes it
-const HINT := 0.05               # how much nearer the gap his technique is named for counts as
-const SENT := 0.5                # and the gap a man who comes if his back stays in is sent through
-const BACK_COST := 0.25          # a man covering the back is the last to be given a gap of two as near,
-const CROSS_COST := 4.0          # and nobody is sent across the path of a teammate who is coming
+static var OPEN_COST := 20.0
+static var LETTER_COST := {1: 3.0, 2: 2.5, 3: 1.5, 4: 0.5}
+static var STRONG_COST := 2.5
+static var SHARE_COST := 1.0     # a gap a lineman playing two already has: only a man right behind it takes it
+static var HINT := 0.05          # how much nearer the gap his technique is named for counts as
+static var SENT := 0.5           # and the gap a man who comes if his back stays in is sent through
+static var BACK_COST := 0.25     # a man covering the back is the last to be given a gap of two as near,
+static var CROSS_COST := 4.0     # and nobody is sent across the path of a teammate who is coming
 
 const TEMPLATE := {
 	"kind": Kind.NONE, "gap": 0, "gap2": 0, "side": 0, "take": Take.DENT,

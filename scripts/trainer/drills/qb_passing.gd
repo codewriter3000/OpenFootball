@@ -24,7 +24,6 @@ const RUNS_ON := 1.1                 # when a route with no break in it is as go
 const TIGHT := [0.9, 0.9, 0.8]       # yards off his man that the other one plays
 const CUSHION := [[4.0, 6.0], [2.5, 4.0], [1.5, 3.0]]  # how far off the defenders line up, between these
 const LUCKY := 40.0                  # points for one that got through to the man who was covered
-const CATCHABLE := CatchResolver.REACH
 
 var band := 0
 var route := ""
@@ -272,7 +271,7 @@ func _graded(g: DrillMatch, how: String) -> DrillRep:
 	var touched: bool = st.size() > 0 and g.defense.any(func(d: Player) -> bool: return st.has(d) and d.grab.result == "deflect")
 	if touched:
 		return DrillRep.loss(10.0 * near, "BROKEN UP", because if poor else "Tight window: he got a hand to it", stats)
-	if _miss <= CATCHABLE:
+	if _miss <= CatchResolver.REACH:
 		return DrillRep.loss(15.0 * near + choice * 0.5, "INCOMPLETE", "%.1f yards off him, with a man on him" % _miss if not g.defense.is_empty() else "%.1f yards off him" % _miss, stats)
 	return DrillRep.loss(0, "OFF TARGET", "%.1f yards from him: let him make his break, and set your feet" % _miss, stats)
 

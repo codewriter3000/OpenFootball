@@ -69,16 +69,18 @@ static func candidates(role: String, players: Array) -> Array:
 ## Rebuilds the whole chart with the best man in every place.
 func auto(players: Array) -> void:
 	var starting := {}
+	var lines := {}                  # role -> who can play there, best first
 	for role: String in ORDER:
 		slots[role] = []
-		for p: PlayerData in candidates(role, players):
+		lines[role] = candidates(role, players)
+		for p: PlayerData in lines[role]:
 			if not starting.has(p.id):
 				starting[p.id] = role
 				slots[role] = [p.id]
 				break
 	# Then the backups: the best of whoever is not starting somewhere.
 	for role: String in ORDER:
-		for p: PlayerData in candidates(role, players):
+		for p: PlayerData in lines[role]:
 			if (slots[role] as Array).size() >= DEPTH:
 				break
 			if not starting.has(p.id):

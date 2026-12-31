@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://dkuar0rc02iy7"
+path="res://.godot/imported/Bird Creek - Afrola.mp3-2b42e669ecc0da8c7cf56d32ec275fd4.mp3str"
+
+[deps]
+
+source_file="res://sfx/Bird Creek - Afrola.mp3"
+dest_files=["res://.godot/imported/Bird Creek - Afrola.mp3-2b42e669ecc0da8c7cf56d32ec275fd4.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

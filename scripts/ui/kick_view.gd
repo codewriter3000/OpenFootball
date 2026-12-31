@@ -12,7 +12,7 @@ const PALE := Color(0.95, 0.80, 0.30)
 const RED := Color(0.95, 0.30, 0.26)
 const SIDE := 44.0               # how far in from the right: the kicker is in the middle
 const ARROW := 21.0              # the wind's, from end to end when it blows as hard as it ever does in a game
-const BACK := Color(0.03, 0.05, 0.09, 0.82)
+const BACK := Color(Look.NAVY, 0.86)
 
 var game: FootballMatch
 var above := 74.0                # how far off the bottom of the screen it sits

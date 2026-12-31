@@ -31,10 +31,11 @@ func build() -> void:
 		"conference": "one per conference, then a championship",
 		"groups": "shared by conferences as set below, then a championship",
 	}
-	FrUI.choice(left, "Brackets", kind_text[kind], func() -> void:
-		r.scope = kinds[(kinds.find(kind) + 1) % kinds.size()]
-		picked = -1
-		touch(), "scope", off or not can_split)
+	if can_split:
+		FrUI.choice(left, "Brackets", kind_text[kind], func() -> void:
+			r.scope = kinds[(kinds.find(kind) + 1) % kinds.size()]
+			picked = -1
+			touch(), "scope", off)
 	if kind == "groups":
 		var groups := r.scopes()
 		for ci in r.conferences.size():

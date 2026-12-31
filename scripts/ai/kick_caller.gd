@@ -4,14 +4,14 @@ extends RefCounted
 ## meter, and how near the middle of it he gets. It presses the same buttons a
 ## person does, and how well is down to the kicker.
 
-const SPREAD_BEST := 0.112       # how far from the middle of the accuracy bar the best kicker stops it, typically,
-const SPREAD_STEP := 0.0052      # and more for each point of accuracy short of 99
-const SPREAD_HARD := 0.8         # and more the quicker the marker goes
-const POWER_SPREAD := 0.022
-const WIND_READ := 0.18          # how far out its guess at the wind may be, as a share of it
-const LEG_ROOM := 0.12           # it hits a try at goal this much harder than it has to
-const RUGBY_KICK := 1.15         # seconds after the snap that a punter on the run kicks it,
-const RUGBY_KEEP := 7.0          # unless nobody is within this many yards of where he is going
+static var SPREAD_BEST := 0.112  # how far from the middle of the accuracy bar the best kicker stops it, typically,
+static var SPREAD_STEP := 0.0052  # and more for each point of accuracy short of 99
+static var SPREAD_HARD := 0.8    # and more the quicker the marker goes
+static var POWER_SPREAD := 0.022
+static var WIND_READ := 0.18     # how far out its guess at the wind may be, as a share of it
+static var LEG_ROOM := 0.12      # it hits a try at goal this much harder than it has to
+static var RUGBY_KICK := 1.15    # seconds after the snap that a punter on the run kicks it,
+static var RUGBY_KEEP := 7.0     # unless nobody is within this many yards of where he is going
 
 var rng: RandomNumberGenerator
 var power := 0.9

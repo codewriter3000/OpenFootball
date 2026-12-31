@@ -10,14 +10,14 @@ const BAR_HEIGHT := 3.33
 const POST_THICK := 0.16         # a ball whose middle comes this close to a post or the bar hits it
 const SPOT := 7.0                # a place kick is made this far behind the line
 const FREE_EXTRA := 10.0         # a fair catch kick is made from the line itself: only the end zone is added
-const SHORT := 0.45              # a place kick with no power behind it still has this much of his range
-const LOW := 33.0                # degrees: a place kick hit with everything he has comes out this low,
-const HIGH := 40.0               # and one with little behind it this high
-const PLACE_WIDE := 15.0         # degrees off line for a place kick hit as badly as can be,
-const PUNT_WIDE := 24.0          # a punt
-const OFF_WIDE := 16.0           # and a kickoff
-const SHANK := 0.55              # the share of its length the worst hit loses
-const DROP_RANGE := 0.86         # a drop kick goes this much as far as a place kick
+static var SHORT := 0.45         # a place kick with no power behind it still has this much of his range
+static var LOW := 33.0           # degrees: a place kick hit with everything he has comes out this low,
+static var HIGH := 40.0          # and one with little behind it this high
+static var PLACE_WIDE := 15.0    # degrees off line for a place kick hit as badly as can be,
+static var PUNT_WIDE := 24.0     # a punt
+static var OFF_WIDE := 16.0      # and a kickoff
+static var SHANK := 0.55         # the share of its length the worst hit loses
+static var DROP_RANGE := 0.86    # a drop kick goes this much as far as a place kick
 
 ## Yards from the line of scrimmage a place kick has to travel.
 static func kick_length(ball_on: float, free: bool = false) -> float:
@@ -71,12 +71,12 @@ static func place_kick(k: PlayerData, from: Vector3, yaw: float, power: float, m
 ## What each way of punting is worth: yards from the foot with nothing behind
 ## it and with everything, for a leg of 85 (and more for each point); seconds
 ## in the air at each; and how much of its pace it keeps when it lands.
-const PUNTS := {
+static var PUNTS := {
 	"punt": {"far": [30.0, 62.0], "leg": 0.24, "hang": [3.3, 4.5], "keep": [0.05, 0.6]},
 	"pooch": {"far": [24.0, 50.0], "leg": 0.12, "hang": [3.6, 4.6], "keep": [-0.12, 0.22]},
 	"rugby": {"far": [28.0, 55.0], "leg": 0.20, "hang": [2.6, 3.5], "keep": [0.35, 0.75]},
 }
-const KICKOFFS := {
+static var KICKOFFS := {
 	"deep": {"far": [44.0, 73.0], "leg": 0.36, "hang": [3.2, 4.1], "keep": [0.1, 0.55]},
 	"squib": {"far": [30.0, 46.0], "leg": 0.1, "hang": [1.1, 1.6], "keep": [0.5, 0.75]},
 	"onside": {"far": [3.5, 6.5], "leg": 0.0, "hang": [0.42, 0.55], "keep": [0.6, 0.85]},

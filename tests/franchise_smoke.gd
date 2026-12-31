@@ -81,6 +81,15 @@ func _find(key: String) -> Control:
 	return null
 
 
+## The ids of the teams the Teams page is listing.
+func _listed() -> Array:
+	return fr_ids().filter(func(id: int) -> bool: return _find("team %d" % id).is_visible_in_tree())
+
+
+func fr_ids() -> Array:
+	return Array(screen.fr.team_ids())
+
+
 func _press(key: String) -> bool:
 	var b := _find(key) as Button
 	if b == null or b.disabled:
@@ -116,7 +125,7 @@ func _process(dt: float) -> bool:
 	match stage:
 		0:
 			if menu != null and menu.is_visible_in_tree() and stage_t > 0.2:
-				steps = [KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_DOWN, KEY_ENTER]
+				steps = [KEY_DOWN, KEY_DOWN, KEY_ENTER]
 				_next()
 		1:
 			if stage_t > 0.2:
@@ -131,6 +140,52 @@ func _process(dt: float) -> bool:
 				for i in 4:
 					_press("teams -")
 				_expect(fr.teams.size() == 4, "the team count did not come down to 4 (%d)" % fr.teams.size())
+				# The number can be typed as well; one out of range goes to the nearest limit.
+				for typed: Array in [["40", 40], ["abc", 40], ["9999", LeagueRules.MAX_TEAMS], ["2", LeagueRules.MIN_TEAMS]]:
+					var box := _find("teams") as LineEdit
+					_expect(box != null, "no box for the number of teams")
+					if box != null:
+						box.text = typed[0]
+						box.text_submitted.emit(box.text)
+						_expect(fr.teams.size() == typed[1], "typing %s teams gave %d" % [typed[0], fr.teams.size()])
+						_expect((_find("teams") as LineEdit).text == str(typed[1]), "the box does not show %d after typing %s" % [typed[1], typed[0]])
+				# Finding teams, and conferences made on the same page.
+				_press("arrange")
+				_press("add conf")
+				_expect(fr.rules.conferences.size() == 2, "no conference was added")
+				var named := _find("conference 1") as LineEdit
+				named.text = "Mine"
+				named.text_changed.emit("Mine")
+				_expect(fr.rules.conferences[1]["name"] == "Mine", "the conference was not renamed")
+				_press("here 1 0")
+				_expect(fr.rules.where(fr.teams[0].id) == [1, 0], "the team did not move to the new conference")
+				_press("add div 1")
+				_press("list 1")
+				_expect(_listed() == [fr.teams[0].id], "listing a conference showed %s" % [_listed()])
+				_press("drop conf 1")
+				_expect(fr.rules.conferences.size() == 1 and _listed().size() == 4, "the conference did not go, or its filter stayed")
+				# One conference: divisions alone, as many as wanted.
+				_expect(_find("conference 0") == null and _find("team conference") == null, "a league with one conference still shows its conference")
+				var count := _find("divisions") as LineEdit
+				_expect(count != null, "no box for the number of divisions")
+				if count != null:
+					count.text = "4"
+					count.text_submitted.emit(count.text)
+					_expect(fr.rules.conferences[0]["divisions"].size() == 4, "typing 4 divisions gave %d" % fr.rules.conferences[0]["divisions"].size())
+				_press("add conf")
+				_press("one conf")
+				_expect(fr.rules.single() and fr.rules.conferences[0]["divisions"].size() >= 4, "the conferences were not made one")
+				_press("standard")
+				var search := _find("search") as LineEdit
+				search.text = fr.teams[2].nickname.to_upper()
+				search.text_changed.emit(search.text)
+				_expect(_listed() == [fr.teams[2].id], "searching for %s showed %s" % [search.text, _listed()])
+				search.text_submitted.emit(search.text)
+				_expect((screen.page as PageTeams).sel == 2, "Enter did not pick the team found")
+				_press("show all")
+				_expect(_listed().size() == 4, "Show all did not")
+				_press("team %d" % fr.teams[0].id)
+				_press("arrange")
 				# Rename the first team and recolour it through the page's own controls.
 				var city := _find("Location") as LineEdit
 				_expect(city != null, "no location box")
@@ -140,7 +195,7 @@ func _process(dt: float) -> bool:
 				_press("Primary next")
 				_expect(fr.teams[0].city == "Test Harbor", "typing a location did not change the team")
 				_expect(fr.team_problems().is_empty(), "the edited team has problems: %s" % [fr.team_problems()])
-				_visited = [screen.page_id]
+				_visited = []
 				_next()
 		3:
 			# Round every setup page with the keyboard.
@@ -148,9 +203,10 @@ func _process(dt: float) -> bool:
 				if _visited.size() < screen.tab_ids().size():
 					_tap(KEY_E)
 					stage_t = 0.0
-					_visited.append("?")
+					_visited.append(screen.page_id)
 				else:
 					_expect(screen.page_id == "teams", "E did not go round the setup pages and back (on %s)" % screen.page_id)
+					_expect(_visited == screen.tab_ids(), "E did not stop at every setup page in order: %s" % [_visited])
 					screen.show_page("alignment")
 					_press("balance")
 					screen.show_page("seeding")

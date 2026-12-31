@@ -6,16 +6,16 @@ extends RefCounted
 
 ## Where a runner goes down once the tackle is made. A hit is mostly hitting
 ## and partly tackling, against the runner's power.
-const HIT_SHARE := 0.6
-const FALL_EVEN := 0.5           # yards an even match falls forward,
-const FALL_STEP := 0.07          # and more or less for each point between the two;
-const FALL_WALK := 5.0           # a runner going faster than this (yards a second)
-const FALL_PACE := 0.08          # carries this much further for each yard a second over it,
-const FALL_MEET := 0.06          # and less for each yard a second the tackler came into him at
-const FALL_MOST := 3.0           # the most he falls forward,
-const DRIVEN_BACK := -1.0        # and the furthest he is driven back
-const WRAP_FALL := 0.9           # a wrap-up lets him fall forward this much more,
-const BIG_HIT_FALL := -0.55      # and a man who has left his feet to hit him stops him this much sooner
+static var HIT_SHARE := 0.6
+static var FALL_EVEN := 0.5      # yards an even match falls forward,
+static var FALL_STEP := 0.07     # and more or less for each point between the two;
+static var FALL_WALK := 5.0      # a runner going faster than this (yards a second)
+static var FALL_PACE := 0.08     # carries this much further for each yard a second over it,
+static var FALL_MEET := 0.06     # and less for each yard a second the tackler came into him at
+static var FALL_MOST := 3.0      # the most he falls forward,
+static var DRIVEN_BACK := -1.0   # and the furthest he is driven back
+static var WRAP_FALL := 0.9      # a wrap-up lets him fall forward this much more,
+static var BIG_HIT_FALL := -0.55  # and a man who has left his feet to hit him stops him this much sooner
 
 ## A man with a blocker on him only gets an arm out. What is left of his
 ## tackle when the runner comes by on his side of the block goes from
@@ -23,10 +23,10 @@ const BIG_HIT_FALL := -0.55      # and a man who has left his feet to hit him st
 ## for one who has won the side it did; with the blocker between the two of
 ## them it is ARM_ACROSS. A rusher reaching for a quarterback in the pocket
 ## has ARM_POCKET whatever the run fits say.
-const ARM_WRONG := 0.2
-const ARM_RIGHT := 0.45
-const ARM_ACROSS := 0.1
-const ARM_POCKET := 0.35
+static var ARM_WRONG := 0.2
+static var ARM_RIGHT := 0.45
+static var ARM_ACROSS := 0.1
+static var ARM_POCKET := 0.35
 
 ## Probability that the tackle succeeds.
 ##   in_pocket     carrier is the QB standing behind the line

@@ -4,8 +4,12 @@ extends Control
 ## formation cards, each with a picture of the alignment and how many plays
 ## it holds; picking one shows the plays in it as cards with diagrams. Two
 ## formations may each have a play of the same name, and each card calls its
-## own. The kicks, when they are on offer, come before the formations and are
-## called straight from there.
+## own.
+##
+## On fourth down, and when there is nothing else to call, the kicks come first
+## and are called straight from there. On any other down they are all in one
+## "Special teams" formation after the rest. Taking a knee is a card of its own
+## just before that one.
 ##
 ## It shows offensive plays when the person's team has the ball and defensive
 ## calls when it does not, and remembers for each side of the ball where they
@@ -13,7 +17,11 @@ extends Control
 ##
 ## Move with the stick / arrows / WASD, pick with A / Enter / Space, go back
 ## with B / L or the "‹ Formations" button, step from formation to formation
-## with LB / RB / Q / E, or use the mouse.
+## with LB / RB / Q / E, or use the mouse, whose right button goes back. A
+## direction that is held keeps moving.
+##
+## With the ball, Tab / LT turns chewing the clock on and off: every huddle then
+## runs the play clock down to GameState.CHEW_TO.
 ##
 ## A defense calls second. Its panel says so until the offense has called, and
 ## then says which backs, tight ends and receivers have come on for it.
@@ -37,7 +45,11 @@ const LEVEL_COOL := 0.15         # after the cards change, so one press cannot p
 const BUILD_COOL := 0.25         # after the list is made again: ignores the press that closed the designer
 const CALL_FROM := 0.3           # seconds the screen is up before anything can be picked
 const SETTLE_FRAMES := 2         # new cards take this long to be given their places
+const REPEAT_AFTER := 0.35       # a direction held this long moves the cursor again,
+const REPEAT_EVERY := 0.09       # and then this often
 const BACK := "‹ Formations"
+const SPECIAL_KEY := "special:teams"     # the key of the formation that holds the kicks
+const KNEEL_ID := "special.kneel"
 const ABOUT_MAX := [128, 78]     # characters of a card's description that fit on a line: the whole width, half of it
 ## The presses that move the selection, and which way each goes.
 const MOVES := {
@@ -45,7 +57,7 @@ const MOVES := {
 	"move_down": Vector2i(0, 1), "move_up": Vector2i(0, -1),
 }
 ## Every other press this panel listens for. Only one of them counts in a frame.
-const PRESSES: Array[String] = ["designer", "flip", "confirm", "btn_east", "designer_prev", "designer_next"]
+const PRESSES: Array[String] = ["designer", "flip", "confirm", "btn_east", "designer_prev", "designer_next", "show_art"]
 const UI_MOVES := {"move_right": "ui_right", "move_left": "ui_left", "move_down": "ui_down", "move_up": "ui_up"}
 
 var game: FootballMatch
@@ -58,13 +70,16 @@ var cards: Array[PanelContainer] = []
 var title: Label
 var blurb: Label
 var arts: Array[PlayArt] = []
-## What the cards show, one each. Choosing a formation: the kicks on offer
-## (PlayData), then the formations (groups, see PlayGroups). Choosing a play:
+## What the cards show, one each. Choosing a formation: the kicks (PlayData) if
+## they go first, the formations (groups, see PlayGroups), the knee (PlayData)
+## and the kicks as a formation if they go last. Choosing a play:
 ## the PlayData or DefPlayData of the formation that is open.
 var _items: Array = []
 var _pictures: Array = []        # a formation card's alignment as a play with no jobs, else null
 var _groups: Array[Dictionary] = []
-var _kicks: Array = []           # PlayData, or DefPlayData for the defense
+var _kicks: Array = []           # the ones that go first: PlayData, or DefPlayData for the defense
+var _knee: Array = []            # the quarterback's kneel, when he can
+var _knelt_in: Drive = null      # the drive it was last called in
 var _defense := false
 var flipped := false             # the plays are shown, and called, the other way round
 ## Where this person is on each side of the ball: [offense, defense].
@@ -74,6 +89,9 @@ var _card: Array[String] = ["", ""]          # the card the cursor is on while c
 var _at: Array[Dictionary] = [{}, {}]        # formation key -> the id of the play the cursor was last on in it
 var _seen: Array[String] = ["-", "-"]        # the kicks on offer when the cards were last laid out
 var _flip_button: Button
+var _chew_button: Button
+var _held := ""                  # the direction being held
+var _held_for := 0.0             # seconds until it moves the cursor again
 var _signature := ""
 var _grid: GridContainer
 var _scroll: ScrollContainer
@@ -124,6 +142,7 @@ func _prefix() -> String:
 
 
 func build() -> void:
+	Look.apply()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -149,13 +168,11 @@ func build() -> void:
 			panel.anchor_right = 1.0
 			panel.offset_left = 6
 			panel.offset_right = -12
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.04, 0.06, 0.10, 0.90)
-	sb.set_corner_radius_all(10)
-	sb.set_content_margin_all(14)
-	sb.border_color = who.tint if who != null and where != Where.CENTRE else Color(1, 1, 1, 0.12)
+	var sb := Look.panel(0.93, 14)
+	sb.border_color = who.tint if who != null and where != Where.CENTRE else Look.LINE
 	sb.set_border_width_all(2 if where != Where.CENTRE else 1)
 	panel.add_theme_stylebox_override("panel", sb)
+	panel.gui_input.connect(_on_panel_input)
 	add_child(panel)
 
 	var vb := VBoxContainer.new()
@@ -163,7 +180,8 @@ func build() -> void:
 	panel.add_child(vb)
 
 	title = Label.new()
-	title.add_theme_font_size_override("font_size", 22 if where == Where.CENTRE else 18)
+	title.add_theme_font_size_override("font_size", 22 if where == Where.CENTRE else 17)
+	title.add_theme_font_override("font", Look.display)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.clip_text = true
 	var head := HBoxContainer.new()
@@ -172,6 +190,11 @@ func build() -> void:
 	_flip_button.focus_mode = Control.FOCUS_NONE
 	_flip_button.pressed.connect(flip)
 	head.add_child(_flip_button)
+	_chew_button = Button.new()
+	_chew_button.focus_mode = Control.FOCUS_NONE
+	_chew_button.pressed.connect(chew)
+	if where == Where.CENTRE:
+		head.add_child(_chew_button)
 	_designer_button = Button.new()
 	_designer_button.focus_mode = Control.FOCUS_NONE      # Enter and Space call plays here
 	_designer_button.pressed.connect(func() -> void: designer_requested.emit(_defense))
@@ -184,8 +207,8 @@ func build() -> void:
 	_look.custom_minimum_size.y = LOOK_HEIGHT
 	_look.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var lsb := StyleBoxFlat.new()
-	lsb.bg_color = Color(0.13, 0.17, 0.26)
-	lsb.set_corner_radius_all(5)
+	lsb.bg_color = Look.RAISED
+	lsb.set_corner_radius_all(4)
 	lsb.content_margin_left = 10
 	lsb.content_margin_right = 10
 	_look.add_theme_stylebox_override("normal", lsb)
@@ -206,7 +229,8 @@ func build() -> void:
 	_ready_label = Label.new()
 	_ready_label.text = "READY"
 	_ready_label.add_theme_font_size_override("font_size", 44)
-	_ready_label.add_theme_color_override("font_color", Color(0.55, 0.95, 0.60))
+	_ready_label.add_theme_font_override("font", Look.display)
+	_ready_label.add_theme_color_override("font_color", Look.GOOD)
 	_ready_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_ready_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_ready_label.custom_minimum_size.y = ROWS_HEIGHT
@@ -214,19 +238,19 @@ func build() -> void:
 	vb.add_child(_ready_label)
 
 	_sb_normal = StyleBoxFlat.new()
-	_sb_normal.bg_color = Color(0.10, 0.12, 0.17)
-	_sb_normal.set_corner_radius_all(6)
+	_sb_normal.bg_color = Look.RAISED
+	_sb_normal.set_corner_radius_all(4)
 	_sb_normal.set_border_width_all(3)
-	_sb_normal.border_color = Color(1, 1, 1, 0.10)
+	_sb_normal.border_color = Look.LINE
 	_sb_normal.set_content_margin_all(6)
 	_sb_selected = _sb_normal.duplicate()
 	# In a two-player game each person's cursor is in their own colour.
-	_sb_selected.border_color = who.tint if who != null and where != Where.CENTRE else Color(1.0, 0.85, 0.2)
-	_sb_selected.bg_color = Color(0.16, 0.19, 0.27)
+	_sb_selected.border_color = who.tint if who != null and where != Where.CENTRE else Look.CRIMSON
+	_sb_selected.bg_color = Look.RAISED.lightened(0.10)
 
 	blurb = Label.new()
 	blurb.add_theme_font_size_override("font_size", 15)
-	blurb.add_theme_color_override("font_color", Color(0.80, 0.84, 0.92))
+	blurb.add_theme_color_override("font_color", Look.SOFT)
 	blurb.clip_text = true
 	vb.add_child(blurb)
 	rebuild()
@@ -248,8 +272,8 @@ func _build_crumb(vb: VBoxContainer) -> void:
 	_crumb.add_theme_font_size_override("font_size", 14)
 	for state: String in ["normal", "hover", "pressed", "disabled"]:
 		var csb := StyleBoxFlat.new()
-		csb.bg_color = Color(0.20, 0.25, 0.36) if state in ["hover", "pressed"] else Color(0.12, 0.15, 0.22)
-		csb.set_corner_radius_all(5)
+		csb.bg_color = Look.LINE if state in ["hover", "pressed"] else Look.RAISED
+		csb.set_corner_radius_all(4)
 		csb.content_margin_left = 8
 		csb.content_margin_right = 8
 		csb.content_margin_top = 1
@@ -259,14 +283,17 @@ func _build_crumb(vb: VBoxContainer) -> void:
 	_crumb_row.add_child(_crumb)
 	_trail = Label.new()
 	_trail.add_theme_font_size_override("font_size", 15)
-	_trail.add_theme_color_override("font_color", Color(0.86, 0.89, 0.95))
+	_trail.add_theme_font_override("font", Look.strong)
+	_trail.add_theme_color_override("font_color", Look.WHITE)
 	_trail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_trail.clip_text = true
 	_trail.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_crumb_row.add_child(_trail)
+	if where != Where.CENTRE:
+		_crumb_row.add_child(_chew_button)     # half a screen has no room for it beside the title
 	_keys = Label.new()
 	_keys.add_theme_font_size_override("font_size", 15)
-	_keys.add_theme_color_override("font_color", Color(0.80, 0.84, 0.92))
+	_keys.add_theme_color_override("font_color", Look.SOFT)
 	_keys.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_keys.visible = where == Where.CENTRE      # half a screen has them under the cards instead
 	_crumb_row.add_child(_keys)
@@ -277,9 +304,13 @@ func on_defense() -> bool:
 	return who != null and game.def_input == who and game.input != who
 
 
-## The kicks that can be called from this panel at the moment. They go first
-## when they are on offer: on a try the extra point is the usual choice, and
-## on fourth down they should not be hidden.
+## Whether the kicks are cards of their own at the top: on a try the extra point
+## is the usual choice, and on fourth down they should not be hidden.
+func kicks_first() -> bool:
+	return game.only_kicks() or (game.drive != null and (game.drive.is_try or game.drive.down == 4))
+
+
+## The kicks that can be called from this panel at the moment.
 func _offered() -> Array:
 	var out: Array = []
 	if on_defense():
@@ -315,19 +346,29 @@ func _grouped() -> Array[Dictionary]:
 		plays.append_array(game.allowed_calls(game.user_def_plays))
 	else:
 		plays.append_array(game.allowed_plays(game.plays))
-	return PlayGroups.build(plays, own, built_in(defense))
+	var out := PlayGroups.build(plays, own, built_in(defense))
+	var kicks := _offered()
+	if not kicks_first() and not kicks.is_empty():
+		out.append({"key": SPECIAL_KEY, "label": "Special teams", "positions": kicks[0].positions, "plays": kicks})
+	return out
+
+
+## The knee, on its own in a list, or an empty one when it cannot be called.
+func _kneels() -> Array:
+	return [game.specials["kneel"]] if not on_defense() and game.can_kneel() else []
 
 
 ## What is special about this down, as far as the panel goes: a try, and the
-## kicks on offer. When it changes, the panel goes back to the formations.
+## kicks that go first. When it changes, the panel goes back to the formations.
 func _situation() -> String:
 	var parts: Array[String] = []
 	if game.drive != null and game.drive.is_try:
 		parts.append("try")
 	if game.tempo == "no_huddle":
 		parts.append("no huddle")
-	for p: Variant in _offered():
-		parts.append(p.id)
+	if kicks_first():
+		for p: Variant in _offered():
+			parts.append(p.id)
 	return ",".join(parts)
 
 
@@ -370,8 +411,9 @@ func _group_index(key: String) -> int:
 func rebuild(select: String = "") -> void:
 	_defense = on_defense()
 	var side := int(_defense)
-	_kicks = _offered()
-	_groups = _grouped()
+	_read_calls()
+	if _card[side] == KNEEL_ID and _knelt_in != game.drive:
+		_card[side] = _group[side]           # it was for the end of another drive
 	var now := _situation()
 	if now != _seen[side]:
 		_seen[side] = now
@@ -386,13 +428,19 @@ func rebuild(select: String = "") -> void:
 	_cool = BUILD_COOL
 
 
+## What can be called at the moment.
+func _read_calls() -> void:
+	_kicks = _offered() if kicks_first() else []
+	_groups = _grouped()
+	_knee = _kneels()
+
+
 ## Opens the panel on a play, a kick or a formation: a PlayData or
 ## DefPlayData, an id, or a formation's key. False, and nothing changes, when
 ## this side of the ball has no such card.
 func go_to(it: Variant) -> bool:
 	_defense = on_defense()
-	_kicks = _offered()
-	_groups = _grouped()
+	_read_calls()
 	if not _point_at(it if it is String else card_id(it)):
 		return false
 	_seen[int(_defense)] = _situation()      # they asked for this card: a new down does not take them off it
@@ -404,7 +452,7 @@ func go_to(it: Variant) -> bool:
 ## Moves this side's place to the card with that id. False when there is none.
 func _point_at(id: String) -> bool:
 	var side := int(_defense)
-	for p: Variant in _kicks:
+	for p: Variant in _kicks + _knee:
 		if p.id == id:
 			_level[side] = Level.FORMATIONS
 			_card[side] = id
@@ -444,6 +492,12 @@ func _lay() -> void:
 	else:
 		_items.append_array(_kicks)
 		_items.append_array(_groups)
+		# The knee goes after the formations, but before the kicks.
+		var last := _items.size()
+		if not _groups.is_empty() and _groups[-1]["key"] == SPECIAL_KEY:
+			last -= 1
+		for p: Variant in _knee:
+			_items.insert(last, p)
 		want = _card[side]
 	_signature = sign_of(_defense, _level[side], _situation(), _groups)
 	selected = 0
@@ -486,7 +540,7 @@ func _lay() -> void:
 		var form_l := Label.new()
 		form_l.text = _tag(it)
 		form_l.add_theme_font_size_override("font_size", 13)
-		form_l.add_theme_color_override("font_color", Color(0.72, 0.76, 0.84))
+		form_l.add_theme_color_override("font_color", Look.DIM)
 		row.add_child(form_l)
 		_grid.add_child(card)
 		cards.append(card)
@@ -543,6 +597,8 @@ func _tag(it: Variant) -> String:
 			return "%d yards" % int(floor(KickResolver.kick_length(game.drive.ball_on, p.free) + 0.5))
 		"pat":
 			return "1 point"
+		"kneel":
+			return "Clock runs"
 		"punt", "kickoff":
 			return "Special teams"
 	if p.unit != "":
@@ -565,6 +621,17 @@ func flip() -> void:
 	flipped = not flipped
 	_shown_spot = Vector2.INF
 	_refresh_art()
+
+
+## Whether this panel has a clock to chew.
+func can_chew() -> bool:
+	return who != null and not _defense and game.rules != null and not game.drive.is_try and not game.drive.is_kickoff
+
+
+## Starts chewing the clock, or stops.
+func chew() -> void:
+	if can_chew() and not _locked():
+		who.set_chew(not who.wants_chew())
 
 
 ## A play as it is shown and will be called.
@@ -669,6 +736,12 @@ func _on_card_input(e: InputEvent, i: int) -> void:
 			_confirm()
 
 
+## The right button anywhere on the panel, cards and all, goes back.
+func _on_panel_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT:
+		_on_crumb()
+
+
 func _on_crumb() -> void:
 	if _mouse_is_mine() and not _locked() and _settled():
 		back()
@@ -722,10 +795,25 @@ func _call() -> void:
 			who.choose_defense(game, _items[selected])
 		else:
 			game.call_defense(_items[selected])
-	elif who != null:
-		who.choose_play(game, _as_shown(_items[selected]))
 	else:
-		game.call_play(_as_shown(_items[selected]))
+		var p := _as_shown(_items[selected])
+		if p.kind == "kneel":
+			_knelt_in = game.drive
+		if who != null:
+			who.choose_play(game, p)
+		else:
+			game.call_play(p)
+	_leave_kicks()
+
+
+## A kick called from the "Special teams" formation is a one-off: the next down
+## opens on the formations, not on the kicks.
+func _leave_kicks() -> void:
+	var side := int(_defense)
+	if _level[side] == Level.PLAYS and _group[side] == SPECIAL_KEY and _locked():
+		_level[side] = Level.FORMATIONS
+		_group[side] = _groups[0]["key"]
+		_card[side] = _group[side]
 
 
 ## Shows the plays of the formation with this key, with the cursor on the one
@@ -788,6 +876,7 @@ static func step(from: int, dx: int, dy: int, n: int, columns: int = COLS) -> in
 ##   designer_next    the next card               the next formation
 ##   btn_east         -                           back to the formations
 ##   flip, designer   turn the plays round; open the play designer
+##   show_art         chews the clock, or stops
 ##
 ## Moving the cursor always works. The rest wait a moment after the cards
 ## change, so the press that opened a formation cannot call a play as well,
@@ -807,6 +896,8 @@ func press(action: String) -> void:
 				designer_requested.emit(_defense)
 		"flip":
 			flip()
+		"show_art":
+			chew()
 		"confirm":
 			_confirm()
 		"btn_east":
@@ -829,10 +920,36 @@ func _pressed(action: String) -> bool:
 	return pre == "" and ui != "" and Input.is_action_just_pressed(ui)
 
 
+func _holding(action: String) -> bool:
+	var pre := _prefix()
+	return Input.is_action_pressed(pre + action) or (pre == "" and Input.is_action_pressed(UI_MOVES[action]))
+
+
+## Moves the cursor for the directions: once for a press, and on and on for one
+## that is held.
+func _move_cursor(dt: float) -> void:
+	for action: String in MOVES:
+		if _pressed(action):
+			press(action)
+			_held = action
+			_held_for = REPEAT_AFTER
+			return
+	if _held == "":
+		return
+	if not _holding(_held):
+		_held = ""
+		return
+	_held_for -= dt
+	if _held_for <= 0.0:
+		_held_for = REPEAT_EVERY
+		press(_held)
+
+
 func _process(dt: float) -> void:
 	# Somebody who plays one side of the ball has nothing to call on the other.
 	visible = game.state == FootballMatch.State.PLAY_CALL and not game.skipping()
 	if not visible:
+		_held = ""
 		if flipped:
 			flipped = false          # each play starts out the way it was drawn
 			_shown_spot = Vector2.INF
@@ -852,9 +969,17 @@ func _process(dt: float) -> void:
 		_shown_style = style         # they have picked up the other device: name its buttons
 		_refresh()
 	_designer_button.visible = human and game.viewer == null      # there is no stopping an online game to draw plays
-	_designer_button.text = "Play designer  (F / Y)" if _prefix() == "" else "Play designer  (%s)" % Glyphs.label("designer", style)
+	var designer := "Play designer" if where == Where.CENTRE else "Designer"      # half a screen has the down and distance to fit as well
+	_designer_button.text = "%s  (%s)" % [designer, "F / Y" if _prefix() == "" else Glyphs.label("designer", style)]
 	_flip_button.visible = human and not _defense
 	_flip_button.text = "%s  (%s)" % ["Flipped" if flipped else "Flip", "T / X" if _prefix() == "" else Glyphs.label("flip", style)]
+	_chew_button.visible = human and can_chew()
+	var chewing := who != null and who.wants_chew()
+	_chew_button.text = "Chew clock: %s  (%s)" % ["ON" if chewing else "off", "Tab / LT" if _prefix() == "" else Glyphs.label("art", style)]
+	if chewing:
+		_chew_button.add_theme_color_override("font_color", Look.GOLD)
+	else:
+		_chew_button.remove_theme_color_override("font_color")
 	_refresh_art()
 	var what := "CHOOSE A DEFENSE" if _defense else "CHOOSE A PLAY"
 	if game.tempo == "no_huddle":
@@ -875,20 +1000,19 @@ func _process(dt: float) -> void:
 	var locked := _locked()
 	_look.visible = _defense
 	_look.text = look()
-	_look.add_theme_color_override("font_color", Color(0.72, 0.77, 0.88) if waiting() else Color(1.0, 0.86, 0.35))
+	_look.add_theme_color_override("font_color", Look.SOFT if waiting() else Look.GOLD)
 	_scroll.visible = not locked
 	_crumb_row.visible = not locked
 	_ready_label.visible = locked
 	blurb.visible = not locked
+	if hushed or locked:
+		_held = ""
 	if hushed:
 		_cool = BUILD_COOL           # nor is the press that closes it for the cards
 		return
 	if locked or not human or cards.is_empty():
 		return
-	for action: String in MOVES:
-		if _pressed(action):
-			press(action)
-			break
+	_move_cursor(dt)
 	for action: String in PRESSES:
 		if _pressed(action):
 			press(action)

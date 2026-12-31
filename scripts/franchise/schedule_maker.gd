@@ -14,6 +14,10 @@ extends RefCounted
 
 const TRIES_PER_LENGTH := 30
 
+## Leagues above this size are scheduled by the _large functions, which never
+## look at every pair of teams.
+const LARGE := 32
+
 
 ## {"weeks": Array of Array of games, "notes": what could not be honoured}.
 static func build(rules: LeagueRules, rng: RandomNumberGenerator) -> Dictionary:
@@ -22,8 +26,12 @@ static func build(rules: LeagueRules, rng: RandomNumberGenerator) -> Dictionary:
 	var notes: Array[String] = []
 	if n < 2:
 		return {"weeks": [], "notes": notes}
-	var need := _targets(rules, ids, rng, notes)
-	var rounds := _deal(need, n, rules.byes, rng)
+	var rounds: Array
+	if n > LARGE:
+		var edges := _targets_large(rules, ids, rng, notes)
+		rounds = _deal_large(edges, n, maxi(rules.byes, 0), _weeks_for_groups(edges, rules, ids), rng)
+	else:
+		rounds = _deal(_targets(rules, ids, rng, notes), n, rules.byes, rng)
 	var most := rules.most_games()
 	var tidy := maxi(most, _odd_minimum(n, most)) + maxi(rules.byes, 0)
 	if rounds.size() > tidy:
@@ -96,7 +104,7 @@ static func _targets(rules: LeagueRules, ids: Array[int], rng: RandomNumberGener
 		row[pick] -= 1
 		trimmed = true
 	if trimmed:
-		notes.append("Not every division and conference game that was asked for fits into the number of games, so some were left out.")
+		notes.append("Not every meeting that was asked for fits into the number of games, so some were left out.")
 	# Too few: add opponents. Teams from other conferences come first, for as
 	# long as both sides may still play outside; then the team's own conference.
 	var stuck := {}
@@ -391,6 +399,363 @@ static func _deal_anyhow(need_in: Array, n: int, rng: RandomNumberGenerator) -> 
 			left[b] -= 1
 		weeks.append(pairs)
 	return weeks
+
+
+# ------------------------------------------------------------ large leagues
+
+## What _targets() does, for a large league: the meetings, as [i, j] pairs of
+## team indices. Games the season has no room for are never handed out, rather
+## than handed out and trimmed: division rivals come first, then the rest of
+## the conference, then whoever is short is topped up.
+static func _targets_large(rules: LeagueRules, ids: Array[int], rng: RandomNumberGenerator, notes: Array[String]) -> Array:
+	var n := ids.size()
+	var places := rules.places()
+	var alone := rules.conferences.size() < 2
+	var at: Array = []
+	var goal: Array[int] = []
+	var cap: Array[int] = []
+	var exact: Array[bool] = []
+	var outside: Array[int] = []
+	var need: Array = []             # need[i] = {j: meetings}
+	var row: Array[int] = []
+	var by_conf := {}                # conference -> team indices
+	var by_div := {}                 # [conference, division] -> team indices
+	for i in n:
+		var place: Array = places[ids[i]]
+		at.append(place)
+		var s := rules.sched(place[0])
+		var asked := int(s["outside_games"])
+		goal.append(maxi(int(s["games"]), 0))
+		cap.append(0 if alone else (goal[i] if asked < 0 else mini(asked, goal[i])))
+		exact.append(asked > 0 and not alone)
+		outside.append(0)
+		need.append({})
+		row.append(0)
+		if not by_conf.has(place[0]):
+			by_conf[place[0]] = []
+		(by_conf[place[0]] as Array).append(i)
+		if not by_div.has(place):
+			by_div[place] = []
+		(by_div[place] as Array).append(i)
+	var trimmed := false
+	for place: Array in by_div:
+		if _ring(by_div[place], int(rules.sched(place[0])["division_games"]), false, need, row, outside, at, goal, rng):
+			trimmed = true
+	for ci: int in by_conf:
+		if _ring(by_conf[ci], int(rules.sched(ci)["conference_games"]), true, need, row, outside, at, goal, rng):
+			trimmed = true
+	if trimmed:
+		notes.append("Not every meeting that was asked for fits into the number of games, so some were left out.")
+
+	# Too few: add opponents, the teams that are most short first.
+	var open: Array[int] = []        # everybody who is short
+	var spot := {}                   # team index -> its place in `open`
+	var most := 0
+	for i in n:
+		if row[i] < goal[i]:
+			spot[i] = open.size()
+			open.append(i)
+			most = maxi(most, goal[i] - row[i])
+	var close := func(i: int) -> void:
+		if row[i] < goal[i] or not spot.has(i):
+			return
+		var last: int = open.back()
+		open[spot[i]] = last
+		spot[last] = spot[i]
+		open.pop_back()
+		spot.erase(i)
+	var stuck: Array[int] = []
+	for level in range(most, 0, -1):
+		var turn: Array = open.filter(func(i: int) -> bool: return goal[i] - row[i] == level)
+		_shuffle(turn, rng)
+		for i: int in turn:
+			while spot.has(i) and goal[i] - row[i] >= level:
+				var few: Array[int] = []
+				for k in mini(24, open.size()):
+					few.append(open[rng.randi_range(0, open.size() - 1)])
+				var j := _opponent(i, few, need, row, outside, at, goal, cap, exact, rng)
+				# A handful is enough to choose from, unless what it turned up
+				# is second best: a rematch, or somebody from the same
+				# conference.
+				if j < 0 or need[i].has(j) or (at[i][0] == at[j][0] and outside[i] < cap[i]):
+					j = _opponent(i, open, need, row, outside, at, goal, cap, exact, rng)
+				if j >= 0:
+					_meet_large(need, row, outside, at, i, j, 1)
+					close.call(i)
+					close.call(j)
+				elif goal[i] - row[i] >= 2 and _break_up(i, need, row, outside, at, cap, rng):
+					close.call(i)
+				else:
+					# Nobody can be found for this one.
+					stuck.append(i)
+					break
+	stuck = stuck.filter(func(i: int) -> bool: return row[i] < goal[i])
+	var missing := {}
+	for i: int in stuck:
+		missing[i] = true
+	if missing.size() == 1 and goal[stuck[0]] - row[stuck[0]] == 1:
+		notes.append("With these numbers one team has to play a game fewer than the rest.")
+	elif not missing.is_empty():
+		notes.append("With these numbers %d teams play fewer games than was asked for." % missing.size())
+	for ci: int in by_conf:
+		var wanted := int(rules.sched(ci)["outside_games"])
+		var fewest := wanted
+		for i: int in by_conf[ci]:
+			if exact[i]:
+				fewest = mini(fewest, outside[i])
+		if fewest < mini(wanted, int(rules.sched(ci)["games"])):
+			notes.append("%s: not all of its %d games against other conferences could be arranged, because the other conferences have too few to give. The rest are played inside the conference." % [
+				rules.conferences[ci]["name"], wanted])
+	var edges: Array = []
+	for i in n:
+		for j: int in need[i]:
+			if j > i:
+				for k in int(need[i][j]):
+					edges.append([i, j])
+	return edges
+
+
+## Lets every two teams of a group meet `times` times, as far as they have
+## games left. The group stands in a ring, and everybody plays the teams one
+## place away, then two, and so on, so that all of them run out together.
+## `apart` leaves out teams of the same division. True if games were left out.
+static func _ring(group: Array, times: int, apart: bool, need: Array, row: Array[int], outside: Array[int], at: Array, goal: Array[int], rng: RandomNumberGenerator) -> bool:
+	var ring := group.duplicate()
+	_shuffle(ring, rng)
+	var size := ring.size()
+	var short := false
+	for time in times:
+		for apart_by in range(1, size / 2 + 1):
+			var pairs := size / 2 if apart_by * 2 == size else size
+			var any := false
+			for k in pairs:
+				var i: int = ring[k]
+				var j: int = ring[(k + apart_by) % size]
+				if apart and at[i][1] == at[j][1]:
+					continue
+				if row[i] < goal[i] and row[j] < goal[j]:
+					_meet_large(need, row, outside, at, i, j, 1)
+					any = true
+				else:
+					short = true
+			if short and not any and ring.all(func(i: int) -> bool: return row[i] >= goal[i]):
+				return true
+	return short
+
+
+## Who of `from` team `i` should play next, or -1.
+static func _opponent(i: int, from: Array[int], need: Array, row: Array[int], outside: Array[int], at: Array, goal: Array[int], cap: Array[int], exact: Array[bool], rng: RandomNumberGenerator) -> int:
+	var pick := -1
+	var pick_key := 0.0
+	for j: int in from:
+		if j == i or row[j] >= goal[j]:
+			continue
+		var tier := 0.0
+		if at[i][0] == at[j][0]:
+			tier = 2.0 if at[i][1] == at[j][1] else 1.0
+		elif outside[i] >= cap[i] or outside[j] >= cap[j]:
+			continue
+		elif exact[i] or exact[j]:
+			tier = -1000.0           # games outside that were asked for by number
+		var key := float(need[i].get(j, 0)) * 10.0 + tier + rng.randf() * 0.5
+		if pick < 0 or key < pick_key:
+			pick_key = key
+			pick = j
+	return pick
+
+
+## Two games short and nobody else is: breaks up a pair and plays them both.
+static func _break_up(i: int, need: Array, row: Array[int], outside: Array[int], at: Array, cap: Array[int], rng: RandomNumberGenerator) -> bool:
+	var order: Array = range(need.size())
+	_shuffle(order, rng)
+	for rematch: bool in [false, true]:
+		for j: int in order:
+			if j == i or (need[i].has(j) and not rematch):
+				continue
+			for k: int in need[j]:
+				if k == i or (need[i].has(k) and not rematch):
+					continue
+				var out_j: bool = at[i][0] != at[j][0]
+				var out_k: bool = at[i][0] != at[k][0]
+				var apart: int = 1 if at[j][0] != at[k][0] else 0
+				var extra := (1 if out_j else 0) + (1 if out_k else 0)
+				if outside[i] + extra > cap[i] or (out_j and outside[j] - apart >= cap[j]) or (out_k and outside[k] - apart >= cap[k]):
+					continue
+				_meet_large(need, row, outside, at, j, k, -1)
+				_meet_large(need, row, outside, at, i, j, 1)
+				_meet_large(need, row, outside, at, i, k, 1)
+				return true
+	return false
+
+
+## _meet() for the rows of a large league, which hold only who does meet.
+static func _meet_large(need: Array, row: Array[int], outside: Array[int], at: Array, i: int, j: int, by: int) -> void:
+	var now := int(need[i].get(j, 0)) + by
+	if now > 0:
+		need[i][j] = now
+		need[j][i] = now
+	else:
+		need[i].erase(j)
+		need[j].erase(i)
+	row[i] += by
+	row[j] += by
+	if at[i][0] != at[j][0]:
+		outside[i] += by
+		outside[j] += by
+
+
+## The fewest weeks in which every division and conference can play the games
+## it has inside it. With an odd number of teams one of them sits out each
+## time, so a division of 15 that keeps to itself needs 9 weeks for 8 games.
+static func _weeks_for_groups(edges: Array, rules: LeagueRules, ids: Array[int]) -> int:
+	var places := rules.places()
+	var sizes := {}
+	var inside := {}
+	for id: int in ids:
+		for group: Array in [places[id], [places[id][0]]]:
+			sizes[group] = int(sizes.get(group, 0)) + 1
+	for e: Array in edges:
+		var a: Array = places[ids[e[0]]]
+		var b: Array = places[ids[e[1]]]
+		if a == b:
+			inside[a] = int(inside.get(a, 0)) + 1
+		if a[0] == b[0]:
+			inside[[a[0]]] = int(inside.get([a[0]], 0)) + 1
+	var weeks := 0
+	for group: Array in inside:
+		weeks = maxi(weeks, ceili(float(inside[group]) / float(int(sizes[group]) / 2)))
+	return weeks
+
+
+## What _deal() does, for the meetings of a large league, in no fewer than
+## `at_least` weeks.
+static func _deal_large(edges: Array, n: int, byes: int, at_least: int, rng: RandomNumberGenerator) -> Array:
+	if edges.is_empty():
+		return []
+	var games: Array[int] = []
+	games.resize(n)
+	games.fill(0)
+	for e: Array in edges:
+		games[e[0]] += 1
+		games[e[1]] += 1
+	var most: int = games.max()
+	var length := maxi(maxi(most + byes, at_least), ceili(float(edges.size()) / float(n / 2)))
+	while true:
+		for attempt in 2:
+			var out := _colour_large(edges, n, length, rng)
+			if not out.is_empty():
+				return _arrange(out, n, rng)
+		length += 1
+	return []
+
+
+## _colour() for a large league, where a single go has to succeed: a meeting
+## that no trade finds a week for pushes another one out of its week, and that
+## one has to find itself a new place.
+static func _colour_large(edges: Array, n: int, length: int, rng: RandomNumberGenerator) -> Array:
+	var at: Array = []               # at[team][week] = the meeting it has then, or -1
+	for i in n:
+		var line: Array[int] = []
+		line.resize(length)
+		line.fill(-1)
+		at.append(line)
+	var week_of: Array[int] = []
+	week_of.resize(edges.size())
+	week_of.fill(-1)
+	var count: Array[int] = []
+	count.resize(length)
+	count.fill(0)
+	# The first and last two weeks fill up first, so weeks off fall in between.
+	var bonus: Array[float] = []
+	for w in length:
+		bonus.append(1000.0 if length >= 7 and (w < 2 or w >= length - 2) else 0.0)
+	var order: Array = range(edges.size())
+	_shuffle(order, rng)
+	var pushes := 400                # those that can be dealt out need far fewer
+	while not order.is_empty():
+		var e: int = order.pop_back()
+		var u: int = edges[e][0]
+		var v: int = edges[e][1]
+		var best := -1
+		for go in 12:
+			var best_key := 0.0
+			var free_u: Array[int] = []
+			var free_v: Array[int] = []
+			for w in length:
+				var u_free: bool = at[u][w] < 0
+				var v_free: bool = at[v][w] < 0
+				if u_free:
+					free_u.append(w)
+				if v_free:
+					free_v.append(w)
+				if u_free and v_free:
+					var key := float(count[w]) - bonus[w] + rng.randf() * 0.5
+					if best < 0 or key < best_key:
+						best = w
+						best_key = key
+			if best >= 0:
+				break
+			var a: int = free_u[rng.randi_range(0, free_u.size() - 1)]
+			var b: int = free_v[rng.randi_range(0, free_v.size() - 1)]
+			if _trade(edges, at, week_of, count, v, a, b, u):
+				best = a
+				break
+			# Give v another free week, and look again.
+			var c := rng.randi_range(0, length - 1)
+			if at[v][c] >= 0:
+				_trade(edges, at, week_of, count, v, c, b, -1)
+		if best < 0:
+			pushes -= 1
+			if pushes < 0:
+				return []
+			var free: Array[int] = []
+			for w in length:
+				if at[u][w] < 0:
+					free.append(w)
+			best = free[rng.randi_range(0, free.size() - 1)]
+			var out: int = at[v][best]
+			at[edges[out][0]][best] = -1
+			at[edges[out][1]][best] = -1
+			week_of[out] = -1
+			count[best] -= 1
+			order.append(out)
+		week_of[e] = best
+		at[u][best] = e
+		at[v][best] = e
+		count[best] += 1
+	var weeks: Array = []
+	for w in length:
+		weeks.append([])
+	for e in edges.size():
+		(weeks[week_of[e]] as Array).append(edges[e])
+	return weeks
+
+
+## Team `v` is free in week `b`. Trades weeks `a` and `b` along the chain of
+## games from it, which leaves it free in week `a`. False, with nothing
+## changed, if the chain ends at team `not_at`.
+static func _trade(edges: Array, at: Array, week_of: Array[int], count: Array[int], v: int, a: int, b: int, not_at: int) -> bool:
+	var chain: Array[int] = []
+	var x := v
+	var w := a
+	while at[x][w] >= 0:
+		var g: int = at[x][w]
+		chain.append(g)
+		x = edges[g][1] if edges[g][0] == x else edges[g][0]
+		w = b if w == a else a
+	if x == not_at:
+		return false
+	for g: int in chain:
+		at[edges[g][0]][week_of[g]] = -1
+		at[edges[g][1]][week_of[g]] = -1
+	for g: int in chain:
+		var to := b if week_of[g] == a else a
+		count[week_of[g]] -= 1
+		count[to] += 1
+		week_of[g] = to
+		at[edges[g][0]][to] = g
+		at[edges[g][1]][to] = g
+	return true
 
 
 static func game(home: int, away: int) -> Dictionary:

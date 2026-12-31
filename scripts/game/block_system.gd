@@ -4,66 +4,66 @@ extends RefCounted
 ## push contest while it lasts, and when the defender sheds it. Who has whom on
 ## a pass is up to PassProtection.
 
-const ENGAGE_DIST := 1.15
-const BREAK_DIST := 2.3
-const PASS_HOLD := 2.0           # seconds an even match lasts on a pass, and how
-const PASS_DRIVE := 1.3          # fast the rusher walks his blocker back meanwhile
-const CLEAN_WIN := 0.16           # how often a rusher simply beats his man at once
-const KICK_LEAST := 0.55          # in front of a kick a block lasts this much of that,
-const KICK_MOST := 2.6           # up to this much,
-const PUNT_HOLD := 0.6           # and less in front of a punter, with more room to get round in
-const JOIN_DIST := 1.5           # a double team: how close the second man has to be
-const DOUBLE_HELP := 16.0        # and what an ordinary one is worth, in rating points
-const SLIP := 0.10               # how often an even match gets by a lineman who comes to him
-const OVER_TOP := 0.2            # and more often when everybody can see it is going wide
-const RPO_HOLD := 0.9            # linemen who may not go downfield cannot stay on a man as long
-const CUT_DOWN := 1.3            # seconds on the ground after a cut block
-const STALLED := 0.5             # this far through a block a rusher changes his move
-const SHED_SKILL := 0.7          # how much of getting off a block is the knack of it; the rest is strength
-const WEAK_TO_MOVE := 0.012      # how much less a blocker holds for each point a move finds him short
-const MEET_SPEED := 4.0          # yards a second a man off the ball closes at to rock a blocker back,
-const HIT_STUN := 0.008          # seconds the blocker is rocked for each point of hitting over his strength,
-const HIT_STUN_MIN := 0.05       # the least that is worth the name,
-const HIT_STUN_MAX := 0.3        # and the most
-const RUN_HOLD := 2.8            # seconds an even match lasts on a run when a lineman or a back has him,
-const SPACE_HOLD := 1.0          # when the man he has is off the line, with room to work in,
-const SPACE_STEP := 0.03         # (and what each rating point between them adds to that)
-const STALK_HOLD := 0.9          # and when it is a receiver out wide, who only has to get in the way
-const STALK_STEP := 0.03         # (and what each rating point between the two is worth to him)
-const DOUBLED := 0.35            # how fast a man with two blockers on him gets off, next to one with a single blocker
+static var ENGAGE_DIST := 1.15
+static var BREAK_DIST := 2.3
+static var PASS_HOLD := 2.0      # seconds an even match lasts on a pass, and how
+static var PASS_DRIVE := 1.3     # fast the rusher walks his blocker back meanwhile
+static var CLEAN_WIN := 0.16      # how often a rusher simply beats his man at once
+static var KICK_LEAST := 0.55     # in front of a kick a block lasts this much of that,
+static var KICK_MOST := 2.6      # up to this much,
+static var PUNT_HOLD := 0.6      # and less in front of a punter, with more room to get round in
+static var JOIN_DIST := 1.5      # a double team: how close the second man has to be
+static var DOUBLE_HELP := 16.0   # and what an ordinary one is worth, in rating points
+static var SLIP := 0.10          # how often an even match gets by a lineman who comes to him
+static var OVER_TOP := 0.2       # and more often when everybody can see it is going wide
+static var RPO_HOLD := 0.9       # linemen who may not go downfield cannot stay on a man as long
+static var CUT_DOWN := 1.3       # seconds on the ground after a cut block
+static var STALLED := 0.5        # this far through a block a rusher changes his move
+static var SHED_SKILL := 0.7     # how much of getting off a block is the knack of it; the rest is strength
+static var WEAK_TO_MOVE := 0.012  # how much less a blocker holds for each point a move finds him short
+static var MEET_SPEED := 4.0     # yards a second a man off the ball closes at to rock a blocker back,
+static var HIT_STUN := 0.008     # seconds the blocker is rocked for each point of hitting over his strength,
+static var HIT_STUN_MIN := 0.05  # the least that is worth the name,
+static var HIT_STUN_MAX := 0.3   # and the most
+static var RUN_HOLD := 2.8       # seconds an even match lasts on a run when a lineman or a back has him,
+static var SPACE_HOLD := 1.0     # when the man he has is off the line, with room to work in,
+static var SPACE_STEP := 0.03    # (and what each rating point between them adds to that)
+static var STALK_HOLD := 0.9     # and when it is a receiver out wide, who only has to get in the way
+static var STALK_STEP := 0.03    # (and what each rating point between the two is worth to him)
+static var DOUBLED := 0.35       # how fast a man with two blockers on him gets off, next to one with a single blocker
 ## Leverage: which side of his blocker a defender is on. This far to one side
 ## of the blocker's middle he has that side outright. A man on the side his
 ## fit wants gets off the block quicker, by up to LEV_QUICK; one walled off
 ## from it slower, down to LEV_SLOW.
-const LEV_FULL := 0.6
-const LEV_SLOW := 0.6
-const LEV_QUICK := 1.3
+static var LEV_FULL := 0.6
+static var LEV_SLOW := 0.6
+static var LEV_QUICK := 1.3
 ## A defender has the ball's side of a block when his blocker is not between
 ## the two of them: the way to the blocker and the way to the ball are at
 ## least this far apart (the cosine of the angle between them).
-const BALL_SIDE := 0.5
-const NEAR_BALL := 2.5           # with the ball this close on his side of the block he gets off it
-const NEAR_RATE := 2.0           # this many times faster,
-const BALL_PAST := 3.0           # and with it this far by him
-const PAST_RATE := 4.0           # this many
-const LOST_PUSH := 0.35          # how much a blocker who has lost the ball's side can still turn his man away from it
+static var BALL_SIDE := 0.5
+static var NEAR_BALL := 2.5      # with the ball this close on his side of the block he gets off it
+static var NEAR_RATE := 2.0      # this many times faster,
+static var BALL_PAST := 3.0      # and with it this far by him
+static var PAST_RATE := 4.0      # this many
+static var LOST_PUSH := 0.35     # how much a blocker who has lost the ball's side can still turn his man away from it
 ## A double team. What the man in the middle of it has to hold his ground
 ## with is mostly strength, and the rest the knack of playing a block; while
 ## he digs in and does nothing else the two of them move him only this share
 ## as far. When he gets off it the second blocker is this long finding
 ## anybody else.
-const ANCHOR_STRENGTH := 0.6
-const ANCHOR_HOLD := 0.6
-const HELPER_CD := 0.8
+static var ANCHOR_STRENGTH := 0.6
+static var ANCHOR_HOLD := 0.6
+static var HELPER_CD := 0.8
 ## A blocker who has come round from along the line (a pulling guard, a
 ## trapper, a back kicking out) and is met by a man who saw him coming: he is
 ## stood up for this long, and longer for each point the defender hits harder
 ## than the blocker is strong. One who was not seen gets his block as he likes.
 ## A man on the line coming down inside this fast (yards a second) when the
 ## blocker gets to him is spilling it.
-const MEET_DOWN := 4.2
-const MEET_STUN := 0.1
-const MEET_STEP := 0.004
+static var MEET_DOWN := 4.2
+static var MEET_STUN := 0.1
+static var MEET_STEP := 0.004
 
 
 ## Run plays: hand each run blocker a defender at the snap. Blockers nearest

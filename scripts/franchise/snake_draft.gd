@@ -10,6 +10,8 @@ var rounds := 1
 var pool: Array[PlayerData] = [] # who is left, best first
 var picks: Array = []            # [{"team", "player", "name", "pos", "ovr", "round", "pick"}]
 var _made := {}                  # team id -> picks made so far
+var _lines := {}                 # position -> who is left there, best last
+var _lines_size := -1            # how big the pool was when `_lines` was right
 
 
 static func make(p_kind: String, p_order: Array, p_rounds: int, players: Array) -> SnakeDraft:
@@ -23,10 +25,39 @@ static func make(p_kind: String, p_order: Array, p_rounds: int, players: Array) 
 
 
 func sort_pool() -> void:
-	pool.sort_custom(func(a: PlayerData, b: PlayerData) -> bool:
-		var va := Ratings.value(a) if kind == "rookie" else float(a.ovr)
-		var vb := Ratings.value(b) if kind == "rookie" else float(b.ovr)
-		return va > vb if va != vb else a.id < b.id)
+	pool.sort_custom(_before)
+
+
+func _before(a: PlayerData, b: PlayerData) -> bool:
+	var va := Ratings.value(a) if kind == "rookie" else float(a.ovr)
+	var vb := Ratings.value(b) if kind == "rookie" else float(b.ovr)
+	return va > vb if va != vb else a.id < b.id
+
+
+## Where a player is in the pool, or -1. The pool is in order, so there is no
+## need to go through all of it.
+func _find(p: PlayerData) -> int:
+	var i := pool.bsearch_custom(p, _before)
+	return i if i < pool.size() and pool[i] == p else pool.find(p)
+
+
+## The best player left at each position, best first.
+func _tops() -> Array[PlayerData]:
+	# Somebody took players out of the pool by hand, or this is the first time.
+	if _lines_size != pool.size():
+		_lines.clear()
+		for i in range(pool.size() - 1, -1, -1):
+			var p := pool[i]
+			if not _lines.has(p.pos):
+				_lines[p.pos] = []
+			(_lines[p.pos] as Array).append(p)
+		_lines_size = pool.size()
+	var out: Array[PlayerData] = []
+	for pos: String in _lines:
+		if not (_lines[pos] as Array).is_empty():
+			out.append(_lines[pos].back())
+	out.sort_custom(_before)
+	return out
 
 
 func total() -> int:
@@ -72,11 +103,14 @@ func picks_left(team_id: int) -> int:
 ## In the fantasy draft a team must come out able to field a side: once it
 ## has only as many picks left as jobs it cannot fill, it must fill them.
 func can_pick(team: FranchiseTeam, p: PlayerData) -> bool:
-	if not pool.has(p):
-		return false
+	return _find(p) >= 0 and _may_pick(team, p, team.counts())
+
+
+## can_pick() for somebody who is known to be in the pool, by a team that has
+## `have` players at each position.
+func _may_pick(team: FranchiseTeam, p: PlayerData, have: Dictionary) -> bool:
 	if kind != "fantasy":
 		return true
-	var have := team.counts()
 	var owed := 0
 	for pos: String in Ratings.MINIMUM:
 		owed += maxi(int(Ratings.MINIMUM[pos]) - int(have[pos]), 0)
@@ -89,7 +123,11 @@ func can_pick(team: FranchiseTeam, p: PlayerData) -> bool:
 func pick(team: FranchiseTeam, p: PlayerData, rng: RandomNumberGenerator) -> bool:
 	if done() or on_clock() != team.id or not can_pick(team, p):
 		return false
-	pool.erase(p)
+	pool.remove_at(_find(p))
+	if _lines_size == pool.size() + 1:
+		var line: Array = _lines[p.pos]
+		line.remove_at(line.rfind(p))
+		_lines_size -= 1
 	picks.append({
 		"team": team.id, "player": p.id, "name": p.full_name, "pos": p.pos, "ovr": p.ovr,
 		"round": round_now(), "pick": pick_in_round(),
@@ -103,15 +141,10 @@ func pick(team: FranchiseTeam, p: PlayerData, rng: RandomNumberGenerator) -> boo
 ## leaning toward positions the team is short of.
 func choice(team: FranchiseTeam, rng: RandomNumberGenerator) -> PlayerData:
 	var have := team.counts()
-	var seen := {}
 	var best: PlayerData = null
 	var best_score := -1.0e9
-	for p: PlayerData in pool:
-		# The pool is sorted, so the first of each position is its best.
-		if seen.has(p.pos):
-			continue
-		seen[p.pos] = true
-		if not can_pick(team, p):
+	for p: PlayerData in _tops():
+		if not _may_pick(team, p, have):
 			continue
 		var n := int(have[p.pos])
 		var quota := int(Ratings.QUOTA[p.pos])
@@ -132,11 +165,9 @@ func choice(team: FranchiseTeam, rng: RandomNumberGenerator) -> PlayerData:
 		if s > best_score:
 			best_score = s
 			best = p
-		if seen.size() >= Ratings.POSITIONS.size():
-			break
 	if best == null:
 		for p: PlayerData in pool:
-			if can_pick(team, p):
+			if _may_pick(team, p, have):
 				return p
 	return best
 

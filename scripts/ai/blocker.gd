@@ -3,29 +3,29 @@ extends Brain
 ## Moves a blocker to his man and keeps him between that man and whoever he
 ## is protecting. Engaging, the push contest and shedding live in BlockSystem.
 
-const COMBO_TIME := 0.7      # seconds a combo stays on the lineman before one of them climbs
-const RPO_DOWNFIELD := 3.0
+static var COMBO_TIME := 0.7  # seconds a combo stays on the lineman before one of them climbs
+static var RPO_DOWNFIELD := 3.0
 ## Play action: the line comes off the ball as it would to block the run
 ## being faked, for this long at most, before it sets to pass block. Each
 ## lineman takes his step this far along the line, the way the run would go,
 ## and this far across it.
-const SELL_TIME := 0.35
-const SELL_ALONG := 0.6
-const SELL_FIRE := 0.5
+static var SELL_TIME := 0.35
+static var SELL_ALONG := 0.6
+static var SELL_FIRE := 0.5
 ## A run blocker with his hands on a man cannot run round him to stay between
 ## him and the ball: he works his feet round, this many yards a second in an
 ## even match, and more or less for each point his feet and his blocking are
 ## better than the defender's quickness and his hands. So the side of a block
 ## a defender has won, or lined up on, stays his until the blocker has earned
 ## it back.
-const HOLD_AT := 0.86        # how far from his man's middle a blocker keeps his own
-const WORK_ROUND := 1.6
-const WORK_STEP := 0.02
-const WORK_LEAST := 0.5
-const WORK_MOST := 3.0
-const HOLE_BEHIND := 3.0     # before the ball is handed off he shields the hole from this far behind the line
-const CLIMB_SLOW := 0.3      # seconds a man coming off a double team is still getting clear of it,
-const CLIMB_PACE := 0.5      # at this share of his speed
+static var HOLD_AT := 0.86   # how far from his man's middle a blocker keeps his own
+static var WORK_ROUND := 1.6
+static var WORK_STEP := 0.02
+static var WORK_LEAST := 0.5
+static var WORK_MOST := 3.0
+static var HOLE_BEHIND := 3.0  # before the ball is handed off he shields the hole from this far behind the line
+static var CLIMB_SLOW := 0.3  # seconds a man coming off a double team is still getting clear of it,
+static var CLIMB_PACE := 0.5  # at this share of his speed
 
 enum Mode { PASS, RUN, STALK, CHIP }
 

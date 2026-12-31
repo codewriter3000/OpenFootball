@@ -8,7 +8,7 @@ extends VBoxContainer
 signal changed
 signal told(text: String, good: bool)
 
-const DIM := Color(0.72, 0.76, 0.84)
+const DIM := Look.SOFT
 const OPTION_HELP := {
 	"handoff": "At the handoff: do nothing and he gives it, or press Keep (F / A / Cross) after the snap.",
 	"pitch": "The quarterback runs with it. Press Pitch (F / LB / L1) to pitch it.",

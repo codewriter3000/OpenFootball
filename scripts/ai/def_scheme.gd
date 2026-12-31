@@ -31,18 +31,18 @@ const BASE := {TAMPA_2: TAMPA_2_CALL, COVER_3: COVER_3_CALL, COVER_4: COVER_4_CA
 ## the designer, and the calls from the fronts that line up by technique
 ## (4-3 Over, Under Front, 3-4 Okie, Nickel, Dime, Bear), which only a person
 ## calls.
-const MIX := {
+static var MIX := {
 	TAMPA_2: {TAMPA_2_CALL: 50.0, COVER_3_CALL: 15.0, COVER_4_CALL: 10.0, COVER_1_CALL: 8.0, COVER_2_MAN_CALL: 7.0, MAN_BLITZ_CALL: 10.0},
 	COVER_3: {TAMPA_2_CALL: 10.0, COVER_3_CALL: 50.0, COVER_4_CALL: 12.0, COVER_1_CALL: 13.0, COVER_2_MAN_CALL: 5.0, MAN_BLITZ_CALL: 10.0},
 	COVER_4: {TAMPA_2_CALL: 10.0, COVER_3_CALL: 17.0, COVER_4_CALL: 48.0, COVER_1_CALL: 8.0, COVER_2_MAN_CALL: 7.0, MAN_BLITZ_CALL: 10.0},
 	MAN: {TAMPA_2_CALL: 7.0, COVER_3_CALL: 13.0, COVER_4_CALL: 7.0, COVER_1_CALL: 43.0, COVER_2_MAN_CALL: 15.0, MAN_BLITZ_CALL: 15.0},
 }
 
-const SHORT := 3.0               # yards to go: this or less is short yardage
-const LONG := 8.0                # this or more, after first down, is long yardage
+static var SHORT := 3.0          # yards to go: this or less is short yardage
+static var LONG := 8.0           # this or more, after first down, is long yardage
 ## Regular Cover 2 has nobody in the deep middle, so it is only called in
 ## short yardage. This is its weight there, for every identity.
-const COVER_2_SHORT := 19.0
+static var COVER_2_SHORT := 19.0
 
 ## Who a scheme asks the most of, as [places on the field, rating, weight].
 const NEEDS := {
@@ -53,7 +53,7 @@ const NEEDS := {
 }
 ## A team only changes its base for one that suits it this much better,
 ## counted in the usual spread between teams.
-const LOYALTY := 0.35
+static var LOYALTY := 0.35
 
 
 ## The weight of the call whose id is `call` for this identity in this situation.

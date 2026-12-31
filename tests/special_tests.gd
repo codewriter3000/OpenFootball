@@ -369,8 +369,18 @@ func test_no_huddle() -> void:
 	_ok(g.can_hurry(), "after the warning it is allowed")
 	_after_next_down(g)
 	g.drive.down = 1
-	_after_a_play(g, 4, 290.0)
-	_ok(g.can_hurry(), "and all through the fourth")
+	_after_a_play(g, 4, 200.0)
+	_ok(not g.can_hurry() and not g.can_spike(), "but not early in the fourth")
+	g.rules.score[g.poss] = 0
+	g.rules.score[1 - g.poss] = 16
+	_ok(not g.can_hurry(), "nor 16 points behind")
+	g.rules.score[1 - g.poss] = 17
+	_ok(g.can_hurry() and g.can_spike(), "17 behind it is allowed at any time")
+	g.rules.score = [0, 0]
+	_after_next_down(g)
+	g.drive.down = 1
+	_after_a_play(g, 4, 110.0)
+	_ok(g.can_hurry(), "and so it is at the end of the game")
 
 	# A tap is not enough. Held, they go straight to the line.
 	a.tempo = "no_huddle"
@@ -456,16 +466,91 @@ func test_spike() -> void:
 	_done(g)
 
 
-func test_kicks_late_in_a_half() -> void:
+func test_kicks_on_any_down() -> void:
 	var g := _game(4, Hand.new(), Hand.new())
 	_spot(g, 70.0, 1)
-	_ok(g.offered_specials().is_empty(), "no kicks on first down")
-	g.rules.quarter = 2
-	g.rules.clock = 110.0
-	_ok(g.offered_specials().size() > 2, "but in the last two minutes of a half they are there on any down")
-	g.rules.quarter = 3
-	_ok(g.offered_specials().is_empty(), "not of the third quarter")
+	_ok(g.offered_specials().size() > 2 and g.offered_against().size() > 1, "the kicks can be called on any down")
+	g.tempo = "no_huddle"
+	_ok(g.offered_specials().is_empty() and not g.can_kneel(), "but not without a huddle")
+	g.tempo = ""
 	_done(g)
+
+
+func test_kicks_on_the_panel() -> void:
+	var a := HumanInput.new()
+	var g := _game(4, a, Hand.new())
+	_spot(g, 70.0, 1)
+	var panel := PlayCallScreen.new()
+	panel.game = g
+	panel.who = a
+	root.add_child(panel)
+	panel.build()
+	var ids := func() -> Array: return panel._items.map(func(it: Variant) -> String: return PlayCallScreen.card_id(it))
+	_ok(panel._kicks.is_empty() and ids.call()[-1] == PlayCallScreen.SPECIAL_KEY and ids.call()[-2] == "special.kneel", "on first down the kicks are one formation at the bottom, under the knee")
+	_ok(panel.selected == 0 and panel._items[0] is Dictionary, "and the cursor starts on a formation")
+	_ok(panel.go_to("special.punt") and panel.open_group() == PlayCallScreen.SPECIAL_KEY and panel._items.size() == g.offered_specials().size(), "they are in it")
+	panel._leave_kicks()
+	_ok(panel.open_group() == PlayCallScreen.SPECIAL_KEY, "it stays open until one is called")
+	a.choose_play(g, g.specials["punt"])
+	panel._leave_kicks()
+	_ok(panel.level() == PlayCallScreen.Level.FORMATIONS and panel._card[0] != PlayCallScreen.SPECIAL_KEY, "and then the next down starts elsewhere")
+	g.pending_play = null
+	_spot(g, 70.0, 4)
+	panel.rebuild()
+	_ok(panel._kicks.size() == g.offered_specials().size() and ids.call()[0] == "special.field_goal", "on fourth down they come first, the field goal before the rest in range of it")
+	_ok(not PlayCallScreen.SPECIAL_KEY in ids.call(), "and not a second time at the bottom")
+	_spot(g, 30.0, 4)
+	panel.rebuild()
+	_ok(ids.call()[0] == "special.punt", "and the punt out of range")
+	root.remove_child(panel)
+	panel.free()
+	_done(g)
+
+
+func test_kneel() -> void:
+	var a := Hand.new()
+	var g := _game(4, a, Hand.new())
+	g.post_time = 2.0
+	_spot(g, 50.0, 1)
+	g.rules.quarter = 4
+	g.rules.clock = 100.0
+	g.rules.warned = true
+	g.rules.running = true
+	var side := g.poss
+	_ok(g.can_kneel(), "he can take a knee on first down")
+	a.snap = true
+	g.call_play(g.specials["kneel"])
+	g.call_defense(g.user_def_plays[0])
+	_ok(_run(g, 40.0, func() -> bool: return g.state == FootballMatch.State.POST_PLAY), "it is snapped and over")
+	var res := g.last_result
+	_ok(res.kneeled and res.type == "run" and not res.is_carry() and not res.is_dropback(), "it is not a carry")
+	_ok(g.drive.down == 2 and g.drive.ball_on < 50.0 and g.drive.ball_on > 45.0, "it costs a down and a yard or two (%.1f)" % (50.0 - g.drive.ball_on))
+	_ok(g.rules.running, "the clock keeps running")
+	var men: Dictionary = g.stats.men[side]
+	for m: Variant in men.values():
+		_ok(m.get("rush", 0) == 0 and m.get("rush_yards", 0) == 0, "nobody has a carry for it")
+	_done(g)
+
+
+func test_chew_clock() -> void:
+	for on: bool in [false, true]:
+		var a := HumanInput.new()
+		var g := _game(4, a, Hand.new())
+		_spot(g, 50.0, 1)
+		g.rules.clock = 200.0
+		g.rules.running = true
+		g.rules.since_whistle = 3.0
+		g.rules.play_clock = 37.0
+		a.set_chew(on)
+		g.call_play(_named(g, "singleback.inside_zone"))
+		g.call_defense(g.user_def_plays[0])
+		_run(g, 0.2, func() -> bool: return g.state == FootballMatch.State.PRE_SNAP)
+		if on:
+			_ok(absf(g.rules.play_clock - GameState.CHEW_TO) < 0.5, "chewing the clock leaves 10 seconds to snap it (%.1f)" % g.rules.play_clock)
+			_ok(absf(g.rules.clock - 173.0) < 0.5, "and takes the rest off the game clock (%.1f)" % g.rules.clock)
+		else:
+			_ok(g.rules.play_clock > 20.0, "an ordinary huddle does not (%.1f)" % g.rules.play_clock)
+		_done(g)
 
 
 func test_computer_and_the_clock() -> void:
@@ -1216,3 +1301,54 @@ func test_field_goal_drill_scoring() -> void:
 		g.kicking.verdict = "wide"
 		_ok(d._judge(g, "no_good", Vector3.ZERO).points == 0.0, "and a miss nothing")
 		_done(g)
+
+
+# ------------------------------------------------- the stats and the pause menu
+
+func test_box_score() -> void:
+	var s := GameStats.new()
+	var qb := PlayerData.new()
+	var wr := PlayerData.new()
+	var lb := PlayerData.new()
+	var k := PlayerData.new()
+	for i in 3:
+		var r := _result("complete", 0.0)
+		r.gain = 5.4
+		r.down = 3
+		r.outcome = "first_down" if i == 0 else "touchdown" if i == 1 else "next_down"
+		s.record(r, 0, qb, wr, lb, null)
+	var his := s.line(0, qb)
+	_near(his["pass_yards"], 15.0, "each play counts in whole yards")
+	_near(s.line(0, wr)["rec_yards"], 15.0, "the catches add up to the passes")
+	_near(s.total_yards(0), 15.0, "and to the team's yards")
+	_ok(his["comp"] == 3 and his["att"] == 3 and his["pass_td"] == 1, "three of three with a touchdown")
+	_ok(s.team[0]["first_downs"] == 2 and s.team[0]["thirds"] == 3 and s.team[0]["thirds_made"] == 2, "a touchdown is a first down too")
+	_ok(s.line(1, lb)["tackles"] == 3, "the tackles go to the other team")
+	var sack := _result("sack", 0.0)
+	sack.gain = -7.0
+	s.record(sack, 0, qb, qb, lb, null)
+	_near(s.total_yards(0), 8.0, "a sack comes off the passing")
+	_near(s.line(0, qb)["pass_yards"], 15.0, "but not off the passer")
+	var pick := _result("interception", 0.0)
+	pick.return_yards = 12.0
+	s.record(pick, 0, qb, lb, null, null)
+	_ok(s.team[0]["turnovers"] == 1 and s.line(1, lb)["int"] == 1 and his["pass_int"] == 1, "an interception counts for both")
+	var fg := _result("field_goal", 0.0)
+	fg.good = true
+	fg.kick_dist = 43.0
+	s.record(fg, 1, null, null, null, k)
+	_ok(s.line(1, k)["fg"] == 1 and s.line(1, k)["fg_long"] == 43.0, "a field goal and how long it was")
+	s.record(_result("incomplete", 0.0), 0, null, null, null, null)
+	_ok(s.leaders(0, "rec", "rec_yards") == ([wr] as Array[PlayerData]), "only men with a catch lead in catches")
+
+
+func test_time_of_possession() -> void:
+	var g := GameState.new(300.0, 0)
+	var d := Drive.new()
+	for i in 120:
+		g.tick(DT, d, 1)
+	_near(g.held[1], 2.0, "two seconds with the ball")
+	_near(g.held[0], 0.0, "and none for the other team")
+	g.clock = 0.01
+	g.tick(DT, d, 0)
+	_near(g.held[0] + g.held[1], 2.01, "nobody has the ball after the clock runs out", 0.001)

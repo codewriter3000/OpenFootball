@@ -210,9 +210,10 @@ func test_frames() -> void:
 		f.pad = rng.randf() < 0.5
 		f.play = ["", "own:Trips Left/Smash é", "special.punt"][n % 3]
 		f.flipped = f.play != "" and rng.randf() < 0.5
+		f.chew = rng.randf() < 0.5
 		var b := f.to_bytes()
 		var back := NetFrame.from_bytes(b)
-		_ok(back != null and back.to_bytes() == b and back.play == f.play and back.move == f.move and back.rs == f.rs and back.held == f.held and back.pressed == f.pressed and back.pad == f.pad and back.flipped == f.flipped, "a frame arrives as it was sent")
+		_ok(back != null and back.to_bytes() == b and back.play == f.play and back.move == f.move and back.rs == f.rs and back.held == f.held and back.pressed == f.pressed and back.pad == f.pad and back.flipped == f.flipped and back.chew == f.chew, "a frame arrives as it was sent")
 	_ok(NetFrame.ACTIONS.size() <= 32, "there is a bit for every action")
 	var known: Array = InputSetup.ACTIONS.map(func(a: Array) -> String: return a[0])
 	for a: String in NetFrame.ACTIONS:
@@ -387,6 +388,8 @@ func test_books_are_exchanged() -> void:
 		for s: NetSession in p.ends:
 			s.advance(NetFrame.new())
 	if on.game.pending_play == null and on.game.state == FootballMatch.State.PLAY_CALL:
+		on.mine.set_chew(true)
+		_ok(on.mine.wants_chew() and not on.mine.chewing, "asking to chew the clock changes nothing until it is sent")
 		on.mine.choose_play(on.game, on.mine.offense[id].mirrored())
 		_ok(on.mine.has_chosen() and on.game.pending_play == null, "the call is on its way")
 		for n in 20:
@@ -396,6 +399,7 @@ func test_books_are_exchanged() -> void:
 				s.advance(NetFrame.new())
 		for s: NetSession in p.ends:
 			_ok(s.game.pending_play != null and s.game.pending_play.id == id and s.game.pending_play.flipped, "it has got to both matches, the right way round")
+			_ok(s.game.input.chewing and not s.game.def_input.chewing, "and so has chewing the clock")
 		_ok(not on.mine.has_chosen(), "and is not on its way any more")
 	p.done()
 	var broken := _pair(6, 1, 60.0, ["{\"version\": 4, \"plays\": [3, {\"name\": 5}]}", "not a playbook"])

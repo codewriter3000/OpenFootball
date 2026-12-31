@@ -4,12 +4,12 @@ extends RefCounted
 ## kicked: it pushes it along the whole time it is in the air. A quarter is
 ## never quite like the last one, but it is still the same day.
 
-const PUSH := 0.05               # yards a second faster, each second, for every mile an hour
-const USUAL := 7.0               # miles an hour: a typical day has something like this,
-const MOST := 20.0               # and none has more than this
-const SHIFT := 2.5               # how much stronger or weaker the next quarter may be,
-const TURN := 0.35               # and how far round it may have gone, in radians
-const STILL := 1.0               # less than this is no wind at all
+static var PUSH := 0.05          # yards a second faster, each second, for every mile an hour
+static var USUAL := 7.0          # miles an hour: a typical day has something like this,
+static var MOST := 20.0          # and none has more than this
+static var SHIFT := 2.5          # how much stronger or weaker the next quarter may be,
+static var TURN := 0.35          # and how far round it may have gone, in radians
+static var STILL := 1.0          # less than this is no wind at all
 
 var mph := 0.0
 var toward := 0.0                # which way it blows, in radians: 0 upfield, positive to the right

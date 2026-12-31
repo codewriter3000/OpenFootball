@@ -2,10 +2,10 @@ class_name PassSolver
 extends RefCounted
 ## Works out where to throw so the ball and the receiver arrive together.
 
-const RELEASE_HEIGHT := 2.0
-const CATCH_HEIGHT := 1.45
-const HIGH_AT := 2.9             # a high pass gets there over anybody's standing reach,
-const LOW_AT := 0.55             # and a low one below his knees
+static var RELEASE_HEIGHT := 2.0
+static var CATCH_HEIGHT := 1.45
+static var HIGH_AT := 2.9        # a high pass gets there over anybody's standing reach,
+static var LOW_AT := 0.55        # and a low one below his knees
 
 
 ## How high off the ground a pass put there (FC.LEVEL, HIGH or LOW) arrives.

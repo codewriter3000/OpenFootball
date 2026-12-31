@@ -12,6 +12,7 @@ var book := CustomPlaybook.new("")       # the plays he has made
 var offense := {}                        # id -> every play he can call,
 var defense := {}                        # and every defensive call
 var outbox := {}                         # a call on its way into the next frame: {id, flipped}
+var _chew_wish := false                  # he has asked to chew the clock; goes out with his next call
 var _turned := {}                        # id -> the same play the other way round
 var _sent := false                       # it is in a frame, but the match has not come to that yet
 
@@ -39,6 +40,7 @@ func take(f: NetFrame) -> void:
 	using_gamepad = f.pad
 	if f.play != "":
 		_sent = false
+		chewing = f.chew
 
 
 # ------------------------------------------------------------------ the device
@@ -75,6 +77,14 @@ func choose_defense(_g: FootballMatch, d: DefPlayData) -> void:
 	outbox = {"id": d.id, "flipped": false}
 
 
+func wants_chew() -> bool:
+	return _chew_wish
+
+
+func set_chew(on: bool) -> void:
+	_chew_wish = on
+
+
 func has_chosen() -> bool:
 	return _sent or not outbox.is_empty()
 
@@ -85,6 +95,7 @@ func post(f: NetFrame) -> void:
 		return
 	f.play = outbox["id"]
 	f.flipped = outbox["flipped"]
+	f.chew = _chew_wish
 	outbox = {}
 	_sent = true
 
@@ -120,7 +131,7 @@ func owns_defense(d: DefPlayData) -> bool:
 
 ## What he is in the middle of that lasts from one play to the next.
 func habits() -> Dictionary:
-	return {"hold": PackedFloat64Array(_hold), "rs_moving": _rs_moving, "rs_armed": _rs_armed, "keep": _keep}
+	return {"hold": PackedFloat64Array(_hold), "rs_moving": _rs_moving, "rs_armed": _rs_armed, "keep": _keep, "chewing": chewing}
 
 
 func set_habits(d: Dictionary) -> void:
@@ -128,4 +139,5 @@ func set_habits(d: Dictionary) -> void:
 	_rs_moving = d["rs_moving"]
 	_rs_armed = d["rs_armed"]
 	_keep = d["keep"]
+	chewing = d["chewing"]
 	menu.close()

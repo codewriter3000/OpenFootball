@@ -8,25 +8,25 @@ extends RefCounted
 ## then those going up to the second level. Somebody whose man is not there is
 ## left without one, and goes to the nearest threat once the play starts.
 
-const LINE_DEPTH := 1.7          # this close to the ball a defender is on the line
-const EDGE_DEPTH := 2.8          # and this close he can be the end of it
-const LET_GO := 6.0              # what leaving a man on the line alone is worth, in yards of bad fit
-const BOX_X := 9.5
-const BOX_DEPTH := 9.0
+static var LINE_DEPTH := 1.7     # this close to the ball a defender is on the line
+static var EDGE_DEPTH := 2.8     # and this close he can be the end of it
+static var LET_GO := 6.0         # what leaving a man on the line alone is worth, in yards of bad fit
+static var BOX_X := 9.5
+static var BOX_DEPTH := 9.0
 const LOW := ["cut"]
 const JOINS := ["double", "combo"]
 const PULLS := ["trap", "kick", "log", "sift"]
 const UPFIELD := ["climb", "leave", "pull", "lead", "fold", "arc", "crack"]
 ## How far to the side a man looks for the one he is to block, in yards.
-const AIM := {
+static var AIM := {
 	"drive": 0.0, "zone": 0.6, "reach": 1.3, "down": 1.3, "out": 1.4,
 	"scoop": 1.5, "hinge": 1.2, "cut": 0.7, "draw": 0.0,
 }
 ## Zone rules, for a run that was not drawn up man by man. A lineman is
 ## covered by a defender on the line who is this close to head up on him, or
 ## anywhere from there out to this far to the side the play is going.
-const COVERED_IN := 0.45
-const COVERED_OUT := 2.2
+static var COVERED_IN := 0.45
+static var COVERED_OUT := 2.2
 
 
 static func assign(g: FootballMatch) -> void:

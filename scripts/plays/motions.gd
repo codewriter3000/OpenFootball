@@ -18,9 +18,9 @@ const HELP := {
 	"jet": "He runs across at full speed, past the quarterback as the ball is snapped.",
 	"orbit": "He loops round behind the quarterback as the ball is snapped.",
 }
-const PACE := {"across": 0.72, "short": 0.55, "return": 0.65, "jet": 0.88, "orbit": 0.8}
+static var PACE := {"across": 0.72, "short": 0.55, "return": 0.65, "jet": 0.88, "orbit": 0.8}
 const ON_THE_MOVE := ["jet", "orbit"]
-const CLEAR_X := 4.6             # inside this he is behind the line or in the backfield
+static var CLEAR_X := 4.6        # inside this he is behind the line or in the backfield
 
 
 ## True when the ball is snapped with him still running.

@@ -4,24 +4,24 @@ extends RefCounted
 ## situation: more deep zone on long yardage, more pressure on short; run when it is
 ## short, throw when it is long, and kick when a kick is the sensible thing.
 
-const OPTION_SHARE := 0.25       # of its runs, how many are options
-const RPO_SHARE := 0.125         # and of its passes, how many are RPOs
-const FG_RANGE := 50.0           # the longest field goal the CPU will try by choice
-const LAST_KICK := 9.0           # with this many seconds left in a half there is time for one more play: a kick, if it helps
-const SPIKE_FROM := 30.0         # it spikes the ball with less than this left,
-const SPIKE_LEAST := 5.0         # if there is still time to line up,
-const TIMEOUT_FROM := 75.0       # and with the ball uses its timeouts from here
-const DEFENSE_TIMEOUT_FROM := 150.0      # behind and without the ball, from here
-const MILK_FROM := 300.0         # ahead with this much left it takes its time,
-const MILK_HUDDLE := 32.0        # this much of it for each huddle
-const FAKE_SHARE := 0.03         # how many of its kicks from good places to try it are fakes
-const POOCH_FROM := 52.0         # from here on it punts high and short,
-const RUGBY_SHARE := 0.12        # and of the rest this many are rugby punts
-const BLOCK_SHARE := 0.14        # how often it sends everybody after a kick
-const FAKE_RANGE := 4.0          # with this little to go it plays a punt as if it might be a fake,
-const SAFE_SHARE := 0.2          # and now and then with more
-const ONSIDE_FROM := 150.0       # behind with less than this left it wants the ball back
-const FREE_KICK_MOST := 62.0     # the longest fair catch kick it will try
+static var OPTION_SHARE := 0.25  # of its runs, how many are options
+static var RPO_SHARE := 0.125    # and of its passes, how many are RPOs
+static var FG_RANGE := 50.0      # the longest field goal the CPU will try by choice
+static var LAST_KICK := 9.0      # with this many seconds left in a half there is time for one more play: a kick, if it helps
+static var SPIKE_FROM := 30.0    # it spikes the ball with less than this left,
+static var SPIKE_LEAST := 5.0    # if there is still time to line up,
+static var TIMEOUT_FROM := 75.0  # and with the ball uses its timeouts from here
+static var DEFENSE_TIMEOUT_FROM := 150.0  # behind and without the ball, from here
+static var MILK_FROM := 300.0    # ahead with this much left it takes its time,
+static var MILK_HUDDLE := 32.0   # this much of it for each huddle
+static var FAKE_SHARE := 0.03    # how many of its kicks from good places to try it are fakes
+static var POOCH_FROM := 52.0    # from here on it punts high and short,
+static var RUGBY_SHARE := 0.12   # and of the rest this many are rugby punts
+static var BLOCK_SHARE := 0.14   # how often it sends everybody after a kick
+static var FAKE_RANGE := 4.0     # with this little to go it plays a punt as if it might be a fake,
+static var SAFE_SHARE := 0.2     # and now and then with more
+static var ONSIDE_FROM := 150.0  # behind with less than this left it wants the ball back
+static var FREE_KICK_MOST := 62.0  # the longest fair catch kick it will try
 
 
 ## The defense leans on the coverage it is built on (see DefScheme) and mixes in
@@ -51,6 +51,8 @@ static func pick_offense(plays: Array[PlayData], specials: Dictionary, drive: Dr
 		return _from_scrimmage(plays, drive, false, rng) if need_two else specials["pat"]
 	if last_kick(drive, rules):
 		return specials["field_goal"]
+	if can_kneel_it_out(drive, rules) and specials.has("kneel"):
+		return specials["kneel"]
 	if drive.down == 4:
 		var kick: PlayData = fourth_down(drive, rules)
 		if kick == null:
@@ -135,9 +137,19 @@ static func last_kick(drive: Drive, rules: GameState) -> bool:
 	return rules.quarter == 2 or (behind >= 0 and behind <= 3)
 
 
+## True when the side with the ball is ahead and can take a knee until the game
+## is over: every down before fourth is good for one long huddle, less one for
+## each timeout the others have. Not with its back to its own goal line, where
+## a knee would be a safety.
+static func can_kneel_it_out(drive: Drive, rules: GameState) -> bool:
+	if drive.is_try or rules.quarter < GameState.LAST_QUARTER or rules.margin(rules.poss) <= 0 or drive.ball_on < 5.0:
+		return false
+	return rules.clock <= maxi(0, 4 - drive.down - rules.timeouts[1 - rules.poss]) * MILK_HUDDLE
+
+
 ## True when the side with the ball has too little time left to huddle.
 static func in_a_hurry(drive: Drive, rules: GameState) -> bool:
-	if drive.is_try or drive.over or not rules.in_hurry_window():
+	if drive.is_try or drive.over or not rules.may_hurry():
 		return false
 	var behind := -rules.margin(rules.poss)
 	if rules.quarter == 2:

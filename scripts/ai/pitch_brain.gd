@@ -4,9 +4,9 @@ extends Brain
 ## two behind him, so there is always somebody to pitch it to. If it is never
 ## pitched he finds somebody to block.
 
-const WIDE := 4.0
-const BEHIND := 2.0
-const TOO_LATE := 6.0        # yards past the line at which he gives up on it
+static var WIDE := 4.0
+static var BEHIND := 2.0
+static var TOO_LATE := 6.0   # yards past the line at which he gives up on it
 
 var side := 1.0
 var helper := Blocker.new()

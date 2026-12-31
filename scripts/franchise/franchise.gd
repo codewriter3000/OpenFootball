@@ -55,6 +55,7 @@ var history: Array = []          # one entry per finished season
 var report := {}                 # what the last offseason did
 var last_results: Array = []     # the games of the week or round just finished
 var _next_id := 1
+var _team_at := {}               # team id -> where it is in `teams`; only a hint, see team()
 var _schedule_for := ""          # the settings the schedule was built from
 var _safe_path := ""             # the file it is known to be safe to write over
 
@@ -81,9 +82,14 @@ func team_ids() -> Array[int]:
 
 
 func team(id: int) -> FranchiseTeam:
-	for t: FranchiseTeam in teams:
-		if t.id == id:
-			return t
+	# Where it was last time, if it is still there.
+	var at := int(_team_at.get(id, -1))
+	if at >= 0 and at < teams.size() and teams[at].id == id:
+		return teams[at]
+	for i in teams.size():
+		if teams[i].id == id:
+			_team_at[id] = i
+			return teams[i]
 	return null
 
 
@@ -99,21 +105,31 @@ func set_user(id: int) -> void:
 		t.is_human = t.id == id
 
 
-## Adds or removes teams (setup only). The alignment is laid out afresh.
+## Adds or removes teams (setup only). The standard alignment is laid out
+## afresh; one changed by hand is kept, and new teams join its smallest divisions.
 func set_team_count(n: int) -> void:
 	n = clampi(n, LeagueRules.MIN_TEAMS, LeagueRules.MAX_TEAMS)
+	var standard := teams.is_empty() or rules.is_standard(team_ids())
 	while teams.size() > n:
 		var gone: FranchiseTeam = teams.pop_back()
 		if gone.id == user_team:
 			set_user(teams[0].id)
+	var next := 0
+	for other: FranchiseTeam in teams:
+		next = maxi(next, other.id + 1)
+	var taken := TeamNames.names_of(teams)
 	while teams.size() < n:
 		var t := FranchiseTeam.new()
-		t.id = 0
-		for other: FranchiseTeam in teams:
-			t.id = maxi(t.id, other.id + 1)
-		TeamNames.apply(t, TeamNames.unused(teams, teams.size()))
+		t.id = next
+		next += 1
+		TeamNames.apply(t, TeamNames.free_entry(taken, teams.size()))
+		taken[TeamNames.name_key(t.city, t.nickname)] = true
+		taken[t.abbr.to_upper()] = true
 		teams.append(t)
-	rules.align(team_ids())
+	if standard:
+		rules.align(team_ids())
+	else:
+		rules.sync_teams(team_ids())
 	if rules.conferences.size() < 2:
 		rules.scope = "league"
 	make_schedule()
@@ -138,20 +154,6 @@ func team_problems() -> Array[String]:
 		abbrs[t.abbr.to_upper()] = true
 		for line: String in Uniform.problems(t.primary, t.secondary):
 			out.append("%s: %s" % [t.full_name(), line.to_lower()])
-	return out
-
-
-## Teams whose primary colours could be mistaken for each other. A warning,
-## not a problem: the visitors change kit when it matters.
-## With `only` set, just the clashes that team is part of.
-func colour_clashes(only: int = -1) -> Array[String]:
-	var out: Array[String] = []
-	for i in teams.size():
-		for j in range(i + 1, teams.size()):
-			if only >= 0 and teams[i].id != only and teams[j].id != only:
-				continue
-			if Uniform.alike(teams[i].primary, teams[j].primary, Uniform.CLASH):
-				out.append("%s and %s have very similar primary colours." % [teams[i].full_name(), teams[j].full_name()])
 	return out
 
 

@@ -4,7 +4,9 @@ extends Blocker
 ## slips out on his route. He goes early if the ball is thrown to him.
 
 var route: RouteRunner
-var left := 1.0              # seconds of blocking still to do
+static var LEFT := 1.0       # seconds he blocks before he slips out
+
+var left := LEFT             # seconds of blocking still to do
 
 
 func tick(p: Player, g: FootballMatch, dt: float) -> void:

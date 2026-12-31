@@ -4,11 +4,12 @@ extends SceneTree
 ## keys. One hosts, the other types in the code, both call plays and play on
 ## while the relay keeps hanging up on the guest, and then one leaves. The two
 ## have to report the same match on every tick they both took. The same again
-## with quick match, a connection that is never cut, and a slow line.
+## with quick match, a connection that is never cut, and a slow line. Each game
+## opens with the teams running in, which only the guest watches to the end.
 ##
 ##   godot --headless -s tests/online_smoke.gd
 ##
-## Runs in real time (about 45 seconds). Exits non-zero on failure.
+## Runs in real time (about a minute). Exits non-zero on failure.
 
 const LIMIT := 100.0
 const PLAYS := 3                 # how many plays each run is on for
@@ -52,6 +53,7 @@ func _initialize() -> void:
 	main.set("franchise_dir", dir.path_join("%s_leagues" % role))
 	main.set("online_path", dir.path_join("%s_online.json" % role))
 	main.set("server", relay)
+	main.set("with_entrance", true)
 	root.add_child(main)
 
 
@@ -229,9 +231,16 @@ func _finish() -> bool:
 func _act() -> bool:
 	var online: OnlineScreen = main.get("online")
 	var g: FootballMatch = main.get("game")
+	if main.get("entrance") != null:
+		# One cuts his team's run-in short and waits for the other, who does not.
+		saw["entrance"] = true
+		if role.ends_with("host") and (main.get("entrance") as TeamEntrance).t > 2.0:
+			_tap(KEY_SPACE)
+			wait = 0.4
+		return false
 	match stage:
 		0:
-			if _choose("Play Online"):
+			if _choose("Online Head to Head"):
 				_next()
 		1:
 			_expect(online.is_visible_in_tree() and online.page == OnlineScreen.Page.HOME, "Play Online did not open the online page")
@@ -321,9 +330,12 @@ func _act() -> bool:
 				_tap(KEY_ENTER)
 				wait = 0.4
 				_next()
+			elif focus != null and focus.text == "Quit Game":
+				_tap(KEY_ENTER)
 			else:
-				_tap(KEY_RIGHT)
+				_tap(KEY_DOWN)
 		7:
+			_expect(saw.has("entrance"), "the team should have run in")
 			_expect(main.get("game") == null and online.is_visible_in_tree() and online.page == OnlineScreen.Page.HOME, "the online page should be back")
 			_expect(online.client.state == NetClient.State.OFF, "and the connection closed")
 			return _finish()

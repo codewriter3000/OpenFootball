@@ -51,6 +51,24 @@ var press := 30                  # jamming a receiver at the line
 var ball_skills := 40            # playing the ball in the air
 
 
+## How he was made to look, or null for a man nobody has touched, who looks the
+## way his name says (see looks()).
+var look: PlayerLook = null
+var _own_look: PlayerLook
+var _own_for := ""
+
+
+## What he looks like, whether anyone has chosen it or not.
+func looks() -> PlayerLook:
+	if look != null:
+		return look
+	var who := "%d %s %s %d %d %d" % [id, full_name, pos, number, skin, age]
+	if _own_look == null or _own_for != who:
+		_own_look = PlayerLook.default_for(self)
+		_own_for = who
+	return _own_look
+
+
 func last_name() -> String:
 	var parts := full_name.split(" ")
 	return parts[parts.size() - 1]
@@ -60,7 +78,10 @@ func to_dict() -> Dictionary:
 	var r: Array[int] = []
 	for key: String in RATINGS:
 		r.append(get(key))
-	return {"id": id, "name": full_name, "num": number, "pos": pos, "skin": skin, "age": age, "pot": potential, "r": r}
+	var out := {"id": id, "name": full_name, "num": number, "pos": pos, "skin": skin, "age": age, "pot": potential, "r": r}
+	if look != null:
+		out["look"] = look.to_dict()
+	return out
 
 
 static func from_dict(d: Dictionary) -> PlayerData:
@@ -75,4 +96,6 @@ static func from_dict(d: Dictionary) -> PlayerData:
 	var r: Array = d.get("r", [])
 	for i in mini(r.size(), RATINGS.size()):
 		p.set(RATINGS[i], int(r[i]))
+	if d.get("look") is Dictionary:
+		p.look = PlayerLook.from_dict(d["look"])
 	return p

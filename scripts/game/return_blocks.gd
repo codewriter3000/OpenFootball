@@ -5,13 +5,13 @@ extends RefCounted
 ## offense at the line; here everybody is running, so a block is shorter, and
 ## the man being blocked is the one with somewhere to go.
 
-const ENGAGE := 1.1
-const BREAK := 2.4
-const HOLD := 2.0                # seconds an even match lasts,
-const KICKOFF_HOLD := 1.35       # and this many times as long on a kickoff, where he has seen him coming all the way
-const HOLD_STEP := 0.018         # and more or less for each point between them
-const BY := 0.1                  # how often a man running down is past before he can be touched
-const SLOWED := 1.6              # yards a second he makes while he is held
+static var ENGAGE := 1.1
+static var BREAK := 2.4
+static var HOLD := 2.0           # seconds an even match lasts,
+static var KICKOFF_HOLD := 1.35  # and this many times as long on a kickoff, where he has seen him coming all the way
+static var HOLD_STEP := 0.018    # and more or less for each point between them
+static var BY := 0.1             # how often a man running down is past before he can be touched
+static var SLOWED := 1.6         # yards a second he makes while he is held
 
 
 static func update(g: FootballMatch, dt: float) -> void:

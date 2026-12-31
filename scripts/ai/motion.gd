@@ -6,11 +6,11 @@ extends RefCounted
 ## Players are in their stance until something here sends them somewhere, and go
 ## back into it when they get there.
 
-const WAIT := 1.0                # seconds after lining up before the man goes
-const SETTLE := 0.2              # a man who has come to a stop has to be set this long
-const HERE := 0.3
-const HURRY := 0.95              # share of top speed the offense shifts at
-const SLIDE := 1.2               # yards a zone defense leans toward the motion
+static var WAIT := 1.0           # seconds after lining up before the man goes
+static var SETTLE := 0.2         # a man who has come to a stop has to be set this long
+static var HERE := 0.3
+static var HURRY := 0.95         # share of top speed the offense shifts at
+static var SLIDE := 1.2          # yards a zone defense leans toward the motion
 
 var game: FootballMatch
 var going := {}                  # Player -> Array[Vector3], the points still ahead of him

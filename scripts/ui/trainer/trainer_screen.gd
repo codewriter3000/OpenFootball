@@ -19,26 +19,26 @@ var drills: Array[Drill] = []
 var picked := 0                  # which drill
 var level := 0                   # kept from one drill to the next
 var _box: VBoxContainer
+var _prompts: PromptBar
 
 
 func build() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	drills = DrillCatalog.all()
-	var bg := ColorRect.new()
-	bg.color = Color(0.04, 0.07, 0.10)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
-	var stripe := ColorRect.new()
-	stripe.color = Color(0.10, 0.27, 0.13)
-	stripe.anchor_right = 1.0
-	stripe.anchor_top = 0.62
-	stripe.anchor_bottom = 1.0
-	add_child(stripe)
+	add_child(Look.backdrop("bowl", false))
+	add_child(MenuShell.brand("SKILLS TRAINER"))
+	var foot := Control.new()
+	foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	foot.offset_top = -MenuShell.FOOT
+	add_child(foot)
+	_prompts = MenuShell.fill_foot(foot, "")
 	var centre := CenterContainer.new()
 	centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	centre.offset_top = 92.0
+	centre.offset_bottom = -MenuShell.FOOT
 	add_child(centre)
-	_box = TrainerUi.panel(centre)
-	_box.custom_minimum_size = Vector2(860, 0)
+	_box = TrainerUi.panel(centre, 20)
+	_box.custom_minimum_size = Vector2(900, 0)
 
 
 ## The list, on the drill that was picked last.
@@ -53,8 +53,8 @@ func show_page(to: int, focus: int = 0) -> void:
 		c.queue_free()
 	var buttons: Array[Button] = []
 	if page == Page.LIST:
-		TrainerUi.label(_box, "SKILLS TRAINER", 38)
-		TrainerUi.label(_box, "One skill at a time. Pick a drill.", 16, TrainerUi.SOFT)
+		_prompts.items = [["move", "Navigate"], ["south", "Select"], ["east", "Main menu"]]
+		TrainerUi.label(_box, "One skill at a time. Pick a drill.", 17, TrainerUi.SOFT)
 		# Two to a row, so that they all fit.
 		var grid := GridContainer.new()
 		grid.columns = COLUMNS
@@ -73,28 +73,40 @@ func show_page(to: int, focus: int = 0) -> void:
 		buttons.append(TrainerUi.button(_box, "Main menu", func() -> void: exit_requested.emit()))
 		if records != null and records.problem != "":
 			TrainerUi.label(_box, records.problem, 14, TrainerUi.GOLD, 700)
-		TrainerUi.label(_box, "Move: arrows / D-pad / stick     Choose: Enter / (A) / Cross     Back: Esc / (B) / Circle", 14, TrainerUi.DIM)
 	else:
 		var d := drills[picked]
 		d.level = level
-		TrainerUi.label(_box, d.title.to_upper(), 32)
-		TrainerUi.label(_box, d.about, 16, TrainerUi.SOFT, 740)
-		buttons.append(TrainerUi.button(_box, "Start   (%d reps)" % d.reps, func() -> void: play_requested.emit(d.id, d.variant, d.level, d.size_values())))
+		_prompts.items = [["move", "Navigate"], ["south", "Select"], ["east", "Back"]]
+		TrainerUi.head(_box, d.title.to_upper(), 30)
+		TrainerUi.label(_box, d.about, 16, TrainerUi.SOFT, 850)
+		# What to set on the left; what it takes, and with which buttons, on the right.
+		var sides := HBoxContainer.new()
+		sides.add_theme_constant_override("separation", 28)
+		_box.add_child(sides)
+		var left := VBoxContainer.new()
+		left.custom_minimum_size.x = 350
+		left.add_theme_constant_override("separation", 8)
+		sides.add_child(left)
+		var right := VBoxContainer.new()
+		right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		right.add_theme_constant_override("separation", 8)
+		sides.add_child(right)
+		buttons.append(TrainerUi.button(left, "Start   (%d reps)" % d.reps, func() -> void: play_requested.emit(d.id, d.variant, d.level, d.size_values())))
 		if d.variants.size() > 1:
-			buttons.append(TrainerUi.button(_box, "Play as:   %s" % d.side()["name"], _next_side))
-		buttons.append(TrainerUi.button(_box, "Level:   %s" % Drill.LEVELS[level], _next_level))
+			buttons.append(TrainerUi.button(left, "Play as:   %s" % d.side()["name"], _next_side))
+		buttons.append(TrainerUi.button(left, "Level:   %s" % Drill.LEVELS[level], _next_level))
 		if not d.sizes.is_empty():
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 8)
-			_box.add_child(row)
+			left.add_child(row)
 			for i in d.sizes.size():
 				var b := TrainerUi.button(row, "%s:   %d" % [d.sizes[i]["name"], d.sizes[i]["at"]], _next_size.bind(i, buttons.size()))
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				buttons.append(b)
-		buttons.append(TrainerUi.button(_box, "Back to the drills", show_list))
-		TrainerUi.label(_box, "%s, %s: %s" % [d.side()["name"], Drill.LEVELS[level], TrainerUi.best_text(_best(d))], 16, TrainerUi.GOLD)
-		TrainerUi.label(_box, d.side()["goal"], 16, Color.WHITE, 740)
-		TrainerUi.controls(_box, d.side()["controls"], [0, 1, 2])
+		buttons.append(TrainerUi.button(left, "Back to the drills", show_list))
+		TrainerUi.label(right, "%s, %s: %s" % [d.side()["name"], Drill.LEVELS[level], TrainerUi.best_text(_best(d))], 16, TrainerUi.GOLD)
+		TrainerUi.label(right, d.side()["goal"], 16, Color.WHITE, 480)
+		TrainerUi.controls(right, d.side()["controls"], [0, 1, 2])
 	var b := buttons[clampi(focus, 0, buttons.size() - 1)]
 	(func() -> void:
 		if is_instance_valid(b) and b.is_inside_tree():

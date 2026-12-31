@@ -9,6 +9,7 @@ extends Control
 
 signal play_requested(config: Dictionary)
 signal exit_requested
+signal edit_requested(p: PlayerData, team: TeamData, taken: Array)   # taken: his teammates' numbers
 
 const TITLES := {
 	"saves": "Leagues", "teams": "Teams", "alignment": "Alignment", "games": "Games", "schedule": "Schedule",
@@ -22,11 +23,13 @@ var page_id := ""
 var page: FrPage = null
 var playing := {}                # the game being played on the field: {"home", "away", "playoff"}
 
+const FOOT := 44.0
+
 var _title: Label
 var _status: Label
 var _tabs: HBoxContainer
 var _body: PanelContainer
-var _foot: Label
+var _foot: PromptBar
 var _dirty := false
 var _dirty_t := 0.0
 var _phase_shown := -1
@@ -34,26 +37,33 @@ var _phase_shown := -1
 
 func build() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var bg := ColorRect.new()
-	bg.color = Color(0.04, 0.07, 0.10)
-	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(bg)
+	add_child(Look.backdrop("bowl", false))
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 18)
+	for side: String in ["left", "right"]:
+		margin.add_theme_constant_override("margin_" + side, 24)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.offset_bottom = -FOOT - 12.0
 	add_child(margin)
-	var col := FrUI.vbox(margin, 8)
-	var head := FrUI.hbox(col, 16)
-	_title = FrUI.label(head, "FRANCHISE", 26)
+	var col := FrUI.vbox(margin, 10)
+	var head := FrUI.hbox(col, 14)
+	head.add_child(MenuShell.mark(38.0))
+	_title = FrUI.label(head, "FRANCHISE", 28)
+	_title.add_theme_font_override("font", Look.display)
 	_status = FrUI.label(head, "", 16, FrUI.SOFT)
 	_status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_tabs = FrUI.hbox(col, 4)
-	_body = FrUI.panel(col, Color(0.05, 0.07, 0.11, 0.96), 14)
+	_body = PanelContainer.new()
+	_body.add_theme_stylebox_override("panel", Look.panel(0.93, 14))
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_foot = FrUI.label(col, "", 13, FrUI.SOFT)
+	col.add_child(_body)
+	var foot := Control.new()
+	foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	foot.offset_top = -FOOT
+	add_child(foot)
+	_foot = MenuShell.fill_foot(foot, "Saved automatically")
 	open_saves()
 
 
@@ -161,7 +171,7 @@ func _refresh_chrome() -> void:
 	if fr == null:
 		_title.text = "FRANCHISE"
 		_status.text = ""
-		_foot.text = "Move: arrows / D-pad / stick     Choose: Enter / (A) / Cross     Back: Esc / (B) / Circle"
+		_foot.items = [["move", "Navigate"], ["south", "Select"], ["east", "Main menu"]]
 		return
 	_title.text = fr.name.to_upper()
 	var me := fr.user()
@@ -176,12 +186,11 @@ func _refresh_chrome() -> void:
 		b.custom_minimum_size.x = 112
 		b.focus_mode = Control.FOCUS_NONE
 		if id == page_id:
-			b.add_theme_color_override("font_color", FrUI.GOLD)
-			b.add_theme_stylebox_override("normal", FrUI.box_style(Color(1, 1, 1, 0.14), 6, 6))
+			b.add_theme_stylebox_override("normal", Look.button_box(Look.CRIMSON, Look.CRIMSON_EDGE))
 	FrUI.fill(_tabs)
 	var leave := FrUI.button(_tabs, "Leagues", open_saves, "tab leave")
 	leave.focus_mode = Control.FOCUS_NONE
-	_foot.text = "Change page: Q / E  ·  (LB) / (RB)        Back: Esc / (B) / Circle        Saved automatically"
+	_foot.items = [["bumpers", "Change page"], ["move", "Navigate"], ["south", "Select"], ["east", "Back"]]
 
 
 ## A page calls this after changing the franchise.
@@ -203,6 +212,12 @@ func changed() -> void:
 
 
 ## For changes that must not rebuild the page (typing in a text box).
+## A player of his own team has been through the player creator.
+func player_changed(p: PlayerData) -> void:
+	Ratings.refresh(p)
+	changed()
+
+
 func changed_quietly() -> void:
 	_dirty = true
 	_dirty_t = 1.0

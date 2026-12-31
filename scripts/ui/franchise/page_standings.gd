@@ -25,11 +25,13 @@ func build() -> void:
 			var title := "%s  ·  %s" % [c["name"], d["name"]] if r.conferences.size() > 1 else String(d["name"])
 			FrUI.label(left, title.to_upper(), 14, FrUI.SOFT)
 			var grid := GridContainer.new()
-			grid.columns = 10 if formula else 9
+			grid.columns = 9 + int(formula) - int(r.single())
 			grid.add_theme_constant_override("h_separation", 16)
 			grid.add_theme_constant_override("v_separation", 1)
 			left.add_child(grid)
 			var heads := ["Team", "Record", "Pct", "PF", "PA", "Div", "Conf", "Streak", "Seed"]
+			if r.single():
+				heads.erase("Conf")      # the same as the record
 			if formula:
 				heads.append("Score")
 			for h: String in heads:
@@ -44,7 +46,8 @@ func build() -> void:
 				FrUI.label(grid, str(row["pf"]), 14, color)
 				FrUI.label(grid, str(row["pa"]), 14, color)
 				FrUI.label(grid, "%d-%d" % [row["dw"], row["dl"]], 14, color)
-				FrUI.label(grid, "%d-%d" % [row["cw"], row["cl"]], 14, color)
+				if not r.single():
+					FrUI.label(grid, "%d-%d" % [row["cw"], row["cl"]], 14, color)
 				FrUI.label(grid, table.streak(id), 14, color)
 				FrUI.label(grid, str(seeded[id]) if seeded.has(id) else "", 14, FrUI.GOOD)
 				if formula:

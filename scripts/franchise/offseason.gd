@@ -66,9 +66,14 @@ static func settle_roster(team: FranchiseTeam, free: Array[PlayerData], rng: Ran
 			released.append(out)
 		while mine.size() < quota:
 			var best: PlayerData = null
+			var most := 0.0
 			for p: PlayerData in free:
-				if p.pos == pos and (best == null or Ratings.value(p) > Ratings.value(best)):
+				if p.pos != pos:
+					continue
+				var worth := Ratings.value(p)
+				if best == null or worth > most:
 					best = p
+					most = worth
 			if best != null:
 				free.erase(best)
 			else:

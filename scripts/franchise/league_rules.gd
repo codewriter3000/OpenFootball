@@ -6,7 +6,8 @@ extends RefCounted
 
 const QUARTERS := [120.0, 180.0, 300.0, 480.0, 600.0, 900.0]
 const MIN_TEAMS := 4
-const MAX_TEAMS := 32
+const MAX_TEAMS := 1000
+const MAX_CONFERENCES := 8
 const MAX_GAMES := 40
 const MAX_MEETINGS := 8          # times two teams can be asked to meet
 const SCHED_KEYS := ["games", "division_games", "conference_games", "outside_games"]
@@ -94,6 +95,18 @@ func where(id: int) -> Array[int]:
 	return [-1, -1]
 
 
+## where() for every team at once: team id -> [conference index, division
+## index]. For anything that asks about many teams.
+func places() -> Dictionary:
+	var out := {}
+	for ci in conferences.size():
+		var divs: Array = conferences[ci]["divisions"]
+		for di in divs.size():
+			for id: int in divs[di]["teams"]:
+				out[id] = [ci, di]
+	return out
+
+
 func same_conference(a: int, b: int) -> bool:
 	return where(a)[0] == where(b)[0]
 
@@ -125,24 +138,51 @@ func division_name(id: int) -> String:
 
 
 ## A fresh alignment for `ids`: two conferences from eight teams up, and
-## divisions of about four.
+## divisions of about four. Past 64 teams there are more conferences, of about
+## 32 teams, and once there are as many of those as a league can have, the
+## divisions grow instead. More divisions than there are names for are only
+## ever made by hand.
 func align(ids: Array) -> void:
 	var n := ids.size()
-	var n_conf := 2 if n >= 8 else 1
+	var n_conf := clampi(ceili(float(n) / 32.0), 2, MAX_CONFERENCES) if n >= 8 else 1
 	conferences.clear()
 	var at := 0
 	for ci in n_conf:
 		var size := n / n_conf + (1 if ci < n % n_conf else 0)
-		var n_div := maxi(1, int(round(float(size) / 4.0)))
-		var conf := {"name": CONFERENCE_NAMES[ci] if n_conf > 1 else "League", "divisions": []}
+		var n_div := clampi(int(round(float(size) / 4.0)), 1, DIVISION_NAMES.size())
+		var conf := {"name": conference_name(ci) if n_conf > 1 else "League", "divisions": []}
 		for di in n_div:
 			var d_size := size / n_div + (1 if di < size % n_div else 0)
 			var teams: Array = []
 			for k in d_size:
 				teams.append(int(ids[at]))
 				at += 1
-			(conf["divisions"] as Array).append({"name": DIVISION_NAMES[di % DIVISION_NAMES.size()], "teams": teams})
+			(conf["divisions"] as Array).append({"name": DIVISION_NAMES[di], "teams": teams})
 		conferences.append(conf)
+
+
+## True if the whole league is one conference. It is then not worth a mention:
+## its name is not shown, and only the divisions matter.
+func single() -> bool:
+	return conferences.size() < 2
+
+
+## What to call a division where its conference is not already clear.
+func place_name(ci: int, di: int) -> String:
+	var name: String = conferences[ci]["divisions"][di]["name"]
+	return name if single() else "%s %s" % [conferences[ci]["name"], name]
+
+
+## True if the alignment is just as align() makes it for these teams.
+func is_standard(ids: Array) -> bool:
+	var usual := LeagueRules.new()
+	usual.align(ids)
+	if conferences.size() != usual.conferences.size():
+		return false
+	for ci in conferences.size():
+		if (conferences[ci]["name"] != usual.conferences[ci]["name"] and not single()) or conferences[ci]["divisions"] != usual.conferences[ci]["divisions"]:
+			return false
+	return true
 
 
 ## Sensible rules for a league of these teams.
@@ -170,12 +210,17 @@ static func defaults(ids: Array) -> LeagueRules:
 	return r
 
 
+## What conference `i` is called until somebody renames it.
+static func conference_name(i: int) -> String:
+	return CONFERENCE_NAMES[i] if i < CONFERENCE_NAMES.size() else "Conference %d" % (i + 1)
+
+
 func add_conference() -> void:
-	if conferences.size() >= 8:
+	if conferences.size() >= MAX_CONFERENCES:
 		return
-	var i := conferences.size()
-	var cname: String = CONFERENCE_NAMES[i] if i < CONFERENCE_NAMES.size() else "Conference %d" % (i + 1)
-	conferences.append({"name": cname, "divisions": [{"name": DIVISION_NAMES[0], "teams": []}]})
+	if single() and conferences[0]["name"] == "League":
+		conferences[0]["name"] = conference_name(0)
+	conferences.append({"name": _unused(conferences, conference_name), "divisions": [{"name": DIVISION_NAMES[0], "teams": []}]})
 
 
 ## Removes a conference; its teams join the one before it (or after).
@@ -188,14 +233,71 @@ func remove_conference(ci: int) -> void:
 	var last: Dictionary = (into["divisions"] as Array).back()
 	for d: Dictionary in gone["divisions"]:
 		(last["teams"] as Array).append_array(d["teams"])
+	_one_schedule()
+
+
+## Puts every division into one conference. Where two would have the same name
+## they all take their old conference's name as well.
+func merge_conferences() -> void:
+	if single():
+		return
+	var names := {}
+	var count := 0
+	for c: Dictionary in conferences:
+		for d: Dictionary in c["divisions"]:
+			names[d["name"]] = true
+			count += 1
+	var all: Array = []
+	for c: Dictionary in conferences:
+		for d: Dictionary in c["divisions"]:
+			if names.size() < count:
+				d["name"] = "%s %s" % [c["name"], d["name"]]
+			all.append(d)
+	conferences[0]["divisions"] = all
+	conferences[0]["name"] = "League"
+	conferences.resize(1)
+	_one_schedule()
+
+
+## A conference left on its own has no use for game numbers of its own: they
+## become the league's.
+func _one_schedule() -> void:
+	if single() and split_games:
+		var s := sched(0)
+		split_games = false
+		_set_sched(-1, s)
 
 
 func add_division(ci: int) -> void:
 	var divs: Array = conferences[ci]["divisions"]
-	if divs.size() >= 8:
-		return
-	var i := divs.size()
-	divs.append({"name": DIVISION_NAMES[i] if i < DIVISION_NAMES.size() else "Division %d" % (i + 1), "teams": []})
+	divs.append({"name": _unused(divs, division_label), "teams": []})
+
+
+## Adds empty divisions to a conference, or removes its last ones, until it
+## has `n`.
+func set_division_count(ci: int, n: int) -> void:
+	var divs: Array = conferences[ci]["divisions"]
+	while divs.size() < n:
+		add_division(ci)
+	while divs.size() > maxi(n, 1):
+		remove_division(ci, divs.size() - 1)
+
+
+## What division `i` of a conference is called until somebody renames it.
+static func division_label(i: int) -> String:
+	return DIVISION_NAMES[i] if i < DIVISION_NAMES.size() else "Division %d" % (i + 1)
+
+
+## The name for one more of `holders`: `label` of the next number, or of the
+## first one after it that none of them has.
+static func _unused(holders: Array, label: Callable) -> String:
+	var taken := {}
+	for h: Dictionary in holders:
+		taken[h["name"]] = true
+	for i in range(holders.size(), 2 * holders.size() + 1):
+		if not taken.has(label.call(i)):
+			return label.call(i)
+	return label.call(holders.size())
 
 
 func remove_division(ci: int, di: int) -> void:
@@ -461,16 +563,20 @@ func tiebreaker_order() -> Array[String]:
 func problems(ids: Array) -> Array[String]:
 	var out: Array[String] = []
 	var placed := team_ids()
+	var times := {}
+	for id: int in placed:
+		times[id] = int(times.get(id, 0)) + 1
 	for id: int in ids:
-		if placed.count(id) != 1:
+		if int(times.get(id, 0)) != 1:
 			out.append("Every team must be in exactly one division.")
 			break
 	if placed.size() != ids.size() and out.is_empty():
 		out.append("The alignment lists a team that is not in the league.")
-	for c: Dictionary in conferences:
-		for d: Dictionary in c["divisions"]:
-			if (d["teams"] as Array).is_empty():
-				out.append("%s %s has no teams. Move a team in or remove the division." % [c["name"], d["name"]])
+	for ci in conferences.size():
+		var divs: Array = conferences[ci]["divisions"]
+		for di in divs.size():
+			if (divs[di]["teams"] as Array).is_empty():
+				out.append("%s has no teams. Move a team in or remove the division." % place_name(ci, di))
 	if games < 1:
 		out.append("Each team must play at least one game.")
 	for s: Dictionary in scopes():

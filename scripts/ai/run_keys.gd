@@ -39,55 +39,55 @@ enum Held { NONE, QB, BACK }
 const BUFFER_T := 1.2            # seconds of pictures kept
 const SLOTS := 97                # room for that many, with some to spare
 const MIN_STEP := 0.0125         # pictures closer together than this share a slot
-const LINE_DEEP := 1.05          # this close behind the ball a man is on the line
-const BACK_DEEP := 2.4           # this far behind it he is in the backfield,
-const BACK_WIDE := 6.0           # if he is this close to the ball
-const HAT_FIRE := 0.5            # yards forward: a low hat, a lineman firing out across the ball
-const HAT_LEAD := 0.15           # seconds ahead his own momentum is judged by, while nobody has hold of him
-const HAT_SET := 0.25            # yards back: a high hat, a lineman setting to pass block
-const HAT_SET_SPEED := 1.0       # or going back this fast,
-const SET_STRAIGHT := 0.6        # and no more than this much sideways for each yard back
-const SAT_SLIDE := 2.0           # met at the line going along it slower than this, he sat and waited for his man
-const HATS_TO_SHOW := 3          # this many of the five alike and the line has shown its hand
-const SLIDE_LAT := 0.3           # a lineman this far along the line, the way most of them are going,
-const SLIDE_BACK := 0.1          # and no further back from it than this, is stepping with a run that way
-const PULL_BACK := 0.25          # a puller has dropped this far off the line,
-const PULL_SPEED := 2.0          # and is going along it this fast,
-const PULL_FLAT := 0.7           # at least this much along it for each yard back,
-const PULL_ALONG := 0.5          # having already come this far along it for each yard he has dropped
-const PULL_OVER := 0.2           # he is round and turning up once he is this far forward again
-const CLIMB_FWD := 2.0           # a lineman this far upfield with nobody on him is going for a linebacker
-const RELEASE_FWD := 0.5         # a lineman who set and is now this far upfield has let his man go
-const GAP_DRIFT := 2.5           # a gap goes with its linemen no further than this
-const EDGE_OUT := 0.8            # the C gap with no tight end: this far outside the tackle
-const TIGHT_END_OUT := 0.9       # the D gap: this far outside the tight end,
-const NO_TIGHT_END_OUT := 2.4    # or this far outside the tackle when there is none
-const WIDE_X := 8.0              # outside everybody, from the ball,
-const WIDE_OUT := 2.0            # and never nearer the last man on the line than this
-const FIRST_STEP_T := 0.2        # when the back's first step is looked at
-const SIDE_SPEED := 0.8          # yards a second sideways before he is going one way or the other
-const FLOW_MIN := 1.5            # and slower than this altogether he is going nowhere
-const FLOW_TIGHT := 0.35         # the share of his speed that is sideways: less is downhill,
-const FLOW_FAST := 0.75          # more than this is flat for the edge
-const MESH_DIST := 1.3           # the quarterback and another man this close are at an exchange,
-const MESH_MOVED := 0.5          # once one of them has moved this far to get there
-const MESH_HIDE := 0.25          # seconds after it that nobody can yet tell who has the ball
-const LOOK_T := 0.7              # a receiver still near the line and slow this long after the snap is blocking
-const LOOK_DEPTH := 4.0
-const LOOK_SPEED := 3.5
-const KEY_DEPTH := 6.5           # a defender this close to the line has a lineman to watch,
-const KEY_WIDE := 2.2            # the one nearest him along it, if that is this near
-const HEAD_UP := 0.35            # a defender this close to the ball has no outside or inside
-const CLOSE_R := 2.6             # a free blocker this near a defender and coming at him is his
-const CLOSE_SPEED := 1.5
-const HANDS := 1.3               # this near he has all but got his hands on him
-const KEY_GONE := 1.8            # the man over him is this far away and not coming: he has left
-const FROM_OUTSIDE := 0.7        # a blocker who started this far outside him is coming down on him
-const KICK_FROM := 2.2           # a man off the line who started this far along it has come round for him
-const KICK_PLACES := 2           # and so has a lineman from this many places along from the one over him
-const UP_FRONT := 1.5            # a defender this close to the ball at the snap is on the line himself
-const WORK_SIDE := 0.3           # a blocker who has gained this much to one side of his man is working that way
-const GONE_BY := 0.3             # a blocker this far upfield of a defender has gone by him
+static var LINE_DEEP := 1.05     # this close behind the ball a man is on the line
+static var BACK_DEEP := 2.4      # this far behind it he is in the backfield,
+static var BACK_WIDE := 6.0      # if he is this close to the ball
+static var HAT_FIRE := 0.5       # yards forward: a low hat, a lineman firing out across the ball
+static var HAT_LEAD := 0.15      # seconds ahead his own momentum is judged by, while nobody has hold of him
+static var HAT_SET := 0.25       # yards back: a high hat, a lineman setting to pass block
+static var HAT_SET_SPEED := 1.0  # or going back this fast,
+static var SET_STRAIGHT := 0.6   # and no more than this much sideways for each yard back
+static var SAT_SLIDE := 2.0      # met at the line going along it slower than this, he sat and waited for his man
+static var HATS_TO_SHOW := 3     # this many of the five alike and the line has shown its hand
+static var SLIDE_LAT := 0.3      # a lineman this far along the line, the way most of them are going,
+static var SLIDE_BACK := 0.1     # and no further back from it than this, is stepping with a run that way
+static var PULL_BACK := 0.25     # a puller has dropped this far off the line,
+static var PULL_SPEED := 2.0     # and is going along it this fast,
+static var PULL_FLAT := 0.7      # at least this much along it for each yard back,
+static var PULL_ALONG := 0.5     # having already come this far along it for each yard he has dropped
+static var PULL_OVER := 0.2      # he is round and turning up once he is this far forward again
+static var CLIMB_FWD := 2.0      # a lineman this far upfield with nobody on him is going for a linebacker
+static var RELEASE_FWD := 0.5    # a lineman who set and is now this far upfield has let his man go
+static var GAP_DRIFT := 2.5      # a gap goes with its linemen no further than this
+static var EDGE_OUT := 0.8       # the C gap with no tight end: this far outside the tackle
+static var TIGHT_END_OUT := 0.9  # the D gap: this far outside the tight end,
+static var NO_TIGHT_END_OUT := 2.4  # or this far outside the tackle when there is none
+static var WIDE_X := 8.0         # outside everybody, from the ball,
+static var WIDE_OUT := 2.0       # and never nearer the last man on the line than this
+static var FIRST_STEP_T := 0.2   # when the back's first step is looked at
+static var SIDE_SPEED := 0.8     # yards a second sideways before he is going one way or the other
+static var FLOW_MIN := 1.5       # and slower than this altogether he is going nowhere
+static var FLOW_TIGHT := 0.35    # the share of his speed that is sideways: less is downhill,
+static var FLOW_FAST := 0.75     # more than this is flat for the edge
+static var MESH_DIST := 1.3      # the quarterback and another man this close are at an exchange,
+static var MESH_MOVED := 0.5     # once one of them has moved this far to get there
+static var MESH_HIDE := 0.25     # seconds after it that nobody can yet tell who has the ball
+static var LOOK_T := 0.7         # a receiver still near the line and slow this long after the snap is blocking
+static var LOOK_DEPTH := 4.0
+static var LOOK_SPEED := 3.5
+static var KEY_DEPTH := 6.5      # a defender this close to the line has a lineman to watch,
+static var KEY_WIDE := 2.2       # the one nearest him along it, if that is this near
+static var HEAD_UP := 0.35       # a defender this close to the ball has no outside or inside
+static var CLOSE_R := 2.6        # a free blocker this near a defender and coming at him is his
+static var CLOSE_SPEED := 1.5
+static var HANDS := 1.3          # this near he has all but got his hands on him
+static var KEY_GONE := 1.8       # the man over him is this far away and not coming: he has left
+static var FROM_OUTSIDE := 0.7   # a blocker who started this far outside him is coming down on him
+static var KICK_FROM := 2.2      # a man off the line who started this far along it has come round for him
+static var KICK_PLACES := 2      # and so has a lineman from this many places along from the one over him
+static var UP_FRONT := 1.5       # a defender this close to the ball at the snap is on the line himself
+static var WORK_SIDE := 0.3      # a blocker who has gained this much to one side of his man is working that way
+static var GONE_BY := 0.3        # a blocker this far upfield of a defender has gone by him
 
 
 ## One tick's picture. Every field is what was showing at `t`, never what was
@@ -138,12 +138,12 @@ class Sample extends RefCounted:
 	## three of the five have fired out or pulled, or three are stepping the
 	## same way along the line. A reach block shows only as the second.
 	func shows_run() -> bool:
-		return hats_run >= HATS_TO_SHOW or sliding >= HATS_TO_SHOW
+		return hats_run >= RunKeys.HATS_TO_SHOW or sliding >= RunKeys.HATS_TO_SHOW
 
 	## True when three of the five have set to pass block and the line is not
 	## showing run as well.
 	func shows_pass() -> bool:
-		return hats_high >= HATS_TO_SHOW and not shows_run()
+		return hats_high >= RunKeys.HATS_TO_SHOW and not shows_run()
 
 	## Everything in it, in a fixed order: two pictures are the same when these are.
 	func values() -> Array:

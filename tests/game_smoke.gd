@@ -292,10 +292,10 @@ func _process(dt: float) -> bool:
 		saw_manual = true
 
 	match stage:
-		0:  # The menu: down to "2 Players", Enter.
+		0:  # The menu: Play Now, then down to "2 Players", Enter.
 			if menu != null and menu.is_visible_in_tree() and stage_t > 0.4:
 				_expect(game == null, "a game started before the menu was used")
-				steps = [KEY_DOWN, KEY_ENTER]
+				steps = [KEY_ENTER, KEY_DOWN, KEY_ENTER]
 				_next("menu is up; choosing 2 Players")
 		1:
 			if _work_through_steps() and stage_t > 0.3:

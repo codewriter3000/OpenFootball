@@ -90,16 +90,21 @@ func _exit_tree() -> void:
 func _build_top() -> void:
 	var d := game.drill
 	var bar := ColorRect.new()
-	bar.color = Color(0.03, 0.05, 0.09, 0.78)
+	bar.color = Color(Look.NAVY, 0.9)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	bar.offset_bottom = 54.0
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(bar)
+	var rule := ColorRect.new()
+	rule.color = Look.CRIMSON
+	rule.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	rule.offset_top = -3.0
+	bar.add_child(rule)
 	var row := HBoxContainer.new()
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 12)
 	row.add_theme_constant_override("separation", 22)
 	bar.add_child(row)
-	TrainerUi.label(row, d.title, 21)
+	TrainerUi.head(row, d.title.to_upper(), 20)
 	TrainerUi.label(row, "%s   %s" % [d.side()["name"], Drill.LEVELS[d.level]], 16, TrainerUi.SOFT).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -112,11 +117,13 @@ func _build_top() -> void:
 		pip.custom_minimum_size = Vector2(16, 16)
 		pip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_pips.add_child(pip)
-	_score = TrainerUi.label(row, "", 21)
+	_score = TrainerUi.label(row, "", 22)
+	_score.add_theme_font_override("font", Look.heavy)
 	_best = TrainerUi.label(row, "", 16, TrainerUi.GOLD)
 	_best.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 
 	_call = TrainerUi.label(_root, "", 40, TrainerUi.GOLD)
+	_call.add_theme_font_override("font", Look.display)
 	_outline(_call)
 	_call.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	_call.offset_top = 62.0
@@ -136,11 +143,12 @@ func _build_banner() -> void:
 	c.offset_top = 74.0
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(c)
-	var box := TrainerUi.panel(c, 16.0)
+	var box := TrainerUi.panel(c, 16)
 	box.custom_minimum_size.x = 560.0
 	box.add_theme_constant_override("separation", 0)
 	_verdict = TrainerUi.label(box, "", 18)
-	_title = TrainerUi.label(box, "", 42)
+	_verdict.add_theme_font_override("font", Look.heavy)
+	_title = TrainerUi.head(box, "", 40)
 	_why = TrainerUi.label(box, "", 19, Color.WHITE, 560.0)
 	_points = TrainerUi.label(box, "", 17, TrainerUi.GOLD)
 	for l: Label in [_verdict, _title, _why, _points]:
@@ -162,7 +170,7 @@ func _middle(dim: float) -> Array:
 	_root.add_child(all)
 	if dim > 0.0:
 		var shade := ColorRect.new()
-		shade.color = Color(0, 0, 0, dim)
+		shade.color = Color(Look.NAVY, dim + 0.1)
 		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		all.add_child(shade)
 	var c := CenterContainer.new()
@@ -206,9 +214,9 @@ func _show_card(on: bool) -> void:
 	c.offset_top = 60.0
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(c)
-	var box := TrainerUi.panel(c, 20.0)
+	var box := TrainerUi.panel(c, 20)
 	var d := game.drill
-	TrainerUi.label(box, d.title.to_upper(), 26)
+	TrainerUi.head(box, d.title.to_upper(), 26)
 	TrainerUi.label(box, d.side()["goal"], 17, Color.WHITE, 560.0)
 	TrainerUi.controls(box, d.side()["controls"], [_style], 16)
 	TrainerUi.label(box, "%s to start" % Glyphs.label("snap", _style), 20, TrainerUi.GOLD)
@@ -254,7 +262,7 @@ func _on_set() -> void:
 	var box: VBoxContainer = made[1]
 	box.custom_minimum_size.x = 520.0
 	TrainerUi.label(box, "%s   %s" % [d.title, Drill.LEVELS[d.level]], 18, TrainerUi.SOFT)
-	TrainerUi.label(box, "%d of %d won" % [game.wins(), game.reps.size()] + (", %d for half" % game.halves() if game.halves() > 0 else ""), 38)
+	TrainerUi.label(box, "%d of %d won" % [game.wins(), game.reps.size()] + (", %d for half" % game.halves() if game.halves() > 0 else ""), 36).add_theme_font_override("font", Look.display)
 	TrainerUi.label(box, "%d points out of %d" % [game.score(), game.reps.size() * 100], 21)
 	if new_best:
 		TrainerUi.label(box, "NEW PERSONAL BEST" + ("  (it was %d)" % before["points"] if not before.is_empty() else ""), 21, TrainerUi.GOLD)
@@ -326,24 +334,26 @@ func pause(notice: String = "") -> void:
 	if _pause != null:
 		return
 	get_tree().paused = true
-	var made := _middle(0.55)
-	_pause = made[0]
-	var box: VBoxContainer = made[1]
-	TrainerUi.label(box, "PAUSED", 28)
+	var shell := MenuShell.new("", "PAUSED", "Skills trainer")
+	_pause = shell
+	_root.add_child(shell)
+	shell.prompts.items = [["move", "Navigate"], ["south", "Select"], ["east", "Resume"]]
 	if notice != "":
-		TrainerUi.label(box, notice, 16, TrainerUi.GOLD, 620.0)
-	TrainerUi.label(box, game.drill.side()["goal"], 16, TrainerUi.SOFT, 620.0)
-	TrainerUi.controls(box, game.drill.side()["controls"] + [["Start the set again", "retry"], ["Pause", "pause"]], [0, 1, 2])
-	var go := TrainerUi.button(box, "Resume", resume)
-	TrainerUi.button(box, "Start the set again", func() -> void:
+		shell.note(notice, 17, Look.GOLD)
+		shell.space(8)
+	var go := shell.row("Resume", "play", resume)
+	shell.row("Start the set again", "restart", func() -> void:
 		resume()
 		game.restart())
-	TrainerUi.button(box, "Back to the drills", func() -> void:
+	shell.row("Back to the drills", "target", func() -> void:
 		resume()
 		list_requested.emit())
-	TrainerUi.button(box, "Main menu", func() -> void:
+	shell.row("Main menu", "exit", func() -> void:
 		resume()
 		menu_requested.emit())
+	var keys := VBoxContainer.new()
+	TrainerUi.controls(keys, game.drill.side()["controls"] + [["Start the set again", "retry"], ["Pause", "pause"]], [0, 1, 2], 16)
+	shell.detail(game.drill.title, "", game.drill.side()["goal"], "", Callable(), keys)
 	go.grab_focus()
 
 

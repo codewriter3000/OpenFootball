@@ -116,7 +116,7 @@ func _draw_option(human: HumanInput) -> void:
 	if camera.is_position_behind(world):
 		return
 	var p := camera.unproject_position(world)
-	_word("%s  %s" % [Glyphs.label(button, human.style()), says], p, 16, Color(1.0, 0.86, 0.3))
+	_word("%s  %s" % [Glyphs.label(button, human.style()), says], p, 16, Look.GOLD)
 
 
 ## One receiver button: a coloured disc with the key, letter or shape on it.

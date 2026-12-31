@@ -268,7 +268,7 @@ static func special_teams() -> Dictionary:
 		"pat": extra_point(), "pat_drop": extra_point_drop(),
 		"free_place": free_place(), "free_drop": free_drop(),
 		"kick_deep": kick_deep(), "squib": squib(), "onside": onside(),
-		"spike": spike(),
+		"spike": spike(), "kneel": kneel(),
 	}
 
 
@@ -300,6 +300,18 @@ static func spike() -> PlayData:
 	for role: String in FC.OFF_ROLES:
 		p.assign[role] = {"type": "pass_block"}
 	p.assign["QB"] = {"type": "qb_pass"}
+	return p
+
+
+## Take the snap and go down on a knee: a down given up to keep the clock
+## running.
+static func kneel() -> PlayData:
+	var p := spike()
+	p.id = "special.kneel"
+	p.name = "QB kneel"
+	p.formation = "Victory"
+	p.kind = "kneel"
+	p.blurb = "Take a knee. Gives up a yard or two and the down, and the clock keeps running."
 	return p
 
 

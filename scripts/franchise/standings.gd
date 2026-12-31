@@ -5,6 +5,7 @@ extends RefCounted
 
 var rules: LeagueRules
 var rows := {}                   # team id -> row
+var places := {}                 # team id -> [conference, division], from LeagueRules.places()
 var coin := 0                    # settles what nothing else can, the same way every time
 
 
@@ -21,6 +22,7 @@ static func compute(p_rules: LeagueRules, weeks: Array, p_coin: int = 0) -> Stan
 	var s := Standings.new()
 	s.rules = p_rules
 	s.coin = p_coin
+	s.places = p_rules.places()
 	for id: int in p_rules.team_ids():
 		s.rows[id] = blank(id)
 	for week: Array in weeks:
@@ -47,10 +49,12 @@ func _one(me: int, them: int, mine: int, theirs: int) -> void:
 	r[res] += 1
 	r["pf"] += mine
 	r["pa"] += theirs
-	if rules.same_division(me, them):
-		r["d" + res] += 1
-	if rules.same_conference(me, them):
+	var here: Array = places[me]
+	var there: Array = places[them]
+	if here[0] == there[0]:
 		r["c" + res] += 1
+		if here[1] == there[1]:
+			r["d" + res] += 1
 	(r["opp"] as Array).append(them)
 	(r["seq"] as Array).append(res)
 	if res == "w":

@@ -2,17 +2,17 @@
 
 An open source American football game for [Godot 4](https://godotengine.org), in the style of console football sims: call a play, read the defense, throw to a receiver with his button, and make people miss after the catch.
 
-You can play a full game against the computer, play a friend on the same screen or online, practise on offense one drive at a time, work on one skill at a time in the skills trainer, or run a franchise: make a league of your own teams, draft the players, and play season after season. It is still early: the football is complete enough to play a game from kickoff to final whistle, but there are almost no penalties, no fumbles after a tackle, and no sound yet.
+You can play a full game against the computer, play a friend on the same screen or online, practise on offense one drive at a time, work on one skill at a time in the skills trainer, or run a franchise: make a league of your own teams, draft the players, and play season after season. It is still early: the football is complete enough to play a game from kickoff to final whistle, but there are almost no penalties, no fumbles after a tackle, and no sound yet from the players or the ball.
 
-Everything here is original. The teams, players and art are fictional, and nothing is taken from any commercial game.
+The teams, players and art are fictional and made for this game, and nothing is taken from any commercial game. The typeface is IBM Plex, under its own open license.
 
 ## What is in it
 
 - 11-on-11 football in 3D with a behind-the-offense camera.
 - Six ways to play: **1 Player vs CPU**, **2 Players head to head** on one screen, **Online** against somebody on another computer, a **Practice drive** (offense only, no clock), a **Franchise**, and a **Skills Trainer**.
 - A skills trainer with twelve short drills at three levels, scored rep by rep, with personal bests.
-- Franchise mode: a league of 4 to 32 teams that you name, place and colour; a fantasy draft of 53-man rosters; depth charts; seasons with a schedule, division alignment, playoff seeding and playoff bracket you set yourself; and a rookie draft every offseason.
-- Full games: four quarters with a clock that runs between plays, timeouts, two-minute warnings, a no-huddle, a spike, halftime, and sudden-death overtime.
+- Franchise mode: a league of 4 to 1000 teams that you name, place and colour; a fantasy draft of 53-man rosters; depth charts; seasons with a schedule, division alignment, playoff seeding and playoff bracket you set yourself; and a rookie draft every offseason.
+- Full games: four quarters with a clock that runs between plays, timeouts, two-minute warnings, a no-huddle, a spike, a kneel, chewing the clock, halftime, and sudden-death overtime.
 - Offense and defense are both playable. On defense you see which personnel the offense has sent on, call the play, pick a defender, and chase, dive, shed blocks and play the ball yourself.
 - Keyboard, Xbox controllers and PlayStation controllers, with the right button names on screen for each. In a two-player game each person has their own device. The controller vibrates when the player you are steering bumps into somebody, is blocked, or is in a tackle; the harder the hit, the stronger.
 - A play-call screen with play diagrams. Thirty-five offensive plays from five formations with four personnel groupings, and eight defensive calls from a 4-3 front (Cover 2, Tampa 2, Cover 3, Cover 1 Man, Man Blitz, Cover 4, Cover 2 Man, Goal Line).
@@ -31,9 +31,10 @@ Everything here is original. The teams, players and art are fictional, and nothi
 - Computer defenses with an identity: each is built on Tampa 2, Cover 3, Cover 4 or man coverage and mixes in the rest.
 - Everybody's ratings on the field before the snap, at the press of a button.
 - Special teams that are played: kickoffs, punts and field goals with a three-press meter, wind, live returns, blocks, muffs, fair catches and fair catch kicks, onside and squib kicks, pooch and rugby punts, drop kicks, and fakes. Interceptions are run back live as well.
-- Players built and animated entirely in code. No art files.
+- A stadium you can hear: a crowd that murmurs through the whole game and jumps up cheering for a touchdown or an interception, and loudspeakers on the video boards. Before a full game your team runs in to "High School Hero"; any button cuts it short.
+- Players and the stadium in play built and animated entirely in code. The only pictures are the menu backgrounds and icons.
 
-Not in yet: penalties other than delay of game, fumbles on ordinary tackles, audibles, sound. In the franchise: injuries, trades, contracts and player statistics.
+Not in yet: penalties other than delay of game, fumbles on ordinary tackles, audibles, sounds from the players and the ball. In the franchise: injuries, trades, contracts and player statistics.
 
 ## Run it
 
@@ -46,7 +47,7 @@ godot --editor --path .   # open in the editor
 
 The first time, let Godot import the project once (opening the editor does this, or run `godot --headless --import --path .`).
 
-The game opens on a menu. Options after `--` skip it or change how it runs:
+The game opens with a splash screen, which any key or button skips, and then a menu. Options after `--` skip it or change how it runs:
 
 | Option | What it does |
 |---|---|
@@ -61,10 +62,15 @@ The game opens on a menu. Options after `--` skip it or change how it runs:
 | `--trainer=PATH` | Keep the trainer's personal bests in a different file |
 | `--server=ADDRESS` | Use this server for online games instead of the saved one |
 | `--online=PATH` | Keep the online settings in a different file |
+| `--settings=PATH` | Keep the display and camera settings in a different file |
+| `--sliders=DIR` | Keep the custom sliders in a different folder |
+| `--players=DIR` | Keep the players you made in a different folder |
+| `--no-entrance` | Straight to the kickoff, without your team running in before a full game |
+| `--no-splash` | Open on the menu, without the splash screen and its fanfare |
 
 ## Two players
 
-Choose **2 Players** on the menu. Each person then presses Enter on the keyboard, or A (Cross on a PlayStation controller) on their own controller, to join. Any mix works: two controllers, or one controller and the keyboard. The first to join is player one and picks the team.
+Choose **Play Now**, then **2 Players, head to head**. Each person then presses Enter on the keyboard, or A (Cross on a PlayStation controller) on their own controller, to join. Any mix works: two controllers, or one controller and the keyboard. The first to join is player one and picks the team.
 
 When it is time to call a play the screen splits: player one's cards are on the left, player two's on the right, each with a cursor in that player's colour. The offense calls first. Until it has, the defense can look through its calls but not choose one; then it is told the offense's personnel, and picks. The cards themselves are visible to both, as they would be on a shared couch. The teams line up once both have called.
 
@@ -72,7 +78,7 @@ If a controller comes unplugged during a game, the game pauses until it is back.
 
 ## Online
 
-Choose **Play Online** on the menu. The first time, put in the address of a server under **Server**; it is remembered.
+Choose **Online Head to Head** on the menu. The first time, put in the address of a server under **Server**; it is remembered.
 
 - **Host a game**: pick your team and the quarter length, and you get a six-character code to give to a friend.
 - **Join with a code**: type it, or pick the letters with a controller.
@@ -93,14 +99,14 @@ Because each computer runs the whole game, somebody with a modified copy could s
 
 ## Franchise
 
-Choose **Franchise** on the menu, then **New league**. A league is saved after every change, in `franchises/` in Godot's user data folder, and you can keep as many as you like.
+Choose **Franchise Mode** on the menu, then **New league**. A league is saved after every change, in `franchises/` in Godot's user data folder, and you can keep as many as you like.
 
 The pages run along the top. **Q / E** (LB / RB) change page and **Esc** (B / Circle) goes back.
 
 **Setting up.** Before the first draft you decide what the league is:
 
-- **Teams.** From 4 to 32 of them. Each has a location, a name, an abbreviation and two colours; type your own or step through the ready-made ones. One team is yours and the computer runs the rest.
-- **Alignment.** Conferences and divisions: add and remove them, rename them, and move or swap teams between them.
+- **Teams.** From 4 to 1000 of them: press − or +, or type the number in the box. Each has a location, a name, an abbreviation and two colours; type your own or step through the ready-made ones. One team is yours and the computer runs the rest. Find a team by typing part of its name or abbreviation, or list one conference or division at a time. **Conferences and divisions** on the same page adds, names and removes them (up to 8 conferences, each with as many divisions as you like) and moves teams between them. **Use one conference** puts every division into a single conference: conferences then disappear from every page, and you step or type the number of divisions; what you set up is kept when you change the number of teams.
+- **Alignment.** The same conferences and divisions with every team laid out (with one conference, the divisions sit side by side): add and remove them, rename them, and move or swap teams between them.
 - **Games.** How many games each team plays, how many of them against each division rival and each other conference team (up to eight meetings), how many against other conferences (a number, none at all, or whatever is left over), weeks off, quarter length, whether a level regular-season game goes to overtime, and how the rookie draft is run. The four game numbers can be the same for the whole league or set for each conference on its own, so one conference can play a closed double round robin while two others also play each other. A conference with a single division has no "other conference" games to set. Asking for more meetings lengthens the season to hold them.
 - **Schedule.** The season as drawn. Any game can be changed by hand: flip home and away, or trade opponents between two games of the same week.
 - **Seeding.** How many teams reach the playoffs, whether division winners always qualify, how many places are kept for the best teams of each conference in a bracket that conferences share, whether teams owed a place are seeded first, and how teams are ranked: by record (with your own points for a win, tie and loss), or by a formula you build from weighted numbers such as win percentage, point difference and strength of schedule. Below that is the list of tiebreakers, which can be switched on and off and put in any order. The page shows who would be seeded where right now.
@@ -166,9 +172,68 @@ The controls are the game's own, listed below and shown for your device before e
 
 As a pass blocker you move the man yourself, which the game does not let you do in a match: that side of the drill is for learning how a rusher works.
 
+## Creation Center
+
+**Creation Center** on the menu holds the **Custom Sliders** and the **Player Creator**.
+
+### Player Creator
+
+Make a player and decide everything about him: name, number, position, age, 27 ratings, and 125 settings for his body, face, hair, beard, tattoos, gear and demeanor. The player on the right changes as you go.
+
+- The sections are on the left and their settings on the right, and the controls are those of the custom sliders below.
+- Height, weight and BMI go together: change one and the others follow. The sizes of his neck, shoulders, chest, belly, arms, hands, legs, feet and head are set one by one.
+- His demeanor is how he carries himself: his expression, where he looks, how he stands, how much he fidgets and how he celebrates. It only shows; it does not change how he plays. Neither do his height, weight and build. His ratings do.
+- **Randomise** and **Reset** do one section or all of him.
+- **Save** keeps him. To see him in practice and exhibition games, give him a team and a place in it. If two saved players have the same place, the one whose file comes last by name gets it. Online games leave them out, because both sides have to have the same players.
+- **Import** reads players from YAML files, one or several, and **Export** writes one wherever you like. **Folder** opens the folder the saved ones are in; delete a file there to remove a player.
+- In a franchise, **Edit the selected player** on the roster page opens the same screen for anyone on a roster, and the changes stay in that franchise. Import and export work there too.
+
+A player file needs only the lines you care about; the rest keep their usual value, and a value out of range is brought in. An exported file has every line, with its range and what it does:
+
+```yaml
+name: "Grant Castellan"
+number: 12
+position: QB
+exhibition:
+  team: BHH
+  role: QB
+ratings:
+  speed: 73
+  throw_power: 92
+body:
+  height: 6'2"      # or 74, or 188 cm
+  bmi: 27           # or weight: 210, or 95 kg
+  shoulders: 20
+eyes:
+  eye_colour: "3f6b8a"
+```
+
+### Custom Sliders
+
+There is a slider for nearly every number that decides how the game plays: blocking, pass rushing, coverage, running, throwing, catching, tackling, kicking, play calling and more. They are grouped by the file in `scripts/` that uses them, and each one shows what it does, its default and its range.
+
+- The files are on the left and their sliders on the right. Going up and down the files shows the sliders of each; right, or A (Cross), goes to them. Left and right then move a slider, and B (Circle, or Escape) goes back to the files, and from there to the buttons along the top. LB and RB (Q and E) change the file from anywhere.
+- **Save** and **Save as** keep the sliders as a set with a name. **Load** takes up another set, or the defaults. **Reset all** puts every slider back; the saved file stays as it is until you save.
+- A change counts from the next game or drill, and in all of them: practice, exhibition, franchise and the skills trainer. Online games always use the defaults, because both sides have to play by the same numbers.
+- The game remembers which set you used last.
+
+Each set is a YAML file in the `sliders` folder of the game's user folder (**Open folder** takes you there). Put a number in place of the word `default`, or delete the lines you do not need:
+
+```yaml
+sliders:
+  ai/defender:
+    DRIVE:
+      bull_rush: 1.4
+    ZONE_PAR: default
+```
+
+You can edit the file while the game is running. It is read again when the next game or drill starts, unless you have unsaved changes in the game. A name the game does not know is skipped, and a number out of range is moved to the nearest one allowed. Any other `.yaml` file you put in the folder appears under **Load**. Saving in the game writes the whole file again, without comments you have added.
+
+Far from the defaults the football gets strange, and now and then a play only ends when its time limit runs out.
+
 ## Controls
 
-A PlayStation controller uses the same positions with its own names: Cross for A, Circle for B, Square for X, Triangle for Y, L1 / R1 for LB / RB, L2 / R2 for LT / RT. The pause menu shows all three sets side by side.
+A PlayStation controller uses the same positions with its own names: Cross for A, Circle for B, Square for X, Triangle for Y, L1 / R1 for LB / RB, L2 / R2 for LT / RT. **Controls** in the pause menu shows all three sets side by side.
 
 **Offense**
 
@@ -198,7 +263,7 @@ A PlayStation controller uses the same positions with its own names: Cross for A
 | Spin | L | B | Circle |
 | Truck | K | A | Cross |
 | Dive | J | X | Square |
-| Pause and control list | Esc | Start | Options |
+| Pause: stats, depth chart, controls, options, quit | Esc | Start | Options |
 
 **Defense**
 
@@ -358,6 +423,7 @@ Whichever coverage rating fits what the defender is doing also decides how well 
 |---|---|---|---|
 | No-huddle (hold after the whistle) | I | Y | Triangle |
 | Spike the ball (hold after the whistle) | L | B | Circle |
+| Chew the clock, on or off (while choosing a play) | Tab | LT | L2 |
 | Timeout, on either side of the ball | Backspace | View | Create |
 
 **The kicking meter.** Three presses. On a place kick or a kickoff the snap is the first of them. The second stops the power bar: on a try at goal a white line shows how much is enough, and in the red at the top the accuracy band shrinks. The third stops the marker as it runs along the lower bar. In the green the ball goes exactly where you aimed; early pulls it left and late pushes it right. A longer kick has a narrower band and a quicker marker, and so does a less accurate kicker. Take too long and the rush gets there.
@@ -376,12 +442,13 @@ Whichever coverage rating fits what the defender is doing also decides how well 
 
 - Four quarters. The clock runs during a play and between plays. An incomplete pass, a score and a change of possession always stop it. A runner going out of bounds stops it only after the two-minute warning of the second quarter, in the fourth quarter and in overtime. A play that starts in time is finished.
 - The two-minute warning comes in the second and fourth quarters. Quarters of two minutes have none, and the whole second quarter counts as after it.
-- You have 40 seconds to snap the ball, or 25 when the clock was stopped. Too late is a delay of game, five yards. A huddle uses at least 15 seconds.
+- You have 40 seconds to snap the ball, or 25 when the clock was stopped. Too late is a delay of game, five yards. A huddle uses at least 15 seconds. While you are chewing the clock it runs the play clock down to 10.
 - Three timeouts a half, and two in overtime.
-- After the two-minute warning of the second quarter and all through the fourth you can go without a huddle: hold the button after a play, and choose from the plays of the formation you are in while both teams run to the line. The defense keeps its formation too.
-- A spike costs a down and stops the clock. It cannot be done on fourth down.
+- In the last two minutes of either half, or at any time when you are 17 or more points behind, you can go without a huddle: hold the button after a play, and choose from the plays of the formation you are in while both teams run to the line. The defense keeps its formation too.
+- A spike costs a down and stops the clock. It can be done when a no-huddle can, but not on fourth down.
+- The quarterback can take a knee on any down that was huddled for. It costs the down and a yard or two, the clock keeps running, and it is nobody's carry and nobody's rushing yards. In your own end zone it is a safety.
 - Kickoffs are from the 35, and from the 20 after a safety. A touchback comes out to the 25. One that goes out of bounds is the other team's 25 yards from where it was kicked. The kicking team may have the ball once it has gone ten yards or the other team has touched it.
-- On fourth down the play-call screen adds the kicks and their fakes, and the calls against them. In the last two minutes of a half, and in overtime, they are there on any down. A missed field goal gives the ball to the other team where it was kicked from, or at the 20 if that is closer to their goal line. A punt into the end zone comes out to the 20.
+- On fourth down the play-call screen starts with the kicks and their fakes, and the calls against them. On any other down they are together in the last formation, "Special teams". A missed field goal gives the ball to the other team where it was kicked from, or at the 20 if that is closer to their goal line. A punt into the end zone comes out to the 20.
 - A blocked kick is live. Behind the line either team can pick it up and run; the kicking team still needs the first down.
 - A punt that is dropped belongs to whoever falls on it.
 - Nobody may touch a man who has signalled for a fair catch, and he may not run. His team may try a fair catch kick for three on the next down, even if time has run out in the half.
@@ -464,11 +531,14 @@ World units are yards. The offense always drives toward -Z. When the ball change
 | [scripts/net](scripts/net) | Online games: [one tick of input](scripts/net/net_frame.gd), [a person whose input comes over the network](scripts/net/net_input.gd), [keeping two matches in step](scripts/net/net_session.gd), [correcting one that is not](scripts/net/checkpoint.gd), and [the connection](scripts/net/net_client.gd) |
 | [scripts/trainer](scripts/trainer) | The skills trainer: a match with a few men in it ([drill_match.gd](scripts/trainer/drill_match.gd)), the drills, their personal bests, and a bot that can do them |
 | [scripts/franchise](scripts/franchise) | The league: rules, schedule maker, standings, seeding, brackets, drafts, depth charts, aging, the quick game simulation, saving |
-| [scripts/ui](scripts/ui), [scripts/camera](scripts/camera), [scripts/field](scripts/field) | Start menu, HUD, play-call screen, play designer, pause menu, camera, stadium |
+| [scripts/ui](scripts/ui), [scripts/camera](scripts/camera), [scripts/field](scripts/field) | Start menu, HUD, play-call screen, play designer, pause menu, camera, stadium. The colors, type and shared pieces every screen is built from are in [look.gd](scripts/ui/look.gd) and [menu_shell.gd](scripts/ui/menu_shell.gd) |
 | [scripts/ui/franchise](scripts/ui/franchise) | The franchise screens, one file per page |
 | [scripts/ui/trainer](scripts/ui/trainer) | The trainer's menu, and what is on the screen during a drill |
+| [assets](assets) | The menu backgrounds, the picture shown while the game starts, the icons, and the IBM Plex fonts with their license |
+| [sfx](sfx) | The sounds: the fanfare over the [splash screen](scripts/ui/splash_screen.gd) the [song in the menus](scripts/ui/menu_music.gd), and the [crowd and the loudspeakers](scripts/game/stadium_sound.gd) in a game |
+| [tools/art](tools/art) | The scripts that model and render the backgrounds in Blender, and [the one](tools/art/boot_splash.gd) that makes the picture shown while the game starts. The game does not need them to run |
 
-Six design choices matter if you want to change things:
+Seven design choices matter if you want to change things:
 
 1. **The rules never touch rendering.** [FootballMatch.step](scripts/game/match.gd) advances the whole game by one tick and can run without a window. That is what makes the simulation tests below possible.
 2. **Whoever controls a team is an `InputProvider`.** A person is [HumanInput](scripts/input/human_input.gd); the [BotInput](scripts/input/bot_input.gd) makes the same decisions in code. One provider runs its team's offense and its defense, and the game does not know whether it is a person.
@@ -477,6 +547,7 @@ Six design choices matter if you want to change things:
 
 5. **A drill is a match with fewer men.** [DrillMatch](scripts/trainer/drill_match.gd) runs the match's own live step, so movement, blocks, tackles, passes and catches are the game's and not a copy. A [Drill](scripts/trainer/drill.gd) says who is on the field, where they start and what counts as winning. To add one, write that file and list it in [drill_catalog.gd](scripts/trainer/drill_catalog.gd); the menus and the tests pick it up from there.
 6. **An online game is the same match run twice.** Both computers start [FootballMatch](scripts/game/match.gd) from the same seed and give it the same input on every tick, so nothing but input has to be sent ([net_session.gd](scripts/net/net_session.gd)). This only works while the match depends on nothing else. In anything `step` reaches, take chance from the match's own `rng`, and never use the time of day, the frame rate, or what is drawn. State that lasts from one play to the next belongs in [checkpoint.gd](scripts/net/checkpoint.gd) too; `net_tests.gd` fails when something is missing. Raise `config/version` in `project.godot` with every change to how the game plays: only equal versions can meet.
+7. **A number that can be tuned is a `static var`, not a `const`.** [tuning_catalog.gd](scripts/core/tuning_catalog.gd) lists each one with its range and what it does, and [tuning.gd](scripts/core/tuning.gd) changes them and reads and writes the YAML. To add a slider, make the number a `static var` and give it a line in the catalog; the default is whatever the script says, and `sliders_tests.gd` checks the line. Do not copy such a number into a `const` or keep it from one game to the next, or the slider will not reach it.
 
 Each player in a two-player game gets a private copy of the input actions (`p1_snap`, `p2_snap`, ...) bound to their own device; see [input_setup.gd](scripts/input/input_setup.gd). Godot already maps Xbox and PlayStation controllers onto the same buttons, so only the names differ, and those are in [glyphs.gd](scripts/input/glyphs.gd).
 
@@ -493,7 +564,14 @@ godot --headless -s tests/sim_kicks.gd      # kicks and returns by the hundred; 
 godot --headless -s tests/input_smoke.gd    # plays a practice drive and makes plays in the designer through simulated keyboard and gamepad input
 godot --headless -s tests/game_smoke.gd     # menu, a two-player game on two devices, the defensive designer, one player vs CPU
 godot --headless -s tests/sim_franchise.gd  # leagues of 4, 7, 12 and 32 teams: draft, two seasons, playoffs, rookie draft, saving
+godot --headless -s tests/splash_smoke.gd   # the splash screen: the fanfare, the menu after it, and cutting it short with a key, a controller or a click
+godot --headless -s tests/music_smoke.gd    # the song in the menus: there with the menu, gone in a game, and back after it
+godot --headless -s tests/stadium_smoke.gd  # the crowd and the loudspeakers in a game, and the team running in before it
 godot --headless -s tests/franchise_smoke.gd  # the franchise screens from new league to a second preseason, with one game played on the field
+godot --headless -s tests/sliders_tests.gd  # custom sliders: every one is found, changes its number and goes back; reading and writing YAML
+godot --headless -s tests/sliders_smoke.gd  # the creation center: change, save, load and reset sliders with the keyboard and then a controller
+godot --headless -s tests/player_tests.gd   # the player creator's files: every setting out and back, units, mistakes in a file, and joining a team
+godot --headless -s tests/creator_smoke.gd  # the player creator: make, save, export and import a player with the keyboard and then a controller, and edit one in a franchise
 godot --headless -s tests/trainer_smoke.gd  # main menu, a drill, its summary, the next level and back, with the keyboard and then a controller
 godot --headless -s tests/net_tests.gd      # online: two matches over a bad line stay the same, and checkpoints put a stray one right
 godot --headless -s tests/online_smoke.gd   # online: two copies of the game, through the menus and a stand-in server that keeps hanging up
@@ -527,7 +605,7 @@ It opens a small window (it has to draw), and prints for each case how far the h
 
 ## Roadmap
 
-Roughly in order: penalties and fumbles, changing the play at the line, line stunts, a bigger playbook, injuries, trades and player statistics in the franchise, real models and animation, sound.
+Roughly in order: penalties and fumbles, changing the play at the line, line stunts, a bigger playbook, injuries, trades and player statistics in the franchise, real models and animation, sounds from the players and the ball.
 
 ## Contributing
 
@@ -536,3 +614,12 @@ Issues and pull requests are welcome. Please keep contributions original: no nam
 ## License
 
 [MIT](LICENSE).
+
+## Credits
+
+"Victory Fanfare (Sky Hound) Enhanced" by SilverIllusionist (Freesound)
+"Ska Band Trumpet Solo" by SilverIllusionist (Freesound)
+"High School Hero" by Silent Partner
+"Crowd Cheering" by u_xg7ssi08yr
+"General Crowd Commotion" by arunangshubanerjee
+"Black and White" by Max Surla/Media Right Productions

@@ -18,6 +18,7 @@ var good := false         # kicks: through the uprights
 var free_kick := false     # a try at goal after a fair catch
 var kick_dist := 0.0      # kicks: yards the ball had to travel (or did, for a punt)
 var spiked := false       # thrown straight into the ground to stop the clock
+var kneeled := false      # the quarterback took a knee: nobody carried it, and no yards are his
 var hang := 0.0           # kicks: seconds in the air
 var blocked := false      # kicks: somebody got a hand on it
 var muffed := false       # and the man it was kicked to dropped it
@@ -104,13 +105,13 @@ var yards_after_contact := 0.0
 ## way, an RPO handed off or kept. A quarterback scrambling out of a pass is
 ## not one.
 func is_carry() -> bool:
-	return type == "run" and run_type != "" and run_type != "scramble"
+	return type == "run" and not kneeled and run_type != "" and run_type != "scramble"
 
 
 ## True when the quarterback went back to throw: he threw it, was sacked or
 ## ran out of it.
 func is_dropback() -> bool:
-	if spiked:
+	if spiked or kneeled:
 		return false
 	return type in ["complete", "incomplete", "interception", "sack"] or (type == "run" and run_type == "scramble")
 
@@ -176,6 +177,8 @@ func summary() -> String:
 			return "Extra point: %s" % ("good" if good else ("blocked" if blocked else "no good"))
 		"sack":
 			return "%s: sacked, loss of %d" % [play_name, g]
+	if kneeled:
+		return "Quarterback kneel" + (", loss of %d" % g if g > 0 else "")
 	var what := "pass" if type == "complete" else "run"
 	if outcome == "touchdown":
 		return "%s: %d-yard touchdown %s" % [play_name, g, what]
