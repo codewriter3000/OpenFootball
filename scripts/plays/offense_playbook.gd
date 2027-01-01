@@ -124,6 +124,8 @@ static func for_people() -> Array[PlayData]:
 	out.append_array(CardinalsPlaybook.plays())
 	out.append_array(CowboysPlaybook.plays())
 	out.append_array(EaglesPlaybook.plays())
+	out.append_array(PackersPlaybook.plays())
+	out.append_array(ChargersPlaybook.plays())
 	return out
 
 

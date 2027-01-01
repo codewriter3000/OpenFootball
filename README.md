@@ -15,7 +15,7 @@ The teams, players and art are fictional and made for this game, and nothing is 
 - Full games: four quarters with a clock that runs between plays, timeouts, two-minute warnings, a no-huddle, a spike, a kneel, chewing the clock, halftime, and sudden-death overtime.
 - Offense and defense are both playable. On defense you see which personnel the offense has sent on, call the play, pick a defender, and chase, dive, shed blocks and play the ball yourself.
 - Keyboard, Xbox controllers and PlayStation controllers, with the right button names on screen for each. In a two-player game each person has their own device. The controller vibrates when the player you are steering bumps into somebody, is blocked, or is in a tackle; the harder the hit, the stronger.
-- A play-call screen with play diagrams. Forty-six offensive plays from four formations with four personnel groupings, and twenty-four defensive calls from nine formations. Eight real playbooks come on top of those: the 98 plays of the [1975 Delaware](#1975-delaware) Wing-T, the 239 passes of the [2000 Florida](#2000-florida) Fun 'n' Gun, the 496 plays of the [2016 Cardinals](#2016-cardinals), the 137 plays of the [2006 Cowboys](#2006-cowboys), the 221 passes of the [1981 Eagles](#1981-eagles), the 32 calls of the [1985 Chicago Bears](#1985-chicago-bears)' 46 defense, the 77 calls of the [2008 Alabama](#2008-alabama) defense and the 38 calls of the [1998 Wisconsin](#1998-wisconsin) defense. You can keep yourself to a smaller [playbook](#playbook) of your own.
+- A play-call screen with play diagrams. Forty-six offensive plays from four formations with four personnel groupings, and twenty-four defensive calls from nine formations. Ten real playbooks come on top of those: the 98 plays of the [1975 Delaware](#1975-delaware) Wing-T, the 239 passes of the [2000 Florida](#2000-florida) Fun 'n' Gun, the 496 plays of the [2016 Cardinals](#2016-cardinals), the 137 plays of the [2006 Cowboys](#2006-cowboys), the 221 passes of the [1981 Eagles](#1981-eagles), the 38 plays of the [1966 Packers](#1966-packers), the 47 plays of the [1983 Chargers](#1983-chargers), the 32 calls of the [1985 Chicago Bears](#1985-chicago-bears)' 46 defense, the 77 calls of the [2008 Alabama](#2008-alabama) defense and the 38 calls of the [1998 Wisconsin](#1998-wisconsin) defense. You can keep yourself to a smaller [playbook](#playbook) of your own.
 - Pass protection you can change at the line (slides, half-slides, man, fan, naked, boot and more), hot routes, and pass rushers with their own gaps, techniques and moves.
 - A play designer for both sides of the ball: make your own formations, passes, runs, option plays, play action passes and defensive calls, save them, and call them in the game.
 - Any play flipped to the other side, when you call it or at the line.
@@ -192,7 +192,7 @@ Every play you can be offered in a game, for the offense and the defense, listed
 - **Offensive playbook** at the top of the page, or **Defensive playbook** when the defense is up, chooses the one that side plays from, or **All plays**. New playbooks are made there too, and can start empty or with every play. Typing a name needs a keyboard.
 - **Add to playbook** and **Take out of playbook** change the playbook in use one play at a time, and **Add formation** and **Take out formation** a whole formation. Plays in it have a dot, the others are dim.
 - You can also choose both before a game, on the **Offensive playbook** and **Defensive playbook** rows, and under **Options** in the pause menu, except online.
-- Each side is offered only the playbooks that have something for it. The 1985 Chicago Bears, 2008 Alabama and 1998 Wisconsin books have no offense, so they are not a choice for yours; the 1975 Delaware, 2000 Florida, 2016 Cardinals, 2006 Cowboys and 1981 Eagles books are not a choice for your defense. One of your own with plays for both sides is a choice for both.
+- Each side is offered only the playbooks that have something for it. The 1985 Chicago Bears, 2008 Alabama and 1998 Wisconsin books have no offense, so they are not a choice for yours; the 1975 Delaware, 2000 Florida, 2016 Cardinals, 2006 Cowboys, 1981 Eagles, 1966 Packers and 1983 Chargers books are not a choice for your defense. One of your own with plays for both sides is a choice for both.
 - A playbook of your own with nothing in it for a side can still be chosen for that side on the Playbook page, so that you can add to it. Until you do, you are offered every play there. Hidden plays stay hidden even if they are in the playbook.
 - In a game for two on one computer, the playbooks count for both players. The computer is not held to them.
 
@@ -346,6 +346,62 @@ Not everything in the book is here:
 - **Depths.** Each route is the game's nearest, so a hook or an in may be a few yards off the book's.
 - **About a dozen diagrams** that could not be read for certain.
 
+
+#### 1966 Packers
+
+**1966 Packers** is Vince Lombardi's Green Bay offense, from the playbook of that year: 13 runs and 25 passes from four formations. It is a small book built around the sweep, the trap and the power play, with two backs, two receivers and a tight end. The tight end is always on the right here, and the Flip button turns any play round. The computer does not call these plays.
+
+A run is two digits, as in "49 Sweep". The first is the back: 4 or 2 for the halfback, 3 for the fullback. The second is the hole. The passes come in two kinds:
+
+| Call | What it is |
+|---|---|
+| Words, as in "Fan Circle R Slant Out Wing Post" | A man and his route, one after the other: L is the left end, R the right end, W or Wing the flanker, A the halfback and B the fullback. With a run's number in front, or "Fire", that run is faked first |
+| 90 to 97, and 99 | Called at the line. They go to the strong side, and the fullback may get out. They are the book's passes 0 to 7 and 9 under another number |
+| 80 to 85, and 87 | Called at the line. The halfback goes out, mostly to the weak side, and the fullback stays in. The tight end checks his man before he goes |
+
+On 95, 96, 99 and 85 the line is aggressive: it fires out and the ball goes at once.
+
+The book's left end is X here, its right end Y and its flanker Z. The halfback is H and the fullback RB.
+
+The formations all have **GB** in front of their names: GB Red (a back behind each tackle), Brown (the fullback behind the quarterback), Green (Red with the backs switched) and Goal Line (Red with the split end in tight).
+
+Not everything in the book is here:
+
+- **Routes that change with the coverage.** Most of the passes called at the line have one route against man and another against a zone. The one against a zone is drawn, and the card says what changes.
+- **Blocking against other fronts.** The book has rules for several. The runs are blocked as it draws them against four linemen and three linebackers.
+- **The halfback pass off the sweep**, since only a quarterback can throw on these plays.
+- **86 and 89**, which are the same as 96 and 99.
+- **The formations it names but draws no play from**, and the runs it only names as the other side of one that is drawn.
+
+#### 1983 Chargers
+
+**1983 Chargers** is Don Coryell's San Diego offense, from the playbook of that year: 21 runs and 26 passes from seven formations. It is a passing book with a number for every route, two backs who block first and then get open, and a few runs to go with it. The tight end is always on the right here, and the Flip button turns any play round. The computer does not call these plays.
+
+A pass is called by its routes, as in "X 929 Red Check 35":
+
+| Part | What it is |
+|---|---|
+| A letter in front | The man to look for first |
+| Three digits | The routes of the three receivers. On most of the sheets they are read across the drawing from right to left, so the flanker's comes first, then the tight end's, then the split end's |
+| Red, Green, White, Black | The protection. In Red the backs block first and go out if nobody comes, in Green and White they go at once, and in Black they stay in |
+| Lee, Ray | One back stays in to block |
+| Two more digits | The backs' routes, the halfback's first |
+
+A wide man's numbers are 1 a slant, 2 a quick out, 3 a quick post, 4 a deep out that comes back to the sideline, 5 a hook, 6 the corner, 7 in, 8 take off and 9 the post. A back's are 0 flare, 2 flat, 3 circle, 5 hook, 6 flag and 8 up. A number from 51 to 57 in front is a run faked first, as in "54 Y 719". The numbers in the 70s and 90s are the short names the passes are called by at the line.
+
+A run is two digits: 2 for the left back, 3 for the one behind the quarterback, 4 for the right back and 1 for the quarterback, then the hole, with the even ones on the right. From the I it is the hole alone.
+
+The book's A is the halfback, H here, and its B is the fullback, RB.
+
+The formations all have **SD** in front of their names: SD Right (a back behind each tackle), I, Pro and Strong (the fullback behind the quarterback, with the halfback to his left or right), Slot (the flanker inside the split end), Goal Line (the split end in tight) and Gun (the shotgun, with a man in the slot on both sides).
+
+Not everything in the book is here:
+
+- **The flanker's reverse and the split end's run around**, since a wide man can only take a handoff from motion here, and the book gives him none.
+- **The Blast runs**, whose page is missing from the copy this was made from, along with the other goal line plays and the sheet of the tight end's deeper routes.
+- **Plays it only names.** The lists of calls for the line, and passes it says can be run from every formation, are here only where they are drawn.
+- **Blocking against other fronts.** The runs are blocked as the book draws them against four linemen and three linebackers.
+- **Motion**, which the book describes without drawing a play that uses it.
 
 #### 1985 Chicago Bears
 

@@ -39,6 +39,8 @@ const PERSONNEL := {
 	"DAL Spread": "10",
 	"PHI Red": "21", "PHI Brown": "21", "PHI Blue": "21", "PHI I": "21", "PHI Slot": "21", "PHI Twin Split": "21",
 	"PHI Ace": "21", "PHI Ace Slot": "21", "PHI Double": "12", "PHI Dual": "10",
+	"GB Red": "21", "GB Brown": "21", "GB Green": "21", "GB Goal Line": "21",
+	"SD Right": "21", "SD I": "21", "SD Pro": "21", "SD Strong": "21", "SD Slot": "21", "SD Goal Line": "21", "SD Gun": "21",
 }
 ## The formations that came later. A play saved before a file said whose
 ## formation it was in cannot have meant one of these.
@@ -61,6 +63,8 @@ const LATER := [
 	"DAL Box", "DAL Off", "DAL Wide", "DAL Wk Over", "DAL Goal Line", "DAL Spread", "DAL Trips", "DAL Jet", "DAL Empty",
 	"PHI Red", "PHI Brown", "PHI Blue", "PHI I", "PHI Slot", "PHI Twin Split", "PHI Ace", "PHI Ace Slot",
 	"PHI Duce", "PHI Double", "PHI Dual",
+	"GB Red", "GB Brown", "GB Green", "GB Goal Line",
+	"SD Right", "SD I", "SD Pro", "SD Strong", "SD Slot", "SD Goal Line", "SD Gun",
 ]
 ## Formations that are part of another one now: the old name ->
 ## the one it is in, and the men a play made in the old one keeps.
@@ -353,6 +357,36 @@ const EAGLES := {
 	"PHI Double": {"X": Vector2(-17.0, OFF_Y), "H": Vector2(-4.3, LINE_Y), "Z": Vector2(17.0, OFF_Y), "Y": Vector2(4.3, LINE_Y), "RB": Vector2(0.0, -4.5), "QB": Vector2(0.0, QB_MAX_Y)},
 	"PHI Dual": {"X": Vector2(-17.0, LINE_Y), "H": Vector2(-9.0, OFF_Y), "Z": Vector2(17.0, LINE_Y), "Y": Vector2(9.0, OFF_Y), "RB": Vector2(0.0, -4.5), "QB": Vector2(0.0, QB_MAX_Y)},
 }
+## The formations of the 1966 Packers book that it draws plays from. The split
+## end is on the left and the tight end and flanker on the right in all of them:
+##   Red, Green            a back behind each tackle: the halfback left and the
+##                         fullback right, and the two of them switched
+##   Brown                 the fullback behind the quarterback and the halfback
+##                         behind the left tackle
+##   Goal Line             Red with the split end in tight
+const PACKERS := {
+	"GB Red": {"X": Vector2(-17.0, LINE_Y), "H": Vector2(-2.8, -4.5), "Z": Vector2(17.0, OFF_Y), "Y": Vector2(4.3, LINE_Y), "RB": Vector2(2.8, -4.5), "QB": Vector2(0.0, QB_MAX_Y)},
+	"GB Brown": {"X": Vector2(-17.0, LINE_Y), "H": Vector2(-2.8, -4.5), "Z": Vector2(17.0, OFF_Y), "Y": Vector2(4.3, LINE_Y), "RB": Vector2(0.0, -4.5), "QB": Vector2(0.0, QB_MAX_Y)},
+	"GB Green": {"X": Vector2(-17.0, LINE_Y), "H": Vector2(2.8, -4.5), "Z": Vector2(17.0, OFF_Y), "Y": Vector2(4.3, LINE_Y), "RB": Vector2(-2.8, -4.5), "QB": Vector2(0.0, QB_MAX_Y)},
+	"GB Goal Line": {"X": Vector2(-4.3, LINE_Y), "H": Vector2(-2.8, -4.5), "Z": Vector2(13.0, OFF_Y), "Y": Vector2(4.3, LINE_Y), "RB": Vector2(2.8, -4.5), "QB": Vector2(0.0, QB_MAX_Y)},
+}
+## The formations of the 1983 Chargers book that it draws plays from, with the
+## tight end on the right:
+##   Right, I, Pro, Strong   a back behind each tackle; the fullback in front of
+##                           the halfback; and the fullback behind the
+##                           quarterback with the halfback to his left or right
+##   Slot                    Right with the flanker inside the split end
+##   Goal Line               Pro with the split end in tight
+##   Gun                     the shotgun, with a man in the slot on both sides
+const CHARGERS := {
+	"SD Right": {"X": Vector2(-17.0, LINE_Y), "H": Vector2(-2.8, -4.5), "Z": Vector2(17.0, OFF_Y), "Y": Vector2(4.3, LINE_Y), "RB": Vector2(2.8, -4.5), "QB": Vector2(0.0, QB_MAX_Y)},
+	"SD I": {"X": Vector2(-17.0, LINE_Y), "H": Vector2(0.0, -7.0), "Z": Vector2(17.0, OFF_Y), "Y": Vector2(4.3, LINE_Y), "RB": Vector2(0.0, -4.5), "QB": Vector2(0.0, QB_MAX_Y)},
+	"SD Pro": {"X": Vector2(-17.0, LINE_Y), "H": Vector2(-2.8, -4.5), "Z": Vector2(17.0, OFF_Y), "Y": Vector2(4.3, LINE_Y), "RB": Vector2(0.0, -4.5), "QB": Vector2(0.0, QB_MAX_Y)},
+	"SD Strong": {"X": Vector2(-17.0, LINE_Y), "H": Vector2(2.8, -4.5), "Z": Vector2(17.0, OFF_Y), "Y": Vector2(4.3, LINE_Y), "RB": Vector2(0.0, -4.5), "QB": Vector2(0.0, QB_MAX_Y)},
+	"SD Slot": {"X": Vector2(-17.0, LINE_Y), "H": Vector2(-2.8, -4.5), "Z": Vector2(-9.0, OFF_Y), "Y": Vector2(4.3, LINE_Y), "RB": Vector2(2.8, -4.5), "QB": Vector2(0.0, QB_MAX_Y)},
+	"SD Goal Line": {"X": Vector2(-4.3, LINE_Y), "H": Vector2(-2.8, -4.5), "Z": Vector2(13.0, OFF_Y), "Y": Vector2(4.3, LINE_Y), "RB": Vector2(0.0, -4.5), "QB": Vector2(0.0, QB_MAX_Y)},
+	"SD Gun": {"X": Vector2(-17.0, LINE_Y), "H": Vector2(-6.5, OFF_Y), "Z": Vector2(17.0, LINE_Y), "Y": Vector2(6.5, OFF_Y), "RB": Vector2(1.6, -3.8), "QB": Vector2(0.0, -5.0)},
+}
 
 
 static func florida(name: String) -> Dictionary:
@@ -379,6 +413,18 @@ static func eagles(name: String) -> Dictionary:
 	return f
 
 
+static func packers(name: String) -> Dictionary:
+	var f := _line()
+	f.merge(PACKERS[name])
+	return f
+
+
+static func chargers(name: String) -> Dictionary:
+	var f := _line()
+	f.merge(CHARGERS[name])
+	return f
+
+
 static func built_in() -> Dictionary:
 	var out := {"Singleback": singleback(), "Shotgun": shotgun(), "Ace": ace(), "I-Form": i_form()}
 	for name: String in WING_T:
@@ -391,6 +437,10 @@ static func built_in() -> Dictionary:
 		out[name] = cowboys(name)
 	for name: String in EAGLES:
 		out[name] = eagles(name)
+	for name: String in PACKERS:
+		out[name] = packers(name)
+	for name: String in CHARGERS:
+		out[name] = chargers(name)
 	return out
 
 

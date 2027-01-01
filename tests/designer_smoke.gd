@@ -48,7 +48,7 @@ func _expect(cond: bool, what: String) -> void:
 ## Every play in the book can be opened in the designer, and saved from there
 ## as the play it was.
 func _opens_built() -> void:
-	for p: PlayData in DelawarePlaybook.plays() + FloridaPlaybook.plays() + CardinalsPlaybook.plays() + CowboysPlaybook.plays() + EaglesPlaybook.plays():
+	for p: PlayData in DelawarePlaybook.plays() + FloridaPlaybook.plays() + CardinalsPlaybook.plays() + CowboysPlaybook.plays() + EaglesPlaybook.plays() + PackersPlaybook.plays() + ChargersPlaybook.plays():
 		var draft := PlayDraft.from_play(p)
 		_expect(draft["notes"].is_empty() and not draft["entry"].is_empty(), "%s can be drawn as it is" % p.name)
 		d.open_play(false, draft["entry"], true)

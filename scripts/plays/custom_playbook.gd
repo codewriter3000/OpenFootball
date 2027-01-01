@@ -109,7 +109,7 @@ var built := shipped()
 static var _built_ids := {}               # the key of every play that comes with the game -> its id
 static var _built_sides := {}             # the id of every play that comes with the game -> whether it is a defensive call
 ## The playbooks that come with the game -> how the ids in each begin.
-const BUILT_PLAYBOOKS := {DelawarePlaybook.NAME: DelawarePlaybook.PREFIX, FloridaPlaybook.NAME: FloridaPlaybook.PREFIX, CardinalsPlaybook.NAME: CardinalsPlaybook.PREFIX, CowboysPlaybook.NAME: CowboysPlaybook.PREFIX, EaglesPlaybook.NAME: EaglesPlaybook.PREFIX, BearsPlaybook.NAME: BearsPlaybook.PREFIX, AlabamaPlaybook.NAME: AlabamaPlaybook.PREFIX, WisconsinPlaybook.NAME: WisconsinPlaybook.PREFIX}
+const BUILT_PLAYBOOKS := {DelawarePlaybook.NAME: DelawarePlaybook.PREFIX, FloridaPlaybook.NAME: FloridaPlaybook.PREFIX, CardinalsPlaybook.NAME: CardinalsPlaybook.PREFIX, CowboysPlaybook.NAME: CowboysPlaybook.PREFIX, EaglesPlaybook.NAME: EaglesPlaybook.PREFIX, PackersPlaybook.NAME: PackersPlaybook.PREFIX, ChargersPlaybook.NAME: ChargersPlaybook.PREFIX, BearsPlaybook.NAME: BearsPlaybook.PREFIX, AlabamaPlaybook.NAME: AlabamaPlaybook.PREFIX, WisconsinPlaybook.NAME: WisconsinPlaybook.PREFIX}
 var _keep_old := false                    # back the file up before replacing it
 
 

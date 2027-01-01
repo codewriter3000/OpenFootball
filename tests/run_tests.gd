@@ -105,7 +105,7 @@ func _initialize() -> void:
 		"test_shed_side", "test_anchor", "test_unguided_runs_block_by_rule", "test_corner_can_tackle_on_the_edge",
 		"test_lane_choice_reads_the_defense", "test_spill_and_box", "test_run_bands_hold",
 		"test_end_is_kicked_out_on_power",
-		"test_delaware_plays", "test_florida_plays", "test_cardinals_plays", "test_cowboys_plays", "test_eagles_plays", "test_delaware_playbook", "test_action_pass_rules", "test_action_pass_round_trip",
+		"test_delaware_plays", "test_florida_plays", "test_cardinals_plays", "test_cowboys_plays", "test_eagles_plays", "test_packers_plays", "test_chargers_plays", "test_delaware_playbook", "test_action_pass_rules", "test_action_pass_round_trip",
 		"test_match_jobs", "test_match_count", "test_match_three_deep", "test_match_quarters", "test_match_underneath",
 	]:
 		if picking and t not in only:
@@ -1602,6 +1602,97 @@ const EAGLES_PLAYS := {
 	"eagles.double.west_firm_dble_14_hash": ["PHI Double", "West Firm Dble 14 Hash"],
 	"eagles.double.buck_dble_55_hash": ["PHI Double", "Buck Dble 55 Hash"],
 	"eagles.dual.buck_96_39_hash": ["PHI Dual", "Buck 96/39 Hash"],
+}
+
+## And the 1966 Packers one.
+const PACKERS_PLAYS := {
+	"packers.red.49_sweep": ["GB Red", "49 Sweep"],
+	"packers.red.45_trap": ["GB Red", "45 Trap"],
+	"packers.red.sucker": ["GB Red", "Sucker"],
+	"packers.red.47_power": ["GB Red", "47 Power"],
+	"packers.red.41_quick_trap": ["GB Red", "41 Quick Trap"],
+	"packers.red.fan_circle_r_slant_out_wing_post": ["GB Red", "Fan Circle R Slant Out Wing Post"],
+	"packers.red.backs_divide_l_slant": ["GB Red", "Backs Divide L Slant"],
+	"packers.red.90_strong": ["GB Red", "90 Strong"],
+	"packers.red.91_strong": ["GB Red", "91 Strong"],
+	"packers.red.92_strong": ["GB Red", "92 Strong"],
+	"packers.red.93_strong": ["GB Red", "93 Strong"],
+	"packers.red.94_strong": ["GB Red", "94 Strong"],
+	"packers.red.95_strong": ["GB Red", "95 Strong"],
+	"packers.red.96_strong": ["GB Red", "96 Strong"],
+	"packers.red.97_strong": ["GB Red", "97 Strong"],
+	"packers.red.99_strong": ["GB Red", "99 Strong"],
+	"packers.red.80_weak": ["GB Red", "80 Weak"],
+	"packers.red.81_weak": ["GB Red", "81 Weak"],
+	"packers.red.82_weak": ["GB Red", "82 Weak"],
+	"packers.red.83_weak": ["GB Red", "83 Weak"],
+	"packers.red.84_weak": ["GB Red", "84 Weak"],
+	"packers.red.85_weak": ["GB Red", "85 Weak"],
+	"packers.red.87_weak_x_split": ["GB Red", "87 Weak X Split"],
+	"packers.red.87_weak_x_tight": ["GB Red", "87 Weak X Tight"],
+	"packers.brown.36_slant": ["GB Brown", "36 Slant"],
+	"packers.brown.47_power": ["GB Brown", "47 Power"],
+	"packers.brown.31_fb_trap": ["GB Brown", "31 FB Trap"],
+	"packers.brown.31_fb_veer": ["GB Brown", "31 FB Veer"],
+	"packers.brown.39_toss_weak": ["GB Brown", "39 Toss Weak"],
+	"packers.brown.swing_left_4_pass": ["GB Brown", "Swing Left 4 Pass"],
+	"packers.brown.flood_left_a_hook_l_post": ["GB Brown", "Flood Left A Hook L Post"],
+	"packers.brown.63_l___r_wing_fly": ["GB Brown", "63 L & R Wing Fly"],
+	"packers.brown.fire_36_l_slant_a_fly_outside": ["GB Brown", "Fire 36 L Slant A Fly Outside"],
+	"packers.brown.36_slant_pass": ["GB Brown", "36 Slant Pass"],
+	"packers.green.28_sweep_weak": ["GB Green", "28 Sweep Weak"],
+	"packers.goal_line.41_play": ["GB Goal Line", "41 Play"],
+	"packers.goal_line.41_quarterback_keep": ["GB Goal Line", "41 Quarterback Keep"],
+	"packers.goal_line.141_play_action_pass": ["GB Goal Line", "141 Play Action Pass"],
+}
+const CHARGERS_PLAYS := {
+	"chargers.right.42_pick": ["SD Right", "42 Pick"],
+	"chargers.right.22_iso": ["SD Right", "22 Iso"],
+	"chargers.right.26_strait": ["SD Right", "26 Strait"],
+	"chargers.right.47_lock": ["SD Right", "47 Lock"],
+	"chargers.right.28_sweep": ["SD Right", "28 Sweep"],
+	"chargers.right.19_lead_option": ["SD Right", "19 Lead Option"],
+	"chargers.right.45_draw": ["SD Right", "45 Draw"],
+	"chargers.right.90_z_quick_screen": ["SD Right", "90 Z Quick Screen"],
+	"chargers.right.91_121_green_66": ["SD Right", "91 121 Green 66"],
+	"chargers.right.92_x_202_black": ["SD Right", "92 X 202 Black"],
+	"chargers.right.93_x_313_white_00": ["SD Right", "93 X 313 White 00"],
+	"chargers.right.94_x_or_y_454_red_check_55": ["SD Right", "94 X or Y 454 Red Check 55"],
+	"chargers.right.95_y_868_red_b_check_2": ["SD Right", "95 Y 868 Red B Check 2"],
+	"chargers.right.97_y_or_z_778_red_check_22": ["SD Right", "97 Y or Z 778 Red Check 22"],
+	"chargers.right.98_x_898_red_check_00": ["SD Right", "98 X 898 Red Check 00"],
+	"chargers.right.99_x_929_red_check_35": ["SD Right", "99 X 929 Red Check 35"],
+	"chargers.right.b_delay_858_green_81": ["SD Right", "B Delay 858 Green 81"],
+	"chargers.right.y_slow_419_green_66": ["SD Right", "Y Slow 419 Green 66"],
+	"chargers.right.51_y_719_a_swing_and_go": ["SD Right", "51 Y 719 A Swing and Go"],
+	"chargers.right.57_y_739": ["SD Right", "57 Y 739"],
+	"chargers.right.58_safety_blitz": ["SD Right", "58 Safety Blitz"],
+	"chargers.right.59_safety_blitz": ["SD Right", "59 Safety Blitz"],
+	"chargers.right.a_screen_left": ["SD Right", "A Screen Left"],
+	"chargers.right.b_screen_right": ["SD Right", "B Screen Right"],
+	"chargers.i.2_pick": ["SD I", "2 Pick"],
+	"chargers.i.3_pick": ["SD I", "3 Pick"],
+	"chargers.i.2_iso": ["SD I", "2 Iso"],
+	"chargers.i.6_strait": ["SD I", "6 Strait"],
+	"chargers.i.7_lock": ["SD I", "7 Lock"],
+	"chargers.i.8_sweep": ["SD I", "8 Sweep"],
+	"chargers.i.9_lead_option": ["SD I", "9 Lead Option"],
+	"chargers.i.5_draw": ["SD I", "5 Draw"],
+	"chargers.i.52_y_818": ["SD I", "52 Y 818"],
+	"chargers.i.54_y_719": ["SD I", "54 Y 719"],
+	"chargers.i.54_roll_x_388": ["SD I", "54 Roll X 388"],
+	"chargers.pro.32_pick": ["SD Pro", "32 Pick"],
+	"chargers.pro.28_sweep": ["SD Pro", "28 Sweep"],
+	"chargers.pro.35_draw": ["SD Pro", "35 Draw"],
+	"chargers.strong.33_pick": ["SD Strong", "33 Pick"],
+	"chargers.strong.47_lock": ["SD Strong", "47 Lock"],
+	"chargers.slot.169_x_696_red_check_22": ["SD Slot", "169 X 696 Red Check 22"],
+	"chargers.slot.186_x_866_red_check_22": ["SD Slot", "186 X 866 Red Check 22"],
+	"chargers.goal_line.30_wedge_dive": ["SD Goal Line", "30 Wedge Dive"],
+	"chargers.goal_line.pass_sprint_left_x_47_a_2": ["SD Goal Line", "Pass Sprint Left X 47 A 2"],
+	"chargers.gun.74_454_ray": ["SD Gun", "74 454 Ray"],
+	"chargers.gun.78_888_ray": ["SD Gun", "78 888 Ray"],
+	"chargers.gun.79_929_ray": ["SD Gun", "79 929 Ray"],
 }
 const KICK_IDS := ["special.punt", "special.field_goal", "special.extra_point"]
 ## The seven calls the computer has always had, and the calls from the fronts
@@ -4633,7 +4724,7 @@ func test_hot_routes() -> void:
 	for p: PlayData in OffensePlaybook.for_people():
 		if p.kind != "pass":
 			continue
-		var built := p.id.begins_with(DelawarePlaybook.PREFIX) or p.id.begins_with(FloridaPlaybook.PREFIX) or p.id.begins_with(CardinalsPlaybook.PREFIX) or p.id.begins_with(CowboysPlaybook.PREFIX) or p.id.begins_with(EaglesPlaybook.PREFIX)
+		var built := p.id.begins_with(DelawarePlaybook.PREFIX) or p.id.begins_with(FloridaPlaybook.PREFIX) or p.id.begins_with(CardinalsPlaybook.PREFIX) or p.id.begins_with(CowboysPlaybook.PREFIX) or p.id.begins_with(EaglesPlaybook.PREFIX) or p.id.begins_with(PackersPlaybook.PREFIX) or p.id.begins_with(ChargersPlaybook.PREFIX)
 		var number := -1
 		if built:
 			number = count
@@ -9701,6 +9792,20 @@ func _one_try(seed_value: int, far: float, on_a_try: bool = false) -> FootballMa
 	return g
 
 
+## Where a front or a call has a corner's place filled by a man in the box, by the
+## page of the Wisconsin book: a corner who comes in to cover a back (161), the
+## free safety as a linebacker at the goal line (174-176), and the strong safety
+## on the edge in Badger 33 (177).
+const BOX_CORNERS := {
+	"wisconsin.bear.c_1_combo": ["CB2"],
+	"wisconsin.goal_line.goal_line_fire": ["CB1"],
+	"wisconsin.goal_line.hold_fire_man": ["CB1"],
+	"wisconsin.goal_line.caz_zone": ["CB1"],
+	"wisconsin.goal_line.orange_zone": ["CB1"],
+	"wisconsin.badger_33.badger_33": ["CB1"],
+}
+
+
 func test_contact_and_the_box() -> void:
 	# A dive from out of reach that brings him down is where he was met; one
 	# that comes up empty is a miss and no contact.
@@ -9758,7 +9863,8 @@ func test_contact_and_the_box() -> void:
 			var front := 0
 			for role: String in FC.DL_ROLES:
 				front += int(role in inside)
-			_ok(front == 4 and not "CB1" in inside and not "CB2" in inside, "%s against %s: the linemen are in it and the corners are not %s" % [d.name, name, inside])
+			var corners := ["CB1", "CB2"].filter(func(role: String) -> bool: return role in inside)
+			_ok(front == 4 and corners == BOX_CORNERS.get(d.id, []), "%s against %s: the linemen are in it and the corners are not %s" % [d.name, name, inside])
 			boxes["%s|%s" % [d.id, name]] = inside
 			g.queue_free()
 	var seven: Array = boxes.get("4_3_base.cover_3|Inside Zone", [])
@@ -10477,7 +10583,9 @@ func test_play_groups() -> void:
 	var cardinals: Array = Formations.CARDINALS.keys().map(func(n: String) -> String: return "b:" + n.to_lower())
 	var cowboys: Array = Formations.COWBOYS.keys().map(func(n: String) -> String: return "b:" + n.to_lower())
 	var eagles: Array = Formations.EAGLES.keys().map(func(n: String) -> String: return "b:" + n.to_lower())
-	_ok(keys == ["b:singleback", "b:shotgun", "b:ace", "b:i-form"] + wing_t + florida + cardinals + cowboys + eagles + ["own:trips", "own:shotgun", "own:bunch", "lost:gone", "lost:vanished"], "the built-in formations, then mine as saved, then plays that have lost theirs %s" % [keys])
+	var packers: Array = Formations.PACKERS.keys().map(func(n: String) -> String: return "b:" + n.to_lower())
+	var chargers: Array = Formations.CHARGERS.keys().map(func(n: String) -> String: return "b:" + n.to_lower())
+	_ok(keys == ["b:singleback", "b:shotgun", "b:ace", "b:i-form"] + wing_t + florida + cardinals + cowboys + eagles + packers + chargers + ["own:trips", "own:shotgun", "own:bunch", "lost:gone", "lost:vanished"], "the built-in formations, then mine as saved, then plays that have lost theirs %s" % [keys])
 	var by := {}
 	var total := 0
 	for grp: Dictionary in groups:
@@ -11889,7 +11997,7 @@ func test_ids_are_frozen() -> void:
 	var play_ids: Array = plays.map(func(p: PlayData) -> String: return p.id)
 	var kick_ids: Array = kicks.map(func(p: PlayData) -> String: return p.id)
 	var call_ids: Array = calls.map(func(d: DefPlayData) -> String: return d.id)
-	_ok(play_ids == CPU_PLAY_IDS + PEOPLE_PLAY_IDS + DELAWARE_PLAYS.keys() + FLORIDA_PLAYS.keys() + CARDINALS_PLAYS.keys() + COWBOYS_PLAYS.keys() + EAGLES_PLAYS.keys(), "the plays a person may call are the ones on the list, in order %s" % [play_ids])
+	_ok(play_ids == CPU_PLAY_IDS + PEOPLE_PLAY_IDS + DELAWARE_PLAYS.keys() + FLORIDA_PLAYS.keys() + CARDINALS_PLAYS.keys() + COWBOYS_PLAYS.keys() + EAGLES_PLAYS.keys() + PACKERS_PLAYS.keys() + CHARGERS_PLAYS.keys(), "the plays a person may call are the ones on the list, in order %s" % [play_ids])
 	_ok(kick_ids == KICK_IDS, "and the kicks %s" % [kick_ids])
 	_ok(call_ids == CPU_CALL_IDS + PEOPLE_CALL_IDS + BEARS_CALLS.keys() + ALABAMA_CALLS.keys() + WISCONSIN_CALLS.keys(), "and the defensive calls %s" % [call_ids])
 	_ok(CPU_PLAY_IDS.size() == 35 and PEOPLE_PLAY_IDS.size() == 11 and KICK_IDS.size() == 3 and FIRST_CALL_IDS.size() == 7 and FRONT_CALL_IDS.size() == 16 and PEOPLE_CALL_IDS.size() == 1, "73 of them in all")
@@ -11898,7 +12006,7 @@ func test_ids_are_frozen() -> void:
 	for id: String in all_ids:
 		_ok(id != "" and not seen.has(id) and not id.begins_with(CustomPlaybook.OWN_ID) and not id.contains("\n"), "'%s' is an id of its own, and cannot be taken for a saved play's" % id)
 		seen[id] = true
-	_ok(_same_set(PlayPick.ORIGINALS, play_ids.filter(func(id: String) -> bool: return id.get_slice(".", 0) not in ["ace", "i_form", "spread", "delaware", "florida", "cardinals", "cowboys", "eagles"] and id not in FAKE_PLAY_IDS) + kick_ids + FIRST_CALL_IDS + PEOPLE_CALL_IDS) and PlayPick.ORIGINALS.size() == 36, "the plays a bare name means in a test are the ones there were before a name could be used twice")
+	_ok(_same_set(PlayPick.ORIGINALS, play_ids.filter(func(id: String) -> bool: return id.get_slice(".", 0) not in ["ace", "i_form", "spread", "delaware", "florida", "cardinals", "cowboys", "eagles", "packers", "chargers"] and id not in FAKE_PLAY_IDS) + kick_ids + FIRST_CALL_IDS + PEOPLE_CALL_IDS) and PlayPick.ORIGINALS.size() == 36, "the plays a bare name means in a test are the ones there were before a name could be used twice")
 	# Each was made from the formation and the name the play had on the day it
 	# was given one. These names are written out here, not read from the
 	# play: if a play is ever renamed, its id stays what this says.
@@ -11939,6 +12047,8 @@ func test_ids_are_frozen() -> void:
 	first_names.merge(CARDINALS_PLAYS)
 	first_names.merge(COWBOYS_PLAYS)
 	first_names.merge(EAGLES_PLAYS)
+	first_names.merge(PACKERS_PLAYS)
+	first_names.merge(CHARGERS_PLAYS)
 	first_names.merge(BEARS_CALLS)
 	first_names.merge(ALABAMA_CALLS)
 	first_names.merge(WISCONSIN_CALLS)
@@ -11961,6 +12071,14 @@ func test_ids_are_frozen() -> void:
 			# The same way again.
 			var tidy := RegEx.create_from_string("[^a-z0-9.]")
 			made = "eagles." + tidy.sub(("%s.%s" % [String(first_names[id][0]).trim_prefix("PHI "), first_names[id][1]]).to_lower(), "_", true)
+		if id in PACKERS_PLAYS:
+			# And again.
+			var tidy := RegEx.create_from_string("[^a-z0-9.]")
+			made = "packers." + tidy.sub(("%s.%s" % [String(first_names[id][0]).trim_prefix("GB "), first_names[id][1]]).to_lower(), "_", true)
+		if id in CHARGERS_PLAYS:
+			# And again.
+			var tidy := RegEx.create_from_string("[^a-z0-9.]")
+			made = "chargers." + tidy.sub(("%s.%s" % [String(first_names[id][0]).trim_prefix("SD "), first_names[id][1]]).to_lower(), "_", true)
 		if id in BEARS_CALLS:
 			made = "bears." + ("%s.%s" % first_names[id]).to_lower().replace(" ", "_").replace("-", "_")
 		if id in ALABAMA_CALLS:
@@ -13662,6 +13780,66 @@ const FLORIDA_WARNINGS := {
 	"dime_4_1_6.dime_sim": ["open +3"],
 	"prevent.prevent_quarters": ["open +3"],
 }
+## And to the 2006 Cowboys' sets. On and Goal Line have a tight end on each side,
+## and the man who motions in beside the left tackle on Toss 39 Crack makes a
+## second one. The flanker or back who motions in tight gives the strong side a
+## gap more, and Empty takes the linebackers who have a man out of the middle.
+const COWBOYS_WARNINGS := {
+	"4_3_base.cover_2": ["open -1"],
+	"4_3_base.tampa_2": ["open -1"],
+	"4_3_base.cover_3": ["open -1"],
+	"4_3_base.cover_1_man": ["open -1"],
+	"4_3_base.cover_4": ["open -1"],
+	"4_3_base.cover_2_man": ["open -1", "open +2"],
+	"4_3_over.cover_3": ["open -4"],
+	"4_3_over.cover_4": ["open -4"],
+	"4_3_over.cover_1_man": ["open -2"],
+	"4_3_over.sam_fire_zone": ["open -4"],
+	"under_front.cover_3": ["open -4"],
+	"under_front.tex_cover_1": ["open -1", "open +2"],
+	"nickel_4_2_5.cover_3": ["open +4"],
+	"nickel_4_2_5.cover_2_man": ["open -1", "open +2"],
+	"nickel_4_2_5.nickel_fire": ["no_force -4", "open -1", "open +2"],
+	"dime_4_1_6.cover_4": ["open +3", "soft -3"],
+	"dime_4_1_6.dime_sim": ["open +3", "open -3"],
+	"prevent.prevent_quarters": ["open +3"],
+	"bears.bear_9.bear_9_bandit": ["no_force -4"],
+	"bears.46_pro.pro_cover_33": ["soft -2"],
+	"bears.46_nickel.nickel_52_wild": ["open -4"],
+	"bears.46_nickel.nickel_53": ["open +4"],
+	"bears.46_nickel.nickel_56": ["open -4", "open +4"],
+}
+## And to the 1981 Eagles' sets: Double has a tight end on each side, and in Ace
+## Slot, Red and Brown a man motions in tight.
+const EAGLES_WARNINGS := {
+	"4_3_base.cover_2": ["open -1"],
+	"4_3_base.tampa_2": ["open -1"],
+	"4_3_base.cover_4": ["open -1"],
+	"4_3_base.cover_2_man": ["soft -2"],
+	"4_3_over.cover_3": ["open -4"],
+	"4_3_over.cover_4": ["open -4"],
+	"4_3_over.sam_fire_zone": ["open -4"],
+	"under_front.cover_3": ["open -4"],
+	"nickel_4_2_5.cover_3": ["open +4"],
+	"dime_4_1_6.cover_4": ["open +3", "soft -3"],
+	"dime_4_1_6.dime_sim": ["open +3", "open -3"],
+	"prevent.prevent_quarters": ["open +3"],
+	"bears.bear_9.bear_9_bandit": ["no_force -4"],
+	"bears.46_pro.pro_cover_33": ["soft -2"],
+	"bears.46_nickel.nickel_52_wild": ["open -4"],
+	"bears.46_nickel.nickel_53": ["open +4"],
+	"bears.46_nickel.nickel_56": ["open -4", "open +4"],
+}
+## And to the 1983 Chargers' Goal Line, where the split end is in tight beside
+## the left tackle (page 83), so that there is a D gap on the weak side as well.
+const CHARGERS_WARNINGS := {
+	"4_3_base.cover_4": ["open -1"],
+	"4_3_over.cover_3": ["open -4"],
+	"4_3_over.cover_4": ["open -4"],
+	"4_3_over.sam_fire_zone": ["open -4"],
+	"under_front.cover_3": ["open -4"],
+	"nickel_4_2_5.nickel_fire": ["no_force -4"],
+}
 
 
 ## A man's run fit in a few words, for a table: what he is, the side he works
@@ -13936,6 +14114,9 @@ func test_fits_cover_every_gap() -> void:
 	var met_wing_t := {}
 	var met_florida := {}
 	var met_cardinals := {}
+	var met_cowboys := {}
+	var met_eagles := {}
+	var met_chargers := {}
 	var met_bears := {}
 	var met_alabama := {}
 	var met_wisconsin := {}
@@ -13945,10 +14126,13 @@ func test_fits_cover_every_gap() -> void:
 			var wing_t: Array = WING_T_WARNINGS.get(d.id, []) if drawn.formation in Formations.WING_T else []
 			var florida: Array = FLORIDA_WARNINGS.get(d.id, []) if drawn.formation in Formations.FLORIDA else []
 			var cardinals: Array = CARDINALS_WARNINGS.get(d.id, []) if drawn.formation in Formations.CARDINALS else []
+			var cowboys: Array = COWBOYS_WARNINGS.get(d.id, []) if drawn.formation in Formations.COWBOYS else []
+			var eagles: Array = EAGLES_WARNINGS.get(d.id, []) if drawn.formation in Formations.EAGLES else []
+			var chargers: Array = CHARGERS_WARNINGS.get(d.id, []) if drawn.formation == "SD Goal Line" else []
 			var bears: Array = BEARS_WARNINGS.get(d.id, [])
 			var alabama: Array = ALABAMA_WARNINGS.get(d.id, [])
 			var wisconsin: Array = WISCONSIN_WARNINGS.get(d.id, [])
-			var known: Array = FIT_WARNINGS.get(d.id, []) + wing_t + florida + cardinals + bears + alabama + wisconsin
+			var known: Array = FIT_WARNINGS.get(d.id, []) + wing_t + florida + cardinals + cowboys + eagles + chargers + bears + alabama + wisconsin
 			for off: PlayData in [drawn, drawn.mirrored()]:
 				var what := "%s against %s%s" % [d.id, _look_name(drawn), "" if off == drawn else ", the other way round"]
 				var got := _fitted(d, off)
@@ -13964,10 +14148,10 @@ func test_fits_cover_every_gap() -> void:
 					_ok((state[gap]["state"] == "open") == (not _warning(got, "open", gap).is_empty()), "%s: gap %d is called open when it is, and only then (%s)" % [what, gap, state[gap]])
 				for w: Dictionary in got["warnings"]:
 					_ok(w["type"] in kinds and String(w["text"]).length() > 10 and String(w["text"]).ends_with("."), "%s: a warning says what is wrong in a sentence (%s)" % [what, w])
-				_ok((_warning(got, "no_force").is_empty() or "no_force -4" in wing_t or "no_force -4" in bears or "no_force +4" in bears or "no_force -4" in cardinals or "no_force +4" in cardinals or d.id in ALABAMA_WARNINGS and ALABAMA_WARNINGS[d.id].any(func(t: String) -> bool: return t.begins_with("no_force")) or wisconsin.any(func(t: String) -> bool: return t.begins_with("no_force"))) and _warning(got, "no_edge").is_empty(), "%s: somebody turns the run back in on both sides %s" % [what, _warned(got)])
+				_ok((_warning(got, "no_force").is_empty() or "no_force -4" in wing_t or "no_force -4" in bears or "no_force +4" in bears or "no_force -4" in cardinals or "no_force +4" in cardinals or "no_force -4" in cowboys or "no_force -4" in eagles or "no_force -4" in chargers or d.id in ALABAMA_WARNINGS and ALABAMA_WARNINGS[d.id].any(func(t: String) -> bool: return t.begins_with("no_force")) or wisconsin.any(func(t: String) -> bool: return t.begins_with("no_force"))) and _warning(got, "no_edge").is_empty(), "%s: somebody turns the run back in on both sides %s" % [what, _warned(got)])
 				for t: String in _warned(got):
 					_ok(t in known, "%s: \"%s\" is no part of this call's nature (it is known for %s)" % [what, t, known])
-					(met_wisconsin if t in wisconsin else met_alabama if t in alabama else met_bears if t in bears else met_cardinals if t in cardinals else met_florida if t in florida else (met_wing_t if t in wing_t else met))["%s %s" % [d.id, t]] = true
+					(met_wisconsin if t in wisconsin else met_alabama if t in alabama else met_bears if t in bears else met_cardinals if t in cardinals else met_cowboys if t in cowboys else met_eagles if t in eagles else met_chargers if t in chargers else met_florida if t in florida else (met_wing_t if t in wing_t else met))["%s %s" % [d.id, t]] = true
 	# The list of what each call gives says no more than happens.
 	for id: String in FIT_WARNINGS:
 		for t: String in FIT_WARNINGS[id]:
@@ -13981,6 +14165,15 @@ func test_fits_cover_every_gap() -> void:
 	for id: String in CARDINALS_WARNINGS:
 		for t: String in CARDINALS_WARNINGS[id]:
 			_ok(met_cardinals.has("%s %s" % [id, t]), "%s does give \"%s\" against the Cardinals' sets" % [id, t])
+	for id: String in COWBOYS_WARNINGS:
+		for t: String in COWBOYS_WARNINGS[id]:
+			_ok(met_cowboys.has("%s %s" % [id, t]), "%s does give \"%s\" against the Cowboys' sets" % [id, t])
+	for id: String in EAGLES_WARNINGS:
+		for t: String in EAGLES_WARNINGS[id]:
+			_ok(met_eagles.has("%s %s" % [id, t]), "%s does give \"%s\" against the Eagles' sets" % [id, t])
+	for id: String in CHARGERS_WARNINGS:
+		for t: String in CHARGERS_WARNINGS[id]:
+			_ok(met_chargers.has("%s %s" % [id, t]), "%s does give \"%s\" against the Chargers' Goal Line" % [id, t])
 	for id: String in BEARS_WARNINGS:
 		for t: String in BEARS_WARNINGS[id]:
 			_ok(met_bears.has("%s %s" % [id, t]), "%s does give \"%s\" against some look" % [id, t])
@@ -16694,11 +16887,11 @@ func test_playbooks() -> void:
 	var book := _book_at(path)
 	var off := OffensePlaybook.for_people()
 	var def := DefensePlaybook.for_people()
-	_ok(book.using_label() == CustomPlaybook.ALL_PLAYS and book.next_playbook() == DelawarePlaybook.NAME and book.next_playbook(2) == FloridaPlaybook.NAME and book.next_playbook(3) == CardinalsPlaybook.NAME and book.next_playbook(4) == CowboysPlaybook.NAME and book.next_playbook(5) == EaglesPlaybook.NAME and book.next_playbook(6) == "" and book.offered(off).size() == off.size(), "with none made, everything is offered")
+	_ok(book.using_label() == CustomPlaybook.ALL_PLAYS and book.next_playbook() == DelawarePlaybook.NAME and book.next_playbook(2) == FloridaPlaybook.NAME and book.next_playbook(3) == CardinalsPlaybook.NAME and book.next_playbook(4) == CowboysPlaybook.NAME and book.next_playbook(5) == EaglesPlaybook.NAME and book.next_playbook(6) == PackersPlaybook.NAME and book.next_playbook(7) == ChargersPlaybook.NAME and book.next_playbook(8) == "" and book.offered(off).size() == off.size(), "with none made, everything is offered")
 	_ok(book.using_label(true) == CustomPlaybook.ALL_PLAYS and book.next_playbook(1, true) == BearsPlaybook.NAME and book.next_playbook(2, true) == AlabamaPlaybook.NAME and book.next_playbook(3, true) == WisconsinPlaybook.NAME and book.next_playbook(4, true) == "" and book.offered(def).size() == def.size(), "on defense too, where the choice is among the ones with calls")
-	_ok(book.playbooks_for(false) == ([DelawarePlaybook.NAME, FloridaPlaybook.NAME, CardinalsPlaybook.NAME, CowboysPlaybook.NAME, EaglesPlaybook.NAME] as Array[String]) and book.playbooks_for(true) == ([BearsPlaybook.NAME, AlabamaPlaybook.NAME, WisconsinPlaybook.NAME] as Array[String]), "each side is offered the playbooks that have something for it")
+	_ok(book.playbooks_for(false) == ([DelawarePlaybook.NAME, FloridaPlaybook.NAME, CardinalsPlaybook.NAME, CowboysPlaybook.NAME, EaglesPlaybook.NAME, PackersPlaybook.NAME, ChargersPlaybook.NAME] as Array[String]) and book.playbooks_for(true) == ([BearsPlaybook.NAME, AlabamaPlaybook.NAME, WisconsinPlaybook.NAME] as Array[String]), "each side is offered the playbooks that have something for it")
 	_ok(book.sides_of(BearsPlaybook.NAME) == ([0, BearsPlaybook.calls().size()] as Array[int]) and book.sides_of(AlabamaPlaybook.NAME) == ([0, 77] as Array[int]) and book.sides_of(WisconsinPlaybook.NAME) == ([0, 38] as Array[int]) and book.sides_of(DelawarePlaybook.NAME)[1] == 0 and book.sides_of("Nothing") == ([0, 0] as Array[int]), "by what is in them")
-	_ok(book.make_playbook("  Red Zone ", [off[0], off[3]]) == "" and book.playbook_names() == (["Red Zone", DelawarePlaybook.NAME, FloridaPlaybook.NAME, CardinalsPlaybook.NAME, CowboysPlaybook.NAME, EaglesPlaybook.NAME, BearsPlaybook.NAME, AlabamaPlaybook.NAME, WisconsinPlaybook.NAME] as Array[String]), "one is made")
+	_ok(book.make_playbook("  Red Zone ", [off[0], off[3]]) == "" and book.playbook_names() == (["Red Zone", DelawarePlaybook.NAME, FloridaPlaybook.NAME, CardinalsPlaybook.NAME, CowboysPlaybook.NAME, EaglesPlaybook.NAME, PackersPlaybook.NAME, ChargersPlaybook.NAME, BearsPlaybook.NAME, AlabamaPlaybook.NAME, WisconsinPlaybook.NAME] as Array[String]), "one is made")
 	_ok(book.offered(off).size() == off.size(), "which changes nothing until it is used")
 	for bad: String in ["", "red zone", "All Plays", "x".repeat(CustomPlaybook.MAX_NAME + 1)]:
 		_ok(book.make_playbook(bad) != "" and book.playbooks.size() == 1, "none can be called '%s'" % bad)
@@ -16720,7 +16913,7 @@ func test_playbooks() -> void:
 	again.set_hidden([off[3].id] as Array[String], false)
 
 	again.make_playbook("Third Down")
-	_ok(again.next_playbook() == DelawarePlaybook.NAME and again.next_playbook(-1) == "" and again.next_playbook(2) == FloridaPlaybook.NAME and again.next_playbook(3) == CardinalsPlaybook.NAME and again.next_playbook(4) == CowboysPlaybook.NAME and again.next_playbook(5) == EaglesPlaybook.NAME and again.next_playbook(6) == "", "they go round, with every play as one of them, and without the one that has nothing in it")
+	_ok(again.next_playbook() == DelawarePlaybook.NAME and again.next_playbook(-1) == "" and again.next_playbook(2) == FloridaPlaybook.NAME and again.next_playbook(3) == CardinalsPlaybook.NAME and again.next_playbook(4) == CowboysPlaybook.NAME and again.next_playbook(5) == EaglesPlaybook.NAME and again.next_playbook(6) == PackersPlaybook.NAME and again.next_playbook(7) == ChargersPlaybook.NAME and again.next_playbook(8) == "", "they go round, with every play as one of them, and without the one that has nothing in it")
 	_ok(again.playbooks_for(false, true).slice(0, 2) == ["Red Zone", "Third Down"] and again.playbooks_for(true, true).slice(0, 2) == ["Red Zone", "Third Down"] and again.use_playbook("Third Down") == "" and again.offered(off).size() == off.size() and again.next_playbook() == "" and again.use_playbook("Red Zone") == "", "which can still be put to use, to add to it")
 	_ok(again.next_playbook(1, true) == BearsPlaybook.NAME and again.next_playbook(-1, true) == "" and again.next_playbook(2, true) == AlabamaPlaybook.NAME and again.next_playbook(3, true) == WisconsinPlaybook.NAME and again.next_playbook(4, true) == "", "and so do the ones for the defense, which an empty one is not among")
 	_ok(again.rename_playbook("Red Zone", "third down") != "" and again.rename_playbook("Red Zone", "Goal Line") == "", "a name can be changed to one that is free")
@@ -16783,7 +16976,7 @@ func test_playbooks_in_the_file() -> void:
 	d[CustomPlaybook.PLAYBOOKS].append_array([7, {"name": "mine", "plays": []}, {"name": "Odd", "plays": [3]}, {"plays": []}])
 	_put(path, d)
 	var odd := _book_at(path)
-	_ok(odd.playbook_names() == (["Mine", DelawarePlaybook.NAME, FloridaPlaybook.NAME, CardinalsPlaybook.NAME, CowboysPlaybook.NAME, EaglesPlaybook.NAME, BearsPlaybook.NAME, AlabamaPlaybook.NAME, WisconsinPlaybook.NAME] as Array[String]) and odd.using == "Mine" and odd.offered(OffensePlaybook.for_people()).map(func(p: PlayData) -> String: return p.id) == [play.id], "the good one works")
+	_ok(odd.playbook_names() == (["Mine", DelawarePlaybook.NAME, FloridaPlaybook.NAME, CardinalsPlaybook.NAME, CowboysPlaybook.NAME, EaglesPlaybook.NAME, PackersPlaybook.NAME, ChargersPlaybook.NAME, BearsPlaybook.NAME, AlabamaPlaybook.NAME, WisconsinPlaybook.NAME] as Array[String]) and odd.using == "Mine" and odd.offered(OffensePlaybook.for_people()).map(func(p: PlayData) -> String: return p.id) == [play.id], "the good one works")
 	_ok(odd.make_playbook("Other") == "", "another can be made")
 	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(path))[CustomPlaybook.PLAYBOOKS]
 	_ok(rows.size() == 6 and rows[0]["colour"] == "red" and "not.a_play_yet" in rows[0]["plays"] and 7.0 in rows, "and nothing is lost (%s)" % [rows])
@@ -17360,6 +17553,76 @@ func test_eagles_plays() -> void:
 	_ok(OffensePlaybook.all().all(func(p: PlayData) -> bool: return not p.id.begins_with(EaglesPlaybook.PREFIX)), "the computer does not call them")
 	for name: String in Formations.EAGLES:
 		_ok(name.begins_with(EaglesPlaybook.FORMATION) and Formations.validate(Formations.eagles(name)).is_empty(), "%s is a formation the designer can start from" % name)
+	# Its plays can be saved and read back as they were.
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	for i in range(0, all.size(), 5):
+		_ok(book.save_run("Copy %d" % i, all[i].formation, all[i].positions, all[i].spec, "", "built", all[i].group) == "", "%s can be saved" % all[i].name)
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.plays.size() == ceili(all.size() / 5.0), "they are read back (%s)" % [again.problems.slice(0, 3)])
+	for q: PlayData in again.play_data():
+		var p := all[q.name.to_int()]
+		_ok(q.assign == p.assign and q.qb_spot == p.qb_spot and q.motion == p.motion and Personnel.of(q) == Personnel.of(p), "%s is the same play" % p.name)
+	_remove_playbook(path)
+
+
+## Every play of the 1966 Packers book: its runs, the passes it calls in words
+## and the ones it calls at the line.
+func test_packers_plays() -> void:
+	var names := {}
+	var from := {}
+	var kinds := {}
+	var all := PackersPlaybook.plays()
+	for p: PlayData in all:
+		names["%s/%s" % [p.formation, p.name]] = true
+		from[p.formation] = true
+		kinds[p.kind] = int(kinds.get(p.kind, 0)) + 1
+		_ok(ActionPass.check_any(p.positions, p.spec).is_empty(), "%s can be played (%s)" % [p.name, ActionPass.check_any(p.positions, p.spec)])
+		_ok(p.validate().is_empty() and p.mirrored().validate().is_empty(), "%s is legal, and turned round" % p.name)
+		_ok(p.name.length() <= 34 and p.blurb != "" and p.kind in ["pass", "run"], "%s has a name that fits on a card, and is described" % p.name)
+		_ok(FC.OFF_ROLES.all(func(r: String) -> bool: return p.assign.has(r) and p.assign[r].get("type", "") != ""), "%s: everybody has something to do" % p.name)
+		_ok(p.id == PackersPlaybook.key(p.formation.trim_prefix(PackersPlaybook.FORMATION), p.name) and Personnel.known(Personnel.of(p)), "%s is known by its formation and name, and has its men" % p.name)
+		_ok(p.kind == "run" or p.spec["routes"].size() >= 1, "%s is a run or sends somebody out" % p.name)
+	_ok(names.size() == PACKERS_PLAYS.size() and names.size() == all.size() and _same_set(from.keys(), Formations.PACKERS.keys()), "every name is used once in its formation, and every formation has plays")
+	_ok(kinds == {"run": 13, "pass": 25}, "13 runs and 25 passes %s" % [kinds])
+	_ok(OffensePlaybook.all().all(func(p: PlayData) -> bool: return not p.id.begins_with(PackersPlaybook.PREFIX)), "the computer does not call them")
+	for name: String in Formations.PACKERS:
+		_ok(name.begins_with(PackersPlaybook.FORMATION) and Formations.validate(Formations.packers(name)).is_empty(), "%s is a formation the designer can start from" % name)
+	# Its plays can be saved and read back as they were.
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	for i in range(0, all.size(), 5):
+		_ok(book.save_run("Copy %d" % i, all[i].formation, all[i].positions, all[i].spec, "", "built", all[i].group) == "", "%s can be saved" % all[i].name)
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.plays.size() == ceili(all.size() / 5.0), "they are read back (%s)" % [again.problems.slice(0, 3)])
+	for q: PlayData in again.play_data():
+		var p := all[q.name.to_int()]
+		_ok(q.assign == p.assign and q.qb_spot == p.qb_spot and q.motion == p.motion and Personnel.of(q) == Personnel.of(p), "%s is the same play" % p.name)
+	_remove_playbook(path)
+
+
+## Every play of the 1983 Chargers book: its runs, its passes by the numbers,
+## the ones off a fake and the ones from the shotgun.
+func test_chargers_plays() -> void:
+	var names := {}
+	var from := {}
+	var kinds := {}
+	var all := ChargersPlaybook.plays()
+	for p: PlayData in all:
+		names["%s/%s" % [p.formation, p.name]] = true
+		from[p.formation] = true
+		kinds[p.kind] = int(kinds.get(p.kind, 0)) + 1
+		_ok(ActionPass.check_any(p.positions, p.spec).is_empty(), "%s can be played (%s)" % [p.name, ActionPass.check_any(p.positions, p.spec)])
+		_ok(p.validate().is_empty() and p.mirrored().validate().is_empty(), "%s is legal, and turned round" % p.name)
+		_ok(p.name.length() <= 34 and p.blurb != "" and p.kind in ["pass", "run"], "%s has a name that fits on a card, and is described" % p.name)
+		_ok(FC.OFF_ROLES.all(func(r: String) -> bool: return p.assign.has(r) and p.assign[r].get("type", "") != ""), "%s: everybody has something to do" % p.name)
+		_ok(p.id == ChargersPlaybook.key(p.formation.trim_prefix(ChargersPlaybook.FORMATION), p.name) and Personnel.known(Personnel.of(p)), "%s is known by its formation and name, and has its men" % p.name)
+		_ok(p.kind == "run" or p.spec["routes"].size() >= 1, "%s is a run or sends somebody out" % p.name)
+	_ok(names.size() == CHARGERS_PLAYS.size() and names.size() == all.size() and _same_set(from.keys(), Formations.CHARGERS.keys()), "every name is used once in its formation, and every formation has plays")
+	_ok(kinds == {"run": 21, "pass": 26}, "21 runs and 26 passes %s" % [kinds])
+	_ok(OffensePlaybook.all().all(func(p: PlayData) -> bool: return not p.id.begins_with(ChargersPlaybook.PREFIX)), "the computer does not call them")
+	for name: String in Formations.CHARGERS:
+		_ok(name.begins_with(ChargersPlaybook.FORMATION) and Formations.validate(Formations.chargers(name)).is_empty(), "%s is a formation the designer can start from" % name)
 	# Its plays can be saved and read back as they were.
 	var path := _temp_playbook()
 	var book := _book_at(path)
