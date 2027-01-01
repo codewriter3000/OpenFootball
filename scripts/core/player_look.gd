@@ -136,7 +136,10 @@ const CHOICES := [
 	["scar", "skin", "Scar", ["none", "left brow", "right brow", "left cheek", "right cheek", "lip", "chin", "nose"], "Where he has been cut"],
 	["mole", "skin", "Mole", ["none", "left cheek", "right cheek", "lip", "chin", "brow"], "Where he has a mole"],
 	["hair_style", "hair", "Style", ["buzz cut", "shaved", "crew cut", "fade", "short curls", "waves", "afro", "flat top",
-		"mohawk", "swept back", "cornrows", "locs", "braids", "long", "ponytail", "bun", "receding", "bald on top"], "How he wears his hair"],
+		"mohawk", "swept back", "cornrows", "locs", "braids", "long", "ponytail", "bun", "receding", "bald on top",
+		"low taper fade", "high fade", "skin fade", "burst fade", "curly fade", "tapered afro", "textured crop", "french crop", "caesar", "ivy league",
+		"side part", "comb over", "slick back", "pompadour", "quiff", "undercut", "faux hawk", "spiky", "messy", "curtains", "bowl cut",
+		"mullet", "curly mullet", "shag", "shoulder length", "man bun"], "How he wears his hair"],
 	["beard_style", "beard", "Style", ["none", "stubble", "moustache", "handlebar", "soul patch", "goatee", "circle beard",
 		"chin strap", "sideburns", "short beard", "full beard", "long beard"], "What he grows on his face"],
 	["left_arm_ink", "ink", "Left arm", ["none", "band", "stripes", "waves", "flames", "scales", "stars", "vines", "full sleeve"], "The tattoo on his left arm"],
@@ -427,9 +430,15 @@ static func random(rng: RandomNumberGenerator, pos: String = "QB", number: int =
 	l.put("brow_colour", Color(HAIRS[hair]).darkened(0.25))
 	l.put("beard_colour", Color(HAIRS[hair]).darkened(0.1))
 	l.put("eye_colour", IRISES[clampi(absi(roundi(rng.randfn(0.0, 0.8 if dark else 3.5))), 0, 9)])
-	var heads := ["buzz cut", "fade", "crew cut", "short curls", "shaved", "waves", "long", "swept back", "ponytail"]
+	# Mostly short cuts, now and then something longer; locs and rows are two of
+	# many here, not the usual thing.
+	var heads := ["buzz cut", "crew cut", "crew cut", "fade", "low taper fade", "low taper fade", "low taper fade", "high fade", "skin fade", "side part",
+			"comb over", "textured crop", "textured crop", "french crop", "caesar", "ivy league", "quiff", "slick back", "undercut", "faux hawk", "spiky", "messy",
+			"curtains", "short curls", "curly fade", "swept back", "mullet", "mullet", "curly mullet", "shag", "shoulder length", "long", "man bun", "shaved"]
 	if dark:
-		heads = ["buzz cut", "fade", "waves", "short curls", "shaved", "locs", "cornrows", "braids", "afro", "locs"]
+		heads = ["buzz cut", "buzz cut", "fade", "fade", "low taper fade", "low taper fade", "low taper fade", "high fade", "high fade", "skin fade", "burst fade",
+				"burst fade", "waves", "waves", "waves", "curly fade", "curly fade", "short curls", "short curls", "tapered afro", "tapered afro", "afro", "flat top",
+				"crew cut", "caesar", "curly mullet", "mohawk", "shaved", "shaved", "locs", "cornrows", "braids"]
 	l.put("hair_style", heads[rng.randi() % heads.size()])
 	if years.randf() < 0.3 and age >= 31:
 		l.put("hair_style", ["receding", "shaved", "bald on top"][years.randi() % 3])

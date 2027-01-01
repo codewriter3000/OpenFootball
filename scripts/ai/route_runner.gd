@@ -5,6 +5,8 @@ extends Brain
 
 var points: Array[Vector3] = []
 var idx := 0
+var alt: Array[Vector3] = []  # the other ending of a route that depends on the defense
+var read := ""               # and what makes him take it (see `_choose`)
 var settle := false          # stop at the last point instead of running on
 var settled := false
 var settled_t := 0.0
@@ -13,6 +15,11 @@ var helper := Blocker.new()
 var jam_t := 0.0             # seconds he is still held up by a jam at the line
 var jam_side := 0.0          # and the way it is riding him: -1 left, 1 right
 
+const READS := ["two_deep", "outside"]
+## A defender this deep and this close to the middle is a safety playing deep,
+## as far as a receiver reading the coverage can tell.
+static var SAFETY_DEPTH := 8.5
+static var SAFETY_WIDTH := 13.0
 static var CUT_COST := 0.9   # yards lost in a 90 degree cut, for leading passes
 ## Route running: the rating at which a cut costs what it costs anybody, and how
 ## much of his speed each point above or below that is worth.
@@ -47,6 +54,8 @@ func turn_loss(p: Player) -> float:
 func tick(p: Player, g: FootballMatch, dt: float) -> void:
 	p.face_dir = Vector3.ZERO
 	var ball := g.ball
+	if read != "":
+		_choose(p, g)
 
 	# Ball in the air for me: go and get it.
 	if ball.state == Ball.S.PASS and ball.target == p:
@@ -110,6 +119,33 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 				side = 1.0
 			if absf(p.position.x + side * 2.0) < FC.HALF_WIDTH - 2.0:
 				p.want_vel = Vector3(side, 0, 0) * p.top_speed() * 0.35
+
+
+## Makes up his mind between the two endings, once.
+##   two_deep  as the ball is snapped: the other one if two men are deep
+##   outside   at the break: the other one if the nearest defender is on the
+##             side he was going to break to
+func _choose(p: Player, g: FootballMatch) -> void:
+	var other := false
+	if read == "two_deep":
+		var back := 0
+		for d: Player in g.defense:
+			if g.los_z - d.position.z >= SAFETY_DEPTH and absf(d.position.x - g.ball_x) <= SAFETY_WIDTH:
+				back += 1
+		other = back >= 2
+	else:
+		# The two are the same as far as the break, which is one short of the end.
+		if idx < points.size() - 1:
+			return
+		var near: Player = null
+		for d: Player in g.defense:
+			if near == null or FieldGeo.hdist(d.position, p.position) < FieldGeo.hdist(near.position, p.position):
+				near = d
+		var out := signf(points[-1].x - p.position.x)
+		other = near != null and (near.position.x - p.position.x) * out > 0.0
+	if other:
+		points = alt
+	read = ""
 
 
 ## A defender has jammed him at the line: for `hold` seconds he is slowed and

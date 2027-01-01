@@ -52,10 +52,12 @@ static func groupings() -> Array[PlayData]:
 	out.append(_after_a_fake(_throw("i_form.pa_seam", "PA Seam", "I-Form", eye, {"X": "fat_post", "H": "pass_block", "Z": "comeback", "Y": "go", "RB": "pass_block"}, "Fake it up the middle with the lead back staying in, and throw over the top.")))
 
 	var wide := Formations.spread()
-	out.append(_run("spread.spread_zone", "Spread Zone", "Spread", wide, "zone", 1, "inside_zone", "Hand it off inside with the defense spread out."))
-	out.append(_run("spread.draw", "Draw", "Spread", wide, "dive", 1, "draw", "Show a pass, then give it to the back.", "draw"))
-	out.append(_throw("spread.slot_cross", "Slot Cross", "Spread", wide, {"X": "in_10", "H": "drag", "Z": "fat_post", "Y": "drag", "RB": "swing_left"}, "The two slots cross underneath, one off the other."))
-	out.append(_throw("spread.levels", "Levels", "Spread", wide, {"X": "in_10", "H": "in_5", "Z": "curl", "Y": "out_5", "RB": "bump"}, "Two crossing at different depths on the left."))
+	out.append(_run("spread.spread_zone", "Spread Zone", "Shotgun", wide, "zone", 1, "inside_zone", "Hand it off inside with the defense spread out."))
+	out.append(_run("spread.draw", "Draw", "Shotgun", wide, "dive", 1, "draw", "Show a pass, then give it to the back.", "draw"))
+	out.append(_throw("spread.slot_cross", "Slot Cross", "Shotgun", wide, {"X": "in_10", "H": "drag", "Z": "fat_post", "Y": "drag", "RB": "swing_left"}, "The two slots cross underneath, one off the other."))
+	out.append(_throw("spread.levels", "Levels", "Shotgun", wide, {"X": "in_10", "H": "in_5", "Z": "curl", "Y": "out_5", "RB": "bump"}, "Two crossing at different depths on the left."))
+	for p in out.slice(-4):
+		p.group = "10"
 	return out
 
 
@@ -82,6 +84,18 @@ static func _after_a_fake(p: PlayData) -> PlayData:
 	return p
 
 
+## The same from the gun, where the back is beside the quarterback: he comes
+## across in front of him, the way he does on a zone run, and out the far side.
+static func _after_a_gun_fake(p: PlayData) -> PlayData:
+	var qb: Vector2 = p.positions["QB"]
+	var side := signf((p.positions["RB"] as Vector2).x)
+	p.play_action = true
+	p.qb_drop = qb.y - 2.2
+	p.assign["QB"] = {"type": "qb_pa", "mesh": Vector2(side * 0.25, qb.y + 0.35), "fake": -side}
+	p.assign["RB"] = Routes.absolute([Vector2(side * 0.5, qb.y + 0.7), Vector2(-side * 2.4, -1.3), Vector2(-side * 9.0, 2.0)], false, 4)
+	return p
+
+
 ## The plays the game started with.
 static func core() -> Array[PlayData]:
 	var out: Array[PlayData] = [
@@ -104,6 +118,40 @@ static func repertoire() -> Array[PlayData]:
 static func for_people() -> Array[PlayData]:
 	var out := all()
 	out.append_array([pa_naked(), pa_boot()])
+	out.append_array(fakes())
+	out.append_array(DelawarePlaybook.plays())
+	out.append_array(FloridaPlaybook.plays())
+	out.append_array(CardinalsPlaybook.plays())
+	out.append_array(CowboysPlaybook.plays())
+	out.append_array(EaglesPlaybook.plays())
+	return out
+
+
+## Play action from every formation, for a person to call: the line and the
+## back sell a run the formation really has, and the pass goes behind whoever
+## comes up for it.
+static func fakes() -> Array[PlayData]:
+	var out: Array[PlayData] = []
+	var gun := Formations.shotgun()
+	out.append(_after_a_gun_fake(_throw("shotgun.pa_verticals", "PA Verticals", "Shotgun", gun, {"X": "go", "H": "go", "Z": "go", "Y": "skinny_post", "RB": "pass_block"}, "Freeze the linebackers with a fake and send four past them.")))
+	out.append(_after_a_gun_fake(_throw("shotgun.pa_dagger", "PA Dagger", "Shotgun", gun, {"X": "in_10", "H": "go", "Z": "comeback", "Y": "drag", "RB": "pass_block"}, "The slot clears the middle and the receiver outside him cuts in behind the fake.")))
+	out.append(_after_a_gun_fake(_throw("shotgun.pa_mills", "PA Mills", "Shotgun", gun, {"X": "comeback", "H": "drag", "Z": "fat_post", "Y": "in_10", "RB": "pass_block"}, "A post over the top of a slot cutting in. Throw to the one the safety leaves.")))
+	var wide := Formations.spread()
+	out.append(_after_a_gun_fake(_throw("spread.pa_flood", "PA Flood", "Shotgun", wide, {"X": "fat_post", "H": "crosser", "Z": "go", "Y": "out_10", "RB": "pass_block"}, "Fake it right and send three receivers right, at three depths.")))
+	out[-1].group = "10"
+
+	out.append(_after_a_fake(_throw("singleback.pa_comebacks", "PA Comebacks", "Singleback", Formations.singleback(), {"X": "comeback", "H": "go", "Z": "comeback", "Y": "crosser", "RB": "pass_block"}, "Fake the run, push the corners deep and throw underneath them.")))
+
+	var ace := Formations.ace()
+	out.append(_after_a_fake(_throw("ace.pa_yankee", "PA Yankee", "Ace", ace, {"X": "crosser", "H": "pass_block", "Z": "fat_post", "Y": "pass_block", "RB": "pass_block"}, "Both tight ends stay in to block. One deep post, and one crosser under it.")))
+	out.append(_after_a_fake(_throw("ace.pa_corners", "PA Corners", "Ace", ace, {"X": "hitch", "H": "corner", "Z": "hitch", "Y": "corner", "RB": "pass_block"}, "Both tight ends break to the corners behind the fake.")))
+
+	var eye := Formations.i_form()
+	out.append(_after_a_fake(_throw("i_form.pa_slide", "PA Slide", "I-Form", eye, {"X": "fat_post", "H": "flat", "Z": "in_10", "Y": "corner", "RB": "pass_block"}, "The lead back slides out to the left flat while everybody looks at the fake.")))
+	var boot := _after_a_fake(_throw("i_form.pa_boot", "PA Boot", "I-Form", eye, {"X": "comeback", "H": "flat", "Z": "fat_post", "Y": "crosser", "RB": "pass_block"}, "Fake right, roll left behind a pulling guard."))
+	boot.protection = "boot"
+	boot.qb_drop = -7.0
+	out.append(boot)
 	return out
 
 

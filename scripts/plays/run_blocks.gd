@@ -15,6 +15,10 @@ const LABELS := {
 	"lead": "Lead", "sift": "Sift across", "arc": "Arc release", "crack": "Crack",
 	"stalk": "Stalk", "run_off": "Run him off", "fake": "Fake the run",
 	"draw": "Draw set", "leave": "Leave him",
+	"gut": "Gut", "wall": "Wall off", "cutoff": "Cut off downfield", "cross": "Cross block",
+	"wedge": "Wedge", "fan": "Fan set", "influence": "Influence", "wham": "Wham",
+	"fake_dive": "Fake the dive", "fake_sweep": "Fake the sweep",
+	"fake_counter": "Fake the counter", "fake_option": "Fake the pitch",
 }
 const HELP := {
 	"drive": "Straight ahead: takes the man over him and moves him off the ball.",
@@ -42,18 +46,38 @@ const HELP := {
 	"fake": "Takes a fake handoff, then finds somebody to block.",
 	"draw": "Sets back as if it were a pass, then blocks the man who comes.",
 	"leave": "Lets the nearest lineman come free, and goes up to a linebacker.",
+	"gut": "Steps tightly round the tail of the man beside him and up through the hole.",
+	"wall": "Pulls through the hole and turns back, to wall off whoever is chasing from inside.",
+	"cutoff": "Lets the line go and gets across in front of a safety or corner downfield.",
+	"cross": "Goes behind the man beside him to block out, while that man blocks down.",
+	"wedge": "Shoulder to shoulder with the others, in toward the middle and straight ahead.",
+	"fan": "Sets back and wide as if to pass, and rides his man outside.",
+	"influence": "Steps wide to draw the end out, then turns in and walls off a linebacker.",
+	"wham": "Comes from the backfield and hits a lineman nobody has blocked.",
+	"fake_dive": "Takes a fake straight ahead, then fills the hole he runs into.",
+	"fake_sweep": "Takes a fake and carries on round the end, then finds somebody to block.",
+	"fake_counter": "Rocks one way, takes a fake coming back, then finds somebody to block.",
+	"fake_option": "Runs out wide as if for a pitch, then finds somebody to block.",
 }
 
 const LINE := [
 	"drive", "zone", "reach", "down", "out", "scoop", "hinge", "cut", "double", "combo",
 	"trap", "kick", "pull", "log", "fold", "climb", "draw", "leave",
+	"gut", "wall", "cutoff", "cross", "wedge", "fan",
 ]
 const TIGHT := [
 	"drive", "zone", "reach", "down", "out", "scoop", "hinge", "cut", "double", "combo",
 	"trap", "kick", "pull", "log", "climb", "sift", "arc", "crack", "stalk", "run_off", "draw", "leave",
+	"gut", "wall", "cutoff", "cross", "wedge", "fan", "influence",
 ]
-const BACKS := ["lead", "kick", "log", "sift", "arc", "cut", "trap", "climb", "stalk", "run_off", "fake", "draw"]
-const WIDE := ["stalk", "crack", "run_off", "cut", "climb"]
+const BACKS := [
+	"lead", "kick", "log", "sift", "arc", "cut", "trap", "climb", "stalk", "run_off", "fake", "draw",
+	"wall", "cutoff", "influence", "wham", "fake_dive", "fake_sweep", "fake_counter", "fake_option",
+]
+const WIDE := ["stalk", "crack", "run_off", "cut", "climb", "cutoff"]
+## The blocks that begin with a fake: the man runs a path before he looks for
+## somebody.
+const FAKES := ["fake", "fake_dive", "fake_sweep", "fake_counter", "fake_option"]
 
 const WAYS := {-1: "Left", 0: "Automatic", 1: "Right"}
 const GAPS := [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5]
@@ -116,9 +140,9 @@ static func way_of(a: Dictionary, x: float, toward: float) -> float:
 	if int(a.get("way", 0)) != 0:
 		return signf(a["way"])
 	match a["block"]:
-		"down", "crack", "fold":
+		"down", "crack", "fold", "wedge", "influence":
 			return -signf(x) if absf(x) > 0.3 else toward
-		"out", "arc":
+		"out", "arc", "cross", "fan":
 			return signf(x) if absf(x) > 0.3 else toward
 		"hinge":
 			return -toward
@@ -141,13 +165,37 @@ static func sketch(a: Dictionary, from: Vector2, aim_x: float) -> Array[Vector2]
 		"reach", "scoop":
 			pts.append(from + Vector2(w * 1.5, 0.6))
 			pts.append(from + Vector2(w * 1.7, 1.8))
-		"down", "out", "double", "combo":
+		"down", "out", "double", "combo", "wedge":
 			pts.append(from + Vector2(w * 1.1, 1.4))
 			if a["block"] == "combo":
 				pts.append(from + Vector2(w * 0.8, 4.2))
 		"hinge":
 			pts.append(from + Vector2(-w * 0.5, -0.9))
 			pts.append(from + Vector2(w * 0.7, -1.5))
+		"cross":
+			pts.append(Vector2(from.x + w * 0.9, -1.8))
+			pts.append(Vector2(from.x + w * 2.6, 0.7))
+		"wham":
+			pts.append(Vector2(hole, -1.6))
+			pts.append(Vector2(hole, 0.6))
+		"gut":
+			pts.append(Vector2(from.x + w * 0.9, -1.8))
+			pts.append(Vector2(hole, -1.0))
+			pts.append(Vector2(hole, 3.6))
+		"wall":
+			if from.y > -2.4:
+				pts.append(Vector2(from.x + w * 0.8, -2.5))
+			pts.append(Vector2(hole, -1.6))
+			pts.append(Vector2(hole, 2.0))
+			pts.append(Vector2(hole - w * 1.2, 3.6))
+		"cutoff":
+			pts.append(from + Vector2(w * 1.0, 2.0))
+			pts.append(from + Vector2(w * 4.0, 9.0))
+		"influence":
+			pts.append(from + Vector2(-w * 1.1, 0.5))
+			pts.append(from + Vector2(w * 0.9, 3.6))
+		"fan":
+			pts.append(from + Vector2(w * 0.8, -1.1))
 		"trap":
 			pts.append(Vector2(from.x + w * 0.8, -2.0))
 			pts.append(Vector2(from.x + w * 3.0, 0.6))

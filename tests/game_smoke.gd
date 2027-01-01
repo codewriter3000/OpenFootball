@@ -238,7 +238,7 @@ func _walk(player: int, card: String, how: String) -> bool:
 		return false
 	stage_t = 0.0
 	_walked += 1
-	if _walked > 24:
+	if _walked > maxi(24, _panel(player)._items.size() + 2):     # once round every card there is
 		_fail("player %d never reached the card for %s; the cursor is on %s" % [player, card, _on_card(_panel(player))])
 		_walked = 0
 		return true
@@ -561,7 +561,7 @@ func _process(dt: float) -> bool:
 				if root.gui_get_focus_owner() == designer.save_button:
 					_tap(KEY_ENTER)
 					_next("on Save; pressed Enter")
-				elif steps.size() > 14:
+				elif steps.size() > DefAssign.ids().size() / 2 + 4:     # a row of the list of jobs for each press, and a few more
 					_fail("could not reach Save with the arrow keys")
 					_next("gave up")
 				else:

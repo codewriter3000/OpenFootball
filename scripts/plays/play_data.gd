@@ -37,6 +37,7 @@ var name := ""
 var formation := ""
 var src := "built"          # whose formation the label means: "built" (one that comes with the game), "own" or "lost"
 var own := false            # made in the play designer
+var group := ""             # the men it is run with (see Personnel), when they are not the ones its formation comes with
 var shown := ""             # the name to show when it is not the plain one; "" = `name`
 var kind := "pass"          # "run", "pass", "rpo", "punt", "field_goal", "pat", "kickoff", "spike" or "kneel"
 var play_action := false
@@ -44,12 +45,14 @@ var blurb := ""
 var positions := {}         # role -> Vector2
 var assign := {}            # role -> Dictionary
 var qb_drop := -7.0         # play-space y the QB drops to when left alone
+var qb_spot := Vector2.ZERO # play space: where he sets up instead, when the pocket moves (ZERO = his drop)
 var fake_time := 0.95       # play action: seconds until the user gets the QB
 var aim_x := 0.0            # run plays: x of the point of attack
 var protection := "man"     # pass plays: a PassProtection line call
 var carrier := "RB"         # run plays: who is handed the ball
 var pass_look := false      # a draw: a run that is made to look like a pass
 var guided := false         # made by the run builder: the blocks and the path are drawn up in full
+var spec := {}              # what the run builder made it from (see RunPlays), or empty
 ## Before the snap: {"role", "kind": a Motions id, "path": Array[Vector2]}, or
 ## empty. He starts at his place in `positions` and is at the end of the path
 ## when the ball is snapped, so his assignment is drawn from there.
@@ -109,6 +112,7 @@ func copy() -> PlayData:
 	p.formation = formation
 	p.src = src
 	p.own = own
+	p.group = group
 	p.shown = shown
 	p.kind = kind
 	p.play_action = play_action
@@ -116,12 +120,14 @@ func copy() -> PlayData:
 	p.positions = positions.duplicate(true)
 	p.assign = assign.duplicate(true)
 	p.qb_drop = qb_drop
+	p.qb_spot = qb_spot
 	p.fake_time = fake_time
 	p.aim_x = aim_x
 	p.protection = protection
 	p.carrier = carrier
 	p.pass_look = pass_look
 	p.guided = guided
+	p.spec = spec.duplicate(true)
 	p.motion = motion.duplicate(true)
 	p.option = option.duplicate(true)
 	p.flipped = flipped
@@ -173,6 +179,12 @@ const SWAP := {"LT": "RT", "RT": "LT", "LG": "RG", "RG": "LG"}
 const SIDES := {
 	"swing_left": "swing_right", "swing_right": "swing_left",
 	"flat_left": "flat_right", "flat_right": "flat_left",
+	"slide_left": "slide_right", "slide_right": "slide_left",
+	"fly_left": "fly_right", "fly_right": "fly_left",
+	"cross_left": "cross_right", "cross_right": "cross_left",
+	"screen_left": "screen_right", "screen_right": "screen_left",
+	"hook_left": "hook_right", "hook_right": "hook_left",
+	"graydog_left": "graydog_right", "graydog_right": "graydog_left",
 }
 
 
@@ -184,6 +196,7 @@ func mirrored() -> PlayData:
 		return p
 	p.flipped = not flipped
 	p.aim_x = -aim_x
+	p.qb_spot = Vector2(-qb_spot.x, qb_spot.y)
 	p.protection = PassProtection.FLIP.get(protection, protection)
 	for role: String in positions:
 		if role not in FC.OL_ROLES:
@@ -200,7 +213,7 @@ func mirrored() -> PlayData:
 ## One man's assignment, mirrored.
 static func mirror_job(a: Dictionary) -> Dictionary:
 	var out := a.duplicate(true)
-	for key: String in ["points", "path", "mesh", "to"]:
+	for key: String in ["points", "alt", "path", "mesh", "to", "after", "spot"]:
 		if out.has(key):
 			out[key] = _turn(out[key])
 	for key: String in ["fake", "way", "gap", "side"]:

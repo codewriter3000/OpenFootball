@@ -77,9 +77,11 @@ const GENERAL := [
 const OFFENSE_ROLES := ["QB", "RB", "X", "Z", "H", "Y", "LT", "LG", "C", "RG", "RT", "K"]
 const DEFENSE_ROLES := ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB", "CB1", "CB2", "FS", "SS"]
 ## Whose place each man on the bench takes when he comes on.
-const RELIEF := {"RB": "RB2", "Y": "TE2", "H": "WR4"}
+const RELIEF := {"RB": "RB2", "Y": "TE2", "H": "WR4", "DT2": "DL5", "DE2": "DL6", "MLB": "LB4", "CB2": "DB5", "SS": "DB6"}
 
 var game: FootballMatch
+var book: CustomPlaybook         # the player's own, or null
+var _book_error := ""            # why the choice of playbook could not be saved
 var full_game := false
 var franchise := false           # a franchise game: no restart, and leaving goes back to the league
 var online := false              # the other player goes on playing: nothing stops, and there is no restart
@@ -202,7 +204,7 @@ func _main() -> Array[Button]:
 	rows.append(_row("Stats", "bars", show_page.bind(Page.STATS), "Stats", "", "Yards, first downs and turnovers for both teams, and what every player has done.", "See the stats"))
 	rows.append(_row("Depth Chart", "list", show_page.bind(Page.DEPTH), "Depth chart", "", "Who starts where for both teams, how good he is there, and who comes on for him.", "See the players"))
 	rows.append(_row("Controls", "gamepad", show_page.bind(Page.CONTROLS), "Controls", "", "Every button, for the keyboard, Xbox and PlayStation controllers.", "See the buttons"))
-	rows.append(_row("Options", "gear", show_page.bind(Page.OPTIONS), "Options", "", "The camera, the window and how smooth the picture is.", "Change the options"))
+	rows.append(_row("Options", "gear", show_page.bind(Page.OPTIONS), "Options", "", "The camera, the window, how smooth the picture is, and the playbook you play from.", "Change the options"))
 	var says := "Start over, go back to the main menu, or close Open Football."
 	if franchise:
 		says = "Go back to your franchise, or close Open Football. The game stays unplayed."
@@ -242,7 +244,37 @@ func _options() -> Array[Button]:
 		"Keeps the picture from tearing. Turn it off if the game feels slow to answer."))
 	rows.append(_row("Smooth edges:   %s" % GameSettings.EDGES[GameSettings.edges][0], "bolt", _change.bind(3), "Smooth edges", "",
 		"Takes the steps out of lines and outlines. Lower it if the game stutters."))
+	if book != null and not online:
+		for defense: bool in [false, true]:
+			if not sides_played()[int(defense)]:
+				continue
+			var what := "defensive calls" if defense else "plays"
+			var says := "The %s you are offered. Press to go on to the next of your playbooks that has some." % what
+			if book.playbooks_for(defense).is_empty():
+				says = "You are offered every one of the %s. To play from only some of them, make a playbook in the Creation Center." % what
+			rows.append(_row("%s playbook:   %s" % ["Defensive" if defense else "Offensive", book.using_label(defense)], "route", _next_playbook.bind(defense),
+				"Defensive playbook" if defense else "Offensive playbook", "", says if _book_error == "" else _book_error))
 	return rows
+
+
+## The sides of the ball somebody plays in this game, [offense, defense]:
+## both, but for practice and for a franchise played on one side only.
+func sides_played() -> Array[bool]:
+	if game == null:
+		return [true, true]
+	if not full_game:
+		return [game.is_human(game.input), game.is_human(game.def_input)]
+	var out: Array[bool] = [false, false]
+	for i in 2:
+		out[0] = out[0] or game.is_human(game.controllers[i])
+		out[1] = out[1] or game.is_human(game.defense_of(i))
+	return out
+
+
+## Plays one side from the next of the player's playbooks, from the next call on.
+func _next_playbook(defense: bool = false) -> void:
+	_book_error = book.use_playbook(book.next_playbook(1, defense), defense)
+	show_page(Page.OPTIONS, 5 if defense and sides_played()[0] else 4)
 
 
 static func _on(yes: bool) -> String:
@@ -395,7 +427,7 @@ func _depth(side: int, roles: Array) -> void:
 	var t := game.teams[side]
 	var v := _page()
 	v.add_child(_text(t.full_name().to_upper(), 26, Look.WHITE, Look.display))
-	var relief := roles == OFFENSE_ROLES and not t.bench.is_empty()
+	var relief := not t.bench.is_empty()
 	var heads := ["Position", "No.", "Starter", "Overall"]
 	if relief:
 		heads.append_array(["Off the bench", "Overall"])

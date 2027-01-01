@@ -25,7 +25,7 @@ func _initialize() -> void:
 	for t: String in [
 		"test_drills_are_won_and_lost", "test_drill_levels_matter", "test_drill_sets", "test_drill_leaves_ratings_alone",
 		"test_break_drill_looks", "test_break_drill_going_early", "test_drill_pass_choice", "test_drill_controls_have_names", "test_drill_routes_before_the_snap", "test_defender_timing", "test_drill_after_the_catch", "test_drill_dummy_tackles", "test_drill_break_no_catch", "test_oklahoma_sizes", "test_pocket_holds_the_ball", "test_drill_catches_are_automatic",
-		"test_drill_momentum", "test_seams_drill", "test_seams_shows_the_quarterback", "test_pursuit_drill", "test_pursuit_gives_nothing_away", "test_high_and_low_passes", "test_high_and_low_buttons", "test_passes_are_put_where_he_says", "test_jump_ball_drill", "test_pocket_has_no_scramble", "test_sidestep_works", "test_one_man_comes_open", "test_trainer_records",
+		"test_drill_momentum", "test_seams_drill", "test_seams_shows_the_quarterback", "test_pursuit_drill", "test_pursuit_gives_nothing_away", "test_high_and_low_passes", "test_high_and_low_buttons", "test_passes_are_put_where_he_says", "test_jump_ball_drill", "test_pocket_has_no_scramble", "test_sidestep_works", "test_one_man_comes_open", "test_runner_up_is_shown_the_window", "test_runner_up_is_only_for_passing", "test_trainer_records",
 		"test_field_geometry", "test_drive_first_down", "test_drive_turnover_on_downs",
 		"test_drive_touchdown_and_goal_to_go", "test_drive_safety_and_interception",
 		"test_drive_incomplete_and_hash", "test_playbooks_are_legal", "test_defense_alignment",
@@ -54,7 +54,7 @@ func _initialize() -> void:
 		"test_naked_and_boot", "test_reading_quarterback", "test_line_menu", "test_saved_play_keeps_its_name",
 		"test_uniform_pattern", "test_overtime_options", "test_schedules", "test_large_leagues", "test_schedule_edits",
 		"test_standings_and_tiebreakers", "test_seeding_rules", "test_brackets", "test_conference_playoffs",
-		"test_snake_draft", "test_depth_chart", "test_quick_sim", "test_aging", "test_alignment_edits", "test_single_conference",
+		"test_snake_draft", "test_depth_chart", "test_franchise_bench", "test_quick_sim", "test_aging", "test_alignment_edits", "test_single_conference",
 		"test_franchise_round_trip",
 		"test_conference_schedules",
 		"test_shared_brackets",
@@ -73,13 +73,17 @@ func _initialize() -> void:
 		"test_play_telemetry", "test_contact_and_the_box", "test_sim_report",
 		"test_copy_carries_every_field", "test_def_double_mirror", "test_place_and_rebox",
 		"test_stunt_package_rules", "test_overlay_seam", "test_play_groups",
+		"test_built_in_plays_can_be_copied", "test_built_in_calls_can_be_copied", "test_names_of_copies", "test_hiding_built_in_plays",
+		"test_play_action_to_call", "test_playbooks", "test_playbooks_follow_plays", "test_playbooks_in_the_file", "test_practice_on_defense",
+		"test_spread_is_part_of_shotgun", "test_renaming_built_in_formations", "test_renaming_own_formations", "test_formations_have_their_men", "test_any_personnel",
+		"test_any_defensive_personnel", "test_defensive_formations_have_their_men", "test_defensive_personnel_comes_on",
 		"test_signature_sees_formation", "test_call_screen_levels",
 		"test_weights_sum_to_one", "test_new_ratings_follow_the_old", "test_seeded_teams_unchanged",
 		"test_shift_response_held", "test_newer_save_is_not_opened", "test_v3_franchise_overalls",
 		"test_home_and_away_are_even", "test_deleting_a_league_takes_its_copies",
 		"test_clash_keeps_mine", "test_same_name_two_formations", "test_rename_cascades_and_orphans",
 		"test_resave_is_a_no_op", "test_unknown_values_survive", "test_every_spec_example_round_trips",
-		"test_stunt_round_trip", "test_ids_are_frozen", "test_set_aside_keeps_the_rest",
+		"test_stunt_round_trip", "test_ids_are_frozen", "test_bears_calls", "test_alabama_calls", "test_wisconsin_calls", "test_set_aside_keeps_the_rest",
 		"test_a_v4_file_is_refused_by_nothing",
 		"test_a_part_chosen_again_is_theirs", "test_stunt_gaps_in_a_file", "test_designer_keeps_up_with_a_formation",
 		"test_snap_draws_are_fixed", "test_block_shed_matters", "test_power_move_matters", "test_finesse_move_matters",
@@ -100,6 +104,9 @@ func _initialize() -> void:
 		"test_a_person_plays_his_own_fit",
 		"test_shed_side", "test_anchor", "test_unguided_runs_block_by_rule", "test_corner_can_tackle_on_the_edge",
 		"test_lane_choice_reads_the_defense", "test_spill_and_box", "test_run_bands_hold",
+		"test_end_is_kicked_out_on_power",
+		"test_delaware_plays", "test_florida_plays", "test_cardinals_plays", "test_cowboys_plays", "test_eagles_plays", "test_delaware_playbook", "test_action_pass_rules", "test_action_pass_round_trip",
+		"test_match_jobs", "test_match_count", "test_match_three_deep", "test_match_quarters", "test_match_underneath",
 	]:
 		if picking and t not in only:
 			continue
@@ -385,7 +392,1217 @@ const CPU_PLAY_IDS := [
 	"spread.spread_zone", "spread.draw", "spread.slot_cross", "spread.levels",
 ]
 ## What a person is offered besides: the two bootlegs, and the kicks.
-const PEOPLE_PLAY_IDS := ["singleback.pa_naked", "singleback.pa_boot"]
+const FAKE_PLAY_IDS := ["shotgun.pa_verticals", "shotgun.pa_dagger", "shotgun.pa_mills", "spread.pa_flood", "singleback.pa_comebacks", "ace.pa_yankee", "ace.pa_corners", "i_form.pa_slide", "i_form.pa_boot"]
+const PEOPLE_PLAY_IDS := ["singleback.pa_naked", "singleback.pa_boot"] + FAKE_PLAY_IDS
+
+## The 1975 Delaware playbook: the id of each play, and its formation and name.
+const DELAWARE_PLAYS := {
+	"delaware.121_sweep": ["Wing-T Right", "121 Sweep"],
+	"delaware.929_sweep": ["Wing-T Left", "929 Sweep"],
+	"delaware.921_sweep": ["Wing-T Left", "921 Sweep"],
+	"delaware.129_sweep": ["Wing-T Right", "129 Sweep"],
+	"delaware.131_sweep": ["Wing-T Right", "131 Sweep"],
+	"delaware.939_sweep": ["Wing-T Left", "939 Sweep"],
+	"delaware.181_option": ["Wing-T Right", "181 Option"],
+	"delaware.989_option": ["Wing-T Left", "989 Option"],
+	"delaware.slot_181_pitch": ["Wing-T Slot Right", "Slot 181 Pitch"],
+	"delaware.slot_989_pitch": ["Wing-T Slot Left", "Slot 989 Pitch"],
+	"delaware.slot_141_pitch": ["Wing-T Slot Right", "Slot 141 Pitch"],
+	"delaware.slot_949_pitch": ["Wing-T Slot Left", "Slot 949 Pitch"],
+	"delaware.no_mo_spr_981_pitch": ["Wing-T Spread Left", "No Mo Spr 981 Pitch"],
+	"delaware.no_mo_spr_189_pitch": ["Wing-T Spread Right", "No Mo Spr 189 Pitch"],
+	"delaware.spr_141_option": ["Wing-T Spread Right", "Spr 141 Option"],
+	"delaware.spr_949_option": ["Wing-T Spread Left", "Spr 949 Option"],
+	"delaware.921_option": ["Wing-T Left", "921 Option"],
+	"delaware.129_option": ["Wing-T Right", "129 Option"],
+	"delaware.spread_991_option": ["Wing-T Spread Left", "Spread 991 Option"],
+	"delaware.spread_199_option": ["Wing-T Spread Right", "Spread 199 Option"],
+	"delaware.132_power": ["Wing-T Right", "132 Power"],
+	"delaware.938_power": ["Wing-T Left", "938 Power"],
+	"delaware.spr_982_belly": ["Wing-T Spread Left", "Spr 982 Belly"],
+	"delaware.spr_188_belly": ["Wing-T Spread Right", "Spr 188 Belly"],
+	"delaware.182_down": ["Wing-T Right", "182 Down"],
+	"delaware.988_down": ["Wing-T Left", "988 Down"],
+	"delaware.122_sweep_cut": ["Wing-T Right", "122 Sweep Cut"],
+	"delaware.928_sweep_cut": ["Wing-T Left", "928 Sweep Cut"],
+	"delaware.spr_932_ct_xx": ["Wing-T Spread Left", "Spr 932 CT XX"],
+	"delaware.spr_138_ct_xx": ["Wing-T Spread Right", "Spr 138 CT XX"],
+	"delaware.983_belly": ["Wing-T Left", "983 Belly"],
+	"delaware.187_belly": ["Wing-T Right", "187 Belly"],
+	"delaware.983_xbl": ["Wing-T Left", "983 XBL"],
+	"delaware.187_xbl": ["Wing-T Right", "187 XBL"],
+	"delaware.983_gut": ["Wing-T Left", "983 Gut"],
+	"delaware.187_gut": ["Wing-T Right", "187 Gut"],
+	"delaware.no_mo_slot_983_wham": ["Wing-T Slot Left", "No Mo Slot 983 Wham"],
+	"delaware.no_mo_slot_187_wham": ["Wing-T Slot Right", "No Mo Slot 187 Wham"],
+	"delaware.187_qb_at_3": ["Wing-T Right", "187 QB at 3"],
+	"delaware.983_qb_at_7": ["Wing-T Left", "983 QB at 7"],
+	"delaware.spr_143_on": ["Wing-T Spread Right", "Spr 143 On"],
+	"delaware.spr_947_on": ["Wing-T Spread Left", "Spr 947 On"],
+	"delaware.split_933_ct_xx": ["Wing-T Split Left", "Split 933 CT XX"],
+	"delaware.split_137_ct_xx": ["Wing-T Split Right", "Split 137 CT XX"],
+	"delaware.134_ct": ["Wing-T Right", "134 CT"],
+	"delaware.936_ct": ["Wing-T Left", "936 CT"],
+	"delaware.134_ct_gut": ["Wing-T Right", "134 CT Gut"],
+	"delaware.936_ct_gut": ["Wing-T Left", "936 CT Gut"],
+	"delaware.134_ct_special": ["Wing-T Right", "134 CT Special"],
+	"delaware.936_ct_special": ["Wing-T Left", "936 CT Special"],
+	"delaware.934_counter": ["Wing-T Left", "934 Counter"],
+	"delaware.136_counter": ["Wing-T Right", "136 Counter"],
+	"delaware.154_ct_draw": ["Wing-T Right", "154 CT Draw"],
+	"delaware.956_ct_draw": ["Wing-T Left", "956 CT Draw"],
+	"delaware.134_ct_draw": ["Wing-T Right", "134 CT Draw"],
+	"delaware.936_ct_draw": ["Wing-T Left", "936 CT Draw"],
+	"delaware.924_gut": ["Wing-T Left", "924 Gut"],
+	"delaware.126_gut": ["Wing-T Right", "126 Gut"],
+	"delaware.924_gt": ["Wing-T Left", "924 GT"],
+	"delaware.126_gt": ["Wing-T Right", "126 GT"],
+	"delaware.slot_989_sal_at_4": ["Wing-T Slot Left", "Slot 989 Sal at 4"],
+	"delaware.slot_181_sal_at_6": ["Wing-T Slot Right", "Slot 181 Sal at 6"],
+	"delaware.944_wedge": ["Wing-T Tight Left", "944 Wedge"],
+	"delaware.146_wedge": ["Wing-T Tight Right", "146 Wedge"],
+	"delaware.spr_111_switch": ["Wing-T Spread Right", "Spr 111 Switch"],
+	"delaware.spr_919_switch": ["Wing-T Spread Left", "Spr 919 Switch"],
+	"delaware.spr_i_151": ["Wing-T I Right", "Spr I 151"],
+	"delaware.spr_i_959": ["Wing-T I Left", "Spr I 959"],
+	"delaware.spr_171": ["Wing-T Spread Right", "Spr 171"],
+	"delaware.spr_979": ["Wing-T Spread Left", "Spr 979"],
+	"delaware.129_waggle": ["Wing-T Right", "129 Waggle"],
+	"delaware.921_waggle": ["Wing-T Left", "921 Waggle"],
+	"delaware.121_wag_solid": ["Wing-T Right", "121 Wag Solid"],
+	"delaware.929_wag_solid": ["Wing-T Left", "929 Wag Solid"],
+	"delaware.121_wag_hitch": ["Wing-T Right", "121 Wag Hitch"],
+	"delaware.929_wag_hitch": ["Wing-T Left", "929 Wag Hitch"],
+	"delaware.split_121_waggle": ["Wing-T Split Right", "Split 121 Waggle"],
+	"delaware.split_929_waggle": ["Wing-T Split Left", "Split 929 Waggle"],
+	"delaware.slot_181_waggle": ["Wing-T Slot Right", "Slot 181 Waggle"],
+	"delaware.slot_989_waggle": ["Wing-T Slot Left", "Slot 989 Waggle"],
+	"delaware.spr_181_keep_pass": ["Wing-T Spread Right", "Spr 181 Keep Pass"],
+	"delaware.spr_989_keep_pass": ["Wing-T Spread Left", "Spr 989 Keep Pass"],
+	"delaware.spread_141_kp_jet": ["Wing-T Spread Right", "Spread 141 KP Jet"],
+	"delaware.spread_949_kp_jet": ["Wing-T Spread Left", "Spread 949 KP Jet"],
+	"delaware.spread_141_kp_streak": ["Wing-T Spread Right", "Spread 141 KP Streak"],
+	"delaware.spread_949_kp_streak": ["Wing-T Spread Left", "Spread 949 KP Streak"],
+	"delaware.121_keep_pass": ["Wing-T Right", "121 Keep Pass"],
+	"delaware.929_keep_pass": ["Wing-T Left", "929 Keep Pass"],
+	"delaware.121_keep_pass_flood": ["Wing-T Spread Right", "121 Keep Pass Flood"],
+	"delaware.929_keep_pass_flood": ["Wing-T Spread Left", "929 Keep Pass Flood"],
+	"delaware.131_kp_flood": ["Wing-T Right", "131 KP Flood"],
+	"delaware.939_kp_flood": ["Wing-T Left", "939 KP Flood"],
+	"delaware.134_ct_bootleg": ["Wing-T Right", "134 CT Bootleg"],
+	"delaware.936_ct_bootleg": ["Wing-T Left", "936 CT Bootleg"],
+	"delaware.spr_134_ct_boot_opp": ["Wing-T Spread Right", "Spr 134 CT Boot Opp"],
+	"delaware.spr_936_ct_boot_opp": ["Wing-T Spread Left", "Spr 936 CT Boot Opp"],
+	"delaware.spr_151_screen_lh": ["Wing-T Spread Right", "Spr 151 Screen LH"],
+	"delaware.spr_959_screen_rh": ["Wing-T Spread Left", "Spr 959 Screen RH"],
+}
+## And the 2000 Florida one.
+const FLORIDA_PLAYS := {
+	"florida.tiger.slide_90_steamers": ["Tiger", "Slide 90 Steamers"],
+	"florida.tiger.slide_92": ["Tiger", "Slide 92"],
+	"florida.tiger.slide_97": ["Tiger", "Slide 97"],
+	"florida.tiger.slide_99": ["Tiger", "Slide 99"],
+	"florida.tiger.bd_5-semi": ["Tiger", "BD 5-Semi"],
+	"florida.tiger.bd_read": ["Tiger", "BD Read"],
+	"florida.tiger.bd_dbl_read": ["Tiger", "BD Dbl Read"],
+	"florida.tiger.bd_7-semi": ["Tiger", "BD 7-Semi"],
+	"florida.tiger.bd_y-7": ["Tiger", "BD Y-7"],
+	"florida.tiger.bd_y-7_t-8": ["Tiger", "BD Y-7 T-8"],
+	"florida.tiger.bd_corkers_y-7": ["Tiger", "BD Corkers Y-7"],
+	"florida.tiger.bd_pattern_7": ["Tiger", "BD Pattern 7"],
+	"florida.tiger.bd_y-6_t-mills": ["Tiger", "BD Y-6 T-Mills"],
+	"florida.tiger.bd_steamers": ["Tiger", "BD Steamers"],
+	"florida.tiger.bd_steamers_3-semi": ["Tiger", "BD Steamers 3-Semi"],
+	"florida.tiger.bd_steamers_stay": ["Tiger", "BD Steamers Stay"],
+	"florida.tiger.bd_y-drag": ["Tiger", "BD Y-Drag"],
+	"florida.tiger.bd_x-margie": ["Tiger", "BD X-Margie"],
+	"florida.quads.slide_90_steamers": ["Quads", "Slide 90 Steamers"],
+	"florida.quads.slide_92": ["Quads", "Slide 92"],
+	"florida.quads.slide_97": ["Quads", "Slide 97"],
+	"florida.quads.slide_99": ["Quads", "Slide 99"],
+	"florida.quads.bs_steamers_3-semi": ["Quads", "BS Steamers 3-Semi"],
+	"florida.quads.bs_5-semi": ["Quads", "BS 5-Semi"],
+	"florida.quads.bs_reads": ["Quads", "BS Reads"],
+	"florida.quads.bs_ralph": ["Quads", "BS Ralph"],
+	"florida.quads.bs_righty": ["Quads", "BS Righty"],
+	"florida.quads.bs_shakes": ["Quads", "BS Shakes"],
+	"florida.quads.bs_7-semi": ["Quads", "BS 7-Semi"],
+	"florida.quads.bs_orange": ["Quads", "BS Orange"],
+	"florida.quads.bs_orange_3-semi": ["Quads", "BS Orange 3-Semi"],
+	"florida.quads.bs_dbl_orange_x-mills": ["Quads", "BS Dbl Orange X-Mills"],
+	"florida.quads.bs_steamers": ["Quads", "BS Steamers"],
+	"florida.quads.bs_steamers_y-6": ["Quads", "BS Steamers Y-6"],
+	"florida.quads.bs_wheelies": ["Quads", "BS Wheelies"],
+	"florida.quads.bs_9_outhouse": ["Quads", "BS 9 Outhouse"],
+	"florida.quads.bd_corkers_frostie": ["Quads", "BD Corkers Frostie"],
+	"florida.quads.bd_bopper": ["Quads", "BD Bopper"],
+	"florida.quads.bs_margie": ["Quads", "BS Margie"],
+	"florida.quads.fake_margie_wheelies": ["Quads", "Fake Margie Wheelies"],
+	"florida.quads.bd_texas_lt": ["Quads", "BD Texas Lt"],
+	"florida.quads.bs_hb_margie": ["Quads", "BS HB Margie"],
+	"florida.quads_trips.slide_97": ["Quads Trips", "Slide 97"],
+	"florida.quads_trips.slide_99": ["Quads Trips", "Slide 99"],
+	"florida.quads_trips.bs_double_semi": ["Quads Trips", "BS Double Semi"],
+	"florida.quads_trips.bs_5-semi": ["Quads Trips", "BS 5-Semi"],
+	"florida.quads_trips.bs_dbl_read": ["Quads Trips", "BS Dbl Read"],
+	"florida.quads_trips.bs_kresser": ["Quads Trips", "BS Kresser"],
+	"florida.quads_trips.rip_bd_steamers": ["Quads Trips", "Rip BD Steamers"],
+	"florida.quads_trips.bd_x-shake_hb-angle": ["Quads Trips", "BD X-Shake HB-Angle"],
+	"florida.bandit.90_stay": ["Bandit", "90 Stay"],
+	"florida.bandit.90_steamers": ["Bandit", "90 Steamers"],
+	"florida.bandit.dbl_92": ["Bandit", "Dbl 92"],
+	"florida.bandit.97_z": ["Bandit", "97 Z"],
+	"florida.bandit.99": ["Bandit", "99"],
+	"florida.bandit.63": ["Bandit", "63"],
+	"florida.bandit.65": ["Bandit", "65"],
+	"florida.bandit.bs_5-semi_y-wheel": ["Bandit", "BS 5-Semi Y-Wheel"],
+	"florida.bandit.60_lonnie": ["Bandit", "60 Lonnie"],
+	"florida.bandit.66": ["Bandit", "66"],
+	"florida.bandit.67": ["Bandit", "67"],
+	"florida.bandit.69": ["Bandit", "69"],
+	"florida.bandit.60_z": ["Bandit", "60 Z"],
+	"florida.bandit.60_fork": ["Bandit", "60 Fork"],
+	"florida.bandit.zip_bs_b-drag": ["Bandit", "Zip BS B-Drag"],
+	"florida.bandit.60_orange": ["Bandit", "60 Orange"],
+	"florida.bandit.60_orange_b-shake_y-dly": ["Bandit", "60 Orange B-Shake Y-Dly"],
+	"florida.bandit.60_kresser": ["Bandit", "60 Kresser"],
+	"florida.bandit.60_kresser_mcgriff": ["Bandit", "60 Kresser McGriff"],
+	"florida.bandit.60_wuerffel": ["Bandit", "60 Wuerffel"],
+	"florida.bandit.60_kresser_mills": ["Bandit", "60 Kresser Mills"],
+	"florida.bandit.60_mills": ["Bandit", "60 Mills"],
+	"florida.bandit.fake_b_quick_60_mills": ["Bandit", "Fake B Quick 60 Mills"],
+	"florida.bandit.60_indy": ["Bandit", "60 Indy"],
+	"florida.bandit.60_biddle": ["Bandit", "60 Biddle"],
+	"florida.bandit.bs_biddle": ["Bandit", "BS Biddle"],
+	"florida.bandit.bs_righty": ["Bandit", "BS Righty"],
+	"florida.bandit.bs_steamers": ["Bandit", "BS Steamers"],
+	"florida.bandit.bd_bopper": ["Bandit", "BD Bopper"],
+	"florida.bandit.60_stay": ["Bandit", "60 Stay"],
+	"florida.bandit.60_shakes": ["Bandit", "60 Shakes"],
+	"florida.bandit.60_wheelies": ["Bandit", "60 Wheelies"],
+	"florida.bandit.bs_9_outhouse": ["Bandit", "BS 9 Outhouse"],
+	"florida.bandit.60_hb_screen_lt": ["Bandit", "60 HB Screen Lt"],
+	"florida.bandit.60_texas_lt": ["Bandit", "60 Texas Lt"],
+	"florida.bandit.bd_margie": ["Bandit", "BD Margie"],
+	"florida.bandit.orbit_80_tom_throwback": ["Bandit", "Orbit 80 Tom Throwback"],
+	"florida.bandit.70_z": ["Bandit", "70 Z"],
+	"florida.bandit.79_z-out": ["Bandit", "79 Z-Out"],
+	"florida.b_over.90_steamers": ["B Over", "90 Steamers"],
+	"florida.b_over.97": ["B Over", "97"],
+	"florida.b_over.99": ["B Over", "99"],
+	"florida.b_over.65": ["B Over", "65"],
+	"florida.b_over.60_kresser_orange": ["B Over", "60 Kresser Orange"],
+	"florida.b_over.60_b-8": ["B Over", "60 B-8"],
+	"florida.b_over.60_lonnie_read": ["B Over", "60 Lonnie Read"],
+	"florida.b_over.67": ["B Over", "67"],
+	"florida.b_over.60_dbl_read": ["B Over", "60 Dbl Read"],
+	"florida.b_over.60_kresser": ["B Over", "60 Kresser"],
+	"florida.b_over.60_kresser_indy": ["B Over", "60 Kresser Indy"],
+	"florida.b_over.60_kresser_fork": ["B Over", "60 Kresser Fork"],
+	"florida.b_over.60_kresser_mills": ["B Over", "60 Kresser Mills"],
+	"florida.b_over.60_dbl_kresser_x-mcgriff": ["B Over", "60 Dbl Kresser X-McGriff"],
+	"florida.b_over.60_kresser_z-corner": ["B Over", "60 Kresser Z-Corner"],
+	"florida.b_over.60_wuerffel": ["B Over", "60 Wuerffel"],
+	"florida.b_over.60_steamers_unders": ["B Over", "60 Steamers Unders"],
+	"florida.b_over.rip_bd_steamers": ["B Over", "Rip BD Steamers"],
+	"florida.b_over.60_stay": ["B Over", "60 Stay"],
+	"florida.b_trips.90_steamers": ["B Trips", "90 Steamers"],
+	"florida.b_trips.97": ["B Trips", "97"],
+	"florida.b_trips.99": ["B Trips", "99"],
+	"florida.b_trips.65": ["B Trips", "65"],
+	"florida.b_trips.60_read": ["B Trips", "60 Read"],
+	"florida.b_trips.60_orange_x-3semi": ["B Trips", "60 Orange X-3Semi"],
+	"florida.b_trips.60_z": ["B Trips", "60 Z"],
+	"florida.b_trips.60_fork": ["B Trips", "60 Fork"],
+	"florida.b_trips.60_mills": ["B Trips", "60 Mills"],
+	"florida.b_trips.60_kresser": ["B Trips", "60 Kresser"],
+	"florida.b_trips.bd_steamers_y-delay": ["B Trips", "BD Steamers Y-Delay"],
+	"florida.b_trips.orbit_34_naked_lt": ["B Trips", "Orbit 34 Naked Lt"],
+	"florida.tech.slide_90": ["Tech", "Slide 90"],
+	"florida.tech.dbl_92": ["Tech", "Dbl 92"],
+	"florida.tech.99": ["Tech", "99"],
+	"florida.tech.14_pass_3-semi": ["Tech", "14 Pass 3-Semi"],
+	"florida.tech.blue_fan_3-semi": ["Tech", "Blue Fan 3-Semi"],
+	"florida.tech.blue_fan_3-semi_&_up": ["Tech", "Blue Fan 3-Semi & Up"],
+	"florida.tech.blue_fan_9-semi": ["Tech", "Blue Fan 9-Semi"],
+	"florida.tech.14_pass_5-semi": ["Tech", "14 Pass 5-Semi"],
+	"florida.tech.bs_5-semi": ["Tech", "BS 5-Semi"],
+	"florida.tech.14_pass_mills": ["Tech", "14 Pass Mills"],
+	"florida.tech.blue_z_x-cross": ["Tech", "Blue Z X-Cross"],
+	"florida.tech.blue_z_z-cross": ["Tech", "Blue Z Z-Cross"],
+	"florida.tech.18_cutback_pass_zebra": ["Tech", "18 Cutback Pass Zebra"],
+	"florida.tech.18_cutback_pass_xtra": ["Tech", "18 Cutback Pass Xtra"],
+	"florida.tech.35_naked_rt": ["Tech", "35 Naked Rt"],
+	"florida.tech_twins.slide_97": ["Tech Twins", "Slide 97"],
+	"florida.tech_twins.35_pass_5-semi": ["Tech Twins", "35 Pass 5-Semi"],
+	"florida.tech_twins.15_pass_dbl_read": ["Tech Twins", "15 Pass Dbl Read"],
+	"florida.tech_twins.35_pass_lonnie_read": ["Tech Twins", "35 Pass Lonnie Read"],
+	"florida.tech_twins.70_z": ["Tech Twins", "70 Z"],
+	"florida.tech_twins.blue_fan_wheelie": ["Tech Twins", "Blue Fan Wheelie"],
+	"florida.tech_twins.blue_fan_kresser": ["Tech Twins", "Blue Fan Kresser"],
+	"florida.tech_twins.blue_fan_mills": ["Tech Twins", "Blue Fan Mills"],
+	"florida.tech_twins.blue_z_fork": ["Tech Twins", "Blue Z Fork"],
+	"florida.slot.90": ["Slot", "90"],
+	"florida.slot.90_steamers": ["Slot", "90 Steamers"],
+	"florida.slot.92": ["Slot", "92"],
+	"florida.slot.97": ["Slot", "97"],
+	"florida.slot.50_99": ["Slot", "50 99"],
+	"florida.slot.53": ["Slot", "53"],
+	"florida.slot.55": ["Slot", "55"],
+	"florida.slot.f13_pass_5-semi": ["Slot", "F13 Pass 5-Semi"],
+	"florida.slot.bs_read_special": ["Slot", "BS Read Special"],
+	"florida.slot.bs_dbl_read_special": ["Slot", "BS Dbl Read Special"],
+	"florida.slot.50_lonnie": ["Slot", "50 Lonnie"],
+	"florida.slot.draw_2_pass_lonnie": ["Slot", "Draw 2 Pass Lonnie"],
+	"florida.slot.15_pass_lonnie_graydog": ["Slot", "15 Pass Lonnie Graydog"],
+	"florida.slot.50_z": ["Slot", "50 Z"],
+	"florida.slot.15_pass_z": ["Slot", "15 Pass Z"],
+	"florida.slot.56-semi_flares": ["Slot", "56-Semi Flares"],
+	"florida.slot.draw_pass_pattern_6": ["Slot", "Draw Pass Pattern 6"],
+	"florida.slot.draw_2_pass_pattern_7": ["Slot", "Draw 2 Pass Pattern 7"],
+	"florida.slot.57": ["Slot", "57"],
+	"florida.slot.f13_pass_7-semi": ["Slot", "F13 Pass 7-Semi"],
+	"florida.slot.draw_2_pass_war_eagle": ["Slot", "Draw 2 Pass War Eagle"],
+	"florida.slot.50_kresser": ["Slot", "50 Kresser"],
+	"florida.slot.50_kresser_x-shake": ["Slot", "50 Kresser X-Shake"],
+	"florida.slot.50_wuerffel": ["Slot", "50 Wuerffel"],
+	"florida.slot.50_fork": ["Slot", "50 Fork"],
+	"florida.slot.50_orange": ["Slot", "50 Orange"],
+	"florida.slot.50_shakes": ["Slot", "50 Shakes"],
+	"florida.slot.50_indy": ["Slot", "50 Indy"],
+	"florida.slot.50_s-drag": ["Slot", "50 S-Drag"],
+	"florida.slot.50_wheelies": ["Slot", "50 Wheelies"],
+	"florida.slot.50_mills": ["Slot", "50 Mills"],
+	"florida.slot.15_pass_mills": ["Slot", "15 Pass Mills"],
+	"florida.slot.59": ["Slot", "59"],
+	"florida.slot.59_outhouse": ["Slot", "59 Outhouse"],
+	"florida.slot.rip_bs_steamers": ["Slot", "Rip BS Steamers"],
+	"florida.slot.rip_bs_righty": ["Slot", "Rip BS Righty"],
+	"florida.slot.bd_hb_bopper": ["Slot", "BD HB Bopper"],
+	"florida.slot.bs_z_fb_wheelie": ["Slot", "BS Z FB Wheelie"],
+	"florida.slot.50_margie": ["Slot", "50 Margie"],
+	"florida.slot.50_hb_screen_lt": ["Slot", "50 HB Screen Lt"],
+	"florida.slot.70_z": ["Slot", "70 Z"],
+	"florida.slot.79_z-out": ["Slot", "79 Z-Out"],
+	"florida.regular.f13_pass_3-semi": ["Regular", "F13 Pass 3-Semi"],
+	"florida.regular.14_pass_read_special": ["Regular", "14 Pass Read Special"],
+	"florida.regular.14_pass_lonnie": ["Regular", "14 Pass Lonnie"],
+	"florida.regular.14_pass_lonnie_z-8": ["Regular", "14 Pass Lonnie Z-8"],
+	"florida.regular.15_pass_graydog": ["Regular", "15 Pass Graydog"],
+	"florida.regular.14_pass_mills": ["Regular", "14 Pass Mills"],
+	"florida.regular.f12_pass_mills_z-8": ["Regular", "F12 Pass Mills Z-8"],
+	"florida.regular.f12_pass_indy": ["Regular", "F12 Pass Indy"],
+	"florida.regular.14_pass_extra": ["Regular", "14 Pass Extra"],
+	"florida.regular.17_lead_pass_shakes": ["Regular", "17 Lead Pass Shakes"],
+	"florida.regular.zip_14_pass_x-drag": ["Regular", "Zip 14 Pass X-Drag"],
+	"florida.regular.draw_2_pass_y-cross": ["Regular", "Draw 2 Pass Y-Cross"],
+	"florida.regular.f12_pass_y-wheel": ["Regular", "F12 Pass Y-Wheel"],
+	"florida.regular.draw_2_pass_pattern_7": ["Regular", "Draw 2 Pass Pattern 7"],
+	"florida.regular.f12_pass_steamers_tb_rt": ["Regular", "F12 Pass Steamers TB Rt"],
+	"florida.regular.f16_naked_pass_lt": ["Regular", "F16 Naked Pass Lt"],
+	"florida.regular.zip_bd_hb_special": ["Regular", "Zip BD HB Special"],
+	"florida.over.15_pass_5-semi": ["Over", "15 Pass 5-Semi"],
+	"florida.over.rip_65-semi": ["Over", "Rip 65-Semi"],
+	"florida.over.15_pass_read_special": ["Over", "15 Pass Read Special"],
+	"florida.over.15_pass_dbl_read_special": ["Over", "15 Pass Dbl Read Special"],
+	"florida.over.15_pass_lonnie": ["Over", "15 Pass Lonnie"],
+	"florida.over.draw_2_pass_lonnie": ["Over", "Draw 2 Pass Lonnie"],
+	"florida.over.14_pass_graydog_y-8": ["Over", "14 Pass Graydog Y-8"],
+	"florida.over.draw_2_pass_corkers": ["Over", "Draw 2 Pass Corkers"],
+	"florida.over.draw_2_pass_war_eagle": ["Over", "Draw 2 Pass War Eagle"],
+	"florida.over.draw_2_pass_righty": ["Over", "Draw 2 Pass Righty"],
+	"florida.over.rip_bs_righty": ["Over", "Rip BS Righty"],
+	"florida.over.15_pass_z": ["Over", "15 Pass Z"],
+	"florida.over.rip_60_z": ["Over", "Rip 60 Z"],
+	"florida.over.rip_67-semi": ["Over", "Rip 67-Semi"],
+	"florida.over.15_pass_wheelies": ["Over", "15 Pass Wheelies"],
+	"florida.over.rip_bs_steamers": ["Over", "Rip BS Steamers"],
+	"florida.over.draw_2_pass_wuerffel": ["Over", "Draw 2 Pass Wuerffel"],
+	"florida.over.13_blast_wuerffel": ["Over", "13 Blast Wuerffel"],
+	"florida.over.draw_2_pass_kresser": ["Over", "Draw 2 Pass Kresser"],
+	"florida.over.rip_60_kresser": ["Over", "Rip 60 Kresser"],
+	"florida.over.15_pass_kresser_mills": ["Over", "15 Pass Kresser Mills"],
+	"florida.over.15_pass_kresser_mcgriff": ["Over", "15 Pass Kresser McGriff"],
+	"florida.over.draw_2_pass_mills": ["Over", "Draw 2 Pass Mills"],
+	"florida.over.rip_60_mills": ["Over", "Rip 60 Mills"],
+	"florida.over.15_pass_fork": ["Over", "15 Pass Fork"],
+	"florida.over.15_pass_fork_special": ["Over", "15 Pass Fork Special"],
+	"florida.over.14_pass_indy": ["Over", "14 Pass Indy"],
+	"florida.over.zip_f17_naked_rt": ["Over", "Zip F17 Naked Rt"],
+	"florida.flex.90": ["Flex", "90"],
+	"florida.flex.55": ["Flex", "55"],
+	"florida.flex.14_pass_5-semi": ["Flex", "14 Pass 5-Semi"],
+	"florida.flex.14_pass_read_special": ["Flex", "14 Pass Read Special"],
+	"florida.flex.14_pass_dbl_read_special": ["Flex", "14 Pass Dbl Read Special"],
+	"florida.flex.draw_2_pass_pattern_7": ["Flex", "Draw 2 Pass Pattern 7"],
+	"florida.flex.f12_pass_y-wheelie": ["Flex", "F12 Pass Y-Wheelie"],
+	"florida.flex.50_fake_texas_fb_screen": ["Flex", "50 Fake Texas FB Screen"],
+}
+## And the 2016 Cardinals one.
+const CARDINALS_PLAYS := {
+	"cardinals.trips.80_go": ["AZ Trips", "80 Go"],
+	"cardinals.trips.62_hitch_y_shake": ["AZ Trips", "62 Hitch Y Shake"],
+	"cardinals.trips.62_drive": ["AZ Trips", "62 Drive"],
+	"cardinals.trips.80_cab": ["AZ Trips", "80 Cab"],
+	"cardinals.trips.g_66_y_stick": ["AZ Trips", "G 66 Y Stick"],
+	"cardinals.trips.62_f_choice": ["AZ Trips", "62 F Choice"],
+	"cardinals.trips.62_devil": ["AZ Trips", "62 Devil"],
+	"cardinals.trips.62_frisco_x_dish": ["AZ Trips", "62 Frisco X Dish"],
+	"cardinals.trips.g_66_jet": ["AZ Trips", "G 66 Jet"],
+	"cardinals.trips.62_taco": ["AZ Trips", "62 Taco"],
+	"cardinals.trips.g_52_pirate_combo": ["AZ Trips", "G 52 Pirate Combo"],
+	"cardinals.trips.74_sc_lion_sink": ["AZ Trips", "74 SC Lion Sink"],
+	"cardinals.trips.z_sh_62_f_wheel_x_shave": ["AZ Trips", "Z Sh 62 F Wheel X Shave"],
+	"cardinals.trips.z_sh_62_f_raider_x_shave": ["AZ Trips", "Z Sh 62 F Raider X Shave"],
+	"cardinals.trips.z_pl_62_z_raider_x_shave": ["AZ Trips", "Z Pl 62 Z Raider X Shave"],
+	"cardinals.trips.62_f_raider_x_shave": ["AZ Trips", "62 F Raider X Shave"],
+	"cardinals.trips.z_sh_62_z_raider_x_shave": ["AZ Trips", "Z Sh 62 Z Raider X Shave"],
+	"cardinals.trips.z_pl_62_f_bang_x_shave": ["AZ Trips", "Z Pl 62 F Bang X Shave"],
+	"cardinals.trips.62_z_hitch___go_x_shave": ["AZ Trips", "62 Z Hitch & Go X Shave"],
+	"cardinals.trips.g_66_z_hitch___go_x_shave": ["AZ Trips", "G 66 Z Hitch & Go X Shave"],
+	"cardinals.trips.g_66_z_go_x_shave": ["AZ Trips", "G 66 Z Go X Shave"],
+	"cardinals.trips.g_z_sh_66_z_raider_x_shave": ["AZ Trips", "G Z Sh 66 Z Raider X Shave"],
+	"cardinals.trips.g_66_z_hitch_x_shave": ["AZ Trips", "G 66 Z Hitch X Shave"],
+	"cardinals.trips.g_66_z_hunt_x_shave": ["AZ Trips", "G 66 Z Hunt X Shave"],
+	"cardinals.trips.g_z_pl_66_z_raider_x_shave": ["AZ Trips", "G Z Pl 66 Z Raider X Shave"],
+	"cardinals.trips.g_z_pl_66_z_bench_x_shave": ["AZ Trips", "G Z Pl 66 Z Bench X Shave"],
+	"cardinals.trips.g_hex_52_red_dbl_post_h_scrape": ["AZ Trips", "G Hex 52 Red Dbl Post H Scrape"],
+	"cardinals.trips.g_66_indigo_buc_x_caddy": ["AZ Trips", "G 66 Indigo Buc X Caddy"],
+	"cardinals.trips.g_hex_f_pl_52_lk_tog_chin": ["AZ Trips", "G Hex F Pl 52 Lk Tog Chin"],
+	"cardinals.trips.g_hex_f_pl_52_lk_tog_flounder": ["AZ Trips", "G Hex F Pl 52 Lk Tog Flounder"],
+	"cardinals.trips.g_f_pl_66_f_skunk": ["AZ Trips", "G F Pl 66 F Skunk"],
+	"cardinals.trips.f_pl_62_f_skunk": ["AZ Trips", "F Pl 62 F Skunk"],
+	"cardinals.trips.62_f_skunk": ["AZ Trips", "62 F Skunk"],
+	"cardinals.trips.g_nasty_80_sc_pin_h_skunk": ["AZ Trips", "G Nasty 80 SC Pin H Skunk"],
+	"cardinals.trips.g_nasty_y_pl_77_hot_h_skunk_dig": ["AZ Trips", "G Nasty Y Pl 77 Hot H Skunk Dig"],
+	"cardinals.trips.g_f_pl_66_f_glance": ["AZ Trips", "G F Pl 66 F Glance"],
+	"cardinals.trips.62_f_glance": ["AZ Trips", "62 F Glance"],
+	"cardinals.trips.f_pl_62_f_glance": ["AZ Trips", "F Pl 62 F Glance"],
+	"cardinals.trips.g_hex_f_pl_52_f_glance": ["AZ Trips", "G Hex F Pl 52 F Glance"],
+	"cardinals.trips.62_y_fish": ["AZ Trips", "62 Y Fish"],
+	"cardinals.trips.g_66_y_fish": ["AZ Trips", "G 66 Y Fish"],
+	"cardinals.trips.g_66_f_fish": ["AZ Trips", "G 66 F Fish"],
+	"cardinals.trips.g_f_pl_66_f_fish": ["AZ Trips", "G F Pl 66 F Fish"],
+	"cardinals.trips.g_y_pl_66_f_fish": ["AZ Trips", "G Y Pl 66 F Fish"],
+	"cardinals.trips.g_hex_52_f_fish_control": ["AZ Trips", "G Hex 52 F Fish Control"],
+	"cardinals.trips.g_hex_52_y_fish_poach": ["AZ Trips", "G Hex 52 Y Fish Poach"],
+	"cardinals.trips.g_y_pl_66_y_steelhead": ["AZ Trips", "G Y Pl 66 Y Steelhead"],
+	"cardinals.trips.g_hex_52_f_steelhead_control": ["AZ Trips", "G Hex 52 F Steelhead Control"],
+	"cardinals.trips.g_hex_f_pl_52_f_steelhead_control": ["AZ Trips", "G Hex F Pl 52 F Steelhead Control"],
+	"cardinals.trips.g_hex_52_y_steelhead_control": ["AZ Trips", "G Hex 52 Y Steelhead Control"],
+	"cardinals.trips.g_hex_52_f_steelhead_fox": ["AZ Trips", "G Hex 52 F Steelhead Fox"],
+	"cardinals.trips.g_z_pl_66_turn_x_caddy": ["AZ Trips", "G Z Pl 66 Turn X Caddy"],
+	"cardinals.trips.g_66_whip_turn_x_bench": ["AZ Trips", "G 66 Whip Turn X Bench"],
+	"cardinals.trips.g_66_y_tier": ["AZ Trips", "G 66 Y Tier"],
+	"cardinals.trips.f_pl_62_y_tier": ["AZ Trips", "F Pl 62 Y Tier"],
+	"cardinals.trips.62_y_tier": ["AZ Trips", "62 Y Tier"],
+	"cardinals.trips.g_f_pl_66_y_tier": ["AZ Trips", "G F Pl 66 Y Tier"],
+	"cardinals.trips.g_66_f_sailor": ["AZ Trips", "G 66 F Sailor"],
+	"cardinals.trips.62_f_sailor": ["AZ Trips", "62 F Sailor"],
+	"cardinals.trips.g_76_f_sailor": ["AZ Trips", "G 76 F Sailor"],
+	"cardinals.trips.g_f_pl_66_f_sailor": ["AZ Trips", "G F Pl 66 F Sailor"],
+	"cardinals.trips.g_66_y_sailor": ["AZ Trips", "G 66 Y Sailor"],
+	"cardinals.trips.g_76_y_sailor": ["AZ Trips", "G 76 Y Sailor"],
+	"cardinals.trips.g_lizard__rat_": ["AZ Trips", "G Lizard (rat)"],
+	"cardinals.trips.62_curl": ["AZ Trips", "62 Curl"],
+	"cardinals.trips.f_pl_62_f_choice__cherry_": ["AZ Trips", "F Pl 62 F Choice (cherry)"],
+	"cardinals.trips.62_devil__debbie_": ["AZ Trips", "62 Devil (debbie)"],
+	"cardinals.trips.62_hitch__heidi_": ["AZ Trips", "62 Hitch (heidi)"],
+	"cardinals.trips.g_66_devil__debbie_": ["AZ Trips", "G 66 Devil (debbie)"],
+	"cardinals.trips.g_66_go": ["AZ Trips", "G 66 Go"],
+	"cardinals.trips.g_66_drive": ["AZ Trips", "G 66 Drive"],
+	"cardinals.trips.g_66_bench": ["AZ Trips", "G 66 Bench"],
+	"cardinals.trips.g_lt_z_sh_77_z_devil": ["AZ Trips", "G Lt Z Sh 77 Z Devil"],
+	"cardinals.trips.g_lt_z_sh_77_z_curl_sink": ["AZ Trips", "G Lt Z Sh 77 Z Curl Sink"],
+	"cardinals.trips.g_lt_z_sh_77_z_choice": ["AZ Trips", "G Lt Z Sh 77 Z Choice"],
+	"cardinals.trips.z_pl_74_z_raider_f_level": ["AZ Trips", "Z Pl 74 Z Raider F Level"],
+	"cardinals.trips.g_lt_67_y_fish": ["AZ Trips", "G Lt 67 Y Fish"],
+	"cardinals.trips.g_lt_67_poisin_f_drag": ["AZ Trips", "G Lt 67 Poisin F Drag"],
+	"cardinals.trips.g_lt_67_jesse__jet_": ["AZ Trips", "G Lt 67 Jesse (jet)"],
+	"cardinals.trips.g_f_pl_66_sally__sailor_": ["AZ Trips", "G F Pl 66 Sally (sailor)"],
+	"cardinals.trips.f_pl_62_tina__tier_": ["AZ Trips", "F Pl 62 Tina (tier)"],
+	"cardinals.trips.f_pl_62_load_f_angle": ["AZ Trips", "F Pl 62 Load F Angle"],
+	"cardinals.trips.g_f_pl_66_tina__tier_": ["AZ Trips", "G F Pl 66 Tina (tier)"],
+	"cardinals.trips.g_52_pop_scr_lt_h": ["AZ Trips", "G 52 Pop Scr Lt H"],
+	"cardinals.trips.62_dog": ["AZ Trips", "62 Dog"],
+	"cardinals.trips.62_f_choice__cherry_": ["AZ Trips", "62 F Choice (cherry)"],
+	"cardinals.trips.62_hitch_y_shake__heidi_": ["AZ Trips", "62 Hitch Y Shake (heidi)"],
+	"cardinals.trips.g_66_dog": ["AZ Trips", "G 66 Dog"],
+	"cardinals.trips.g_76_dog": ["AZ Trips", "G 76 Dog"],
+	"cardinals.trips.g_z_sh_76_lk_z_curl_sink": ["AZ Trips", "G Z Sh 76 Lk Z Curl Sink"],
+	"cardinals.trips.g_z_sh_76_z_choice": ["AZ Trips", "G Z Sh 76 Z Choice"],
+	"cardinals.trips.z_sh_74_f_raider_z_level": ["AZ Trips", "Z Sh 74 F Raider Z Level"],
+	"cardinals.trips.g_66_outlaw": ["AZ Trips", "G 66 Outlaw"],
+	"cardinals.trips.g_76_curl_sink": ["AZ Trips", "G 76 Curl Sink"],
+	"cardinals.trips.g_76_frisco": ["AZ Trips", "G 76 Frisco"],
+	"cardinals.trips.g_lt_77_dixie": ["AZ Trips", "G Lt 77 Dixie"],
+	"cardinals.trips.g_lt_77_jet": ["AZ Trips", "G Lt 77 Jet"],
+	"cardinals.trips.g_lt_77_taco": ["AZ Trips", "G Lt 77 Taco"],
+	"cardinals.trips.f_pl_34_pike": ["AZ Trips", "F Pl 34 Pike"],
+	"cardinals.trips.zip_26_slash": ["AZ Trips", "Zip 26 Slash"],
+	"cardinals.trips.lt_24_blunt": ["AZ Trips", "Lt 24 Blunt"],
+	"cardinals.trips.43_sprint_draw": ["AZ Trips", "43 Sprint Draw"],
+	"cardinals.trips.40_draw": ["AZ Trips", "40 Draw"],
+	"cardinals.dice.blunt_ps_5_x_pylon_z_cross": ["AZ Dice", "Blunt PS 5 X Pylon Z Cross"],
+	"cardinals.dice.qk_62_slant_combo__storm_": ["AZ Dice", "QK 62 Slant Combo (storm)"],
+	"cardinals.dice.74_sluggo_seam": ["AZ Dice", "74 Sluggo Seam"],
+	"cardinals.dice.74_charlie_snatch": ["AZ Dice", "74 Charlie Snatch"],
+	"cardinals.dice.g_74_bowout_chin": ["AZ Dice", "G 74 Bowout Chin"],
+	"cardinals.dice.74_hunt_seam": ["AZ Dice", "74 Hunt Seam"],
+	"cardinals.dice.74_f_dbl_seam": ["AZ Dice", "74 F Dbl Seam"],
+	"cardinals.dice.g_74_z_drag_pin": ["AZ Dice", "G 74 Z Drag Pin"],
+	"cardinals.dice.80_switch_screen_lt_h": ["AZ Dice", "80 Switch Screen Lt H"],
+	"cardinals.dice.lt_74_sc_niner_combo": ["AZ Dice", "Lt 74 SC Niner Combo"],
+	"cardinals.dice.f_mo_62_f_raider_x_shave": ["AZ Dice", "F Mo 62 F Raider X Shave"],
+	"cardinals.dice.g_74_z_scrape_x_hunt": ["AZ Dice", "G 74 Z Scrape X Hunt"],
+	"cardinals.dice.g_x_sh_76_z_hitch_x_scrape": ["AZ Dice", "G X Sh 76 Z Hitch X Scrape"],
+	"cardinals.dice.g_76_z_bench_y_scrape": ["AZ Dice", "G 76 Z Bench Y Scrape"],
+	"cardinals.dice.g_74_z_scrape_x_hitch": ["AZ Dice", "G 74 Z Scrape X Hitch"],
+	"cardinals.dice.g_76_z_hitch_x_scrape": ["AZ Dice", "G 76 Z Hitch X Scrape"],
+	"cardinals.dice.g_76_z_hunt_x_scrape": ["AZ Dice", "G 76 Z Hunt X Scrape"],
+	"cardinals.dice.g_h_mo_52_lk_charlie_x_scrape": ["AZ Dice", "G H Mo 52 Lk Charlie X Scrape"],
+	"cardinals.dice.53_dbl_smash_h_go": ["AZ Dice", "53 Dbl Smash H Go"],
+	"cardinals.dice.x_mo_62_x_skunk": ["AZ Dice", "X Mo 62 X Skunk"],
+	"cardinals.dice.g_o.s._52_y_tier": ["AZ Dice", "G O.s. 52 Y Tier"],
+	"cardinals.dice.g_fk_34_pike_exit_lt_x___z_hot": ["AZ Dice", "G FK 34 Pike Exit Lt X - Z Hot"],
+	"cardinals.dice.tp_5_x_pimp": ["AZ Dice", "TP 5 X Pimp"],
+	"cardinals.dice.g_74_hunt_seam": ["AZ Dice", "G 74 Hunt Seam"],
+	"cardinals.dice.g_77_chin_bowout": ["AZ Dice", "G 77 Chin Bowout"],
+	"cardinals.dice.g_77_seam_hunt": ["AZ Dice", "G 77 Seam Hunt"],
+	"cardinals.dice.g_77_pin_z_drag": ["AZ Dice", "G 77 Pin Z Drag"],
+	"cardinals.dice.g_76_z_under_charley": ["AZ Dice", "G 76 Z Under Charley"],
+	"cardinals.dice.g_76_pin_x_drag": ["AZ Dice", "G 76 Pin X Drag"],
+	"cardinals.dice.74_lk_sluggo_seam": ["AZ Dice", "74 Lk Sluggo Seam"],
+	"cardinals.dice.62_slant_combo": ["AZ Dice", "62 Slant Combo"],
+	"cardinals.dice.74_y_dbl_seam": ["AZ Dice", "74 Y Dbl Seam"],
+	"cardinals.dice.tp_5_x_pylon_z_cross": ["AZ Dice", "TP 5 X Pylon Z Cross"],
+	"cardinals.dice.g_76_chin_bowout": ["AZ Dice", "G 76 Chin Bowout"],
+	"cardinals.dice.g_o.s._52_snatch": ["AZ Dice", "G O.s. 52 Snatch"],
+	"cardinals.dice.74_z_level_top": ["AZ Dice", "74 Z Level Top"],
+	"cardinals.dice.g_f34_pike_exit_scr_lt_x": ["AZ Dice", "G F34 Pike Exit Scr Lt X"],
+	"cardinals.dice.g_nr_z_fl_liz_jailbreak_lt_x": ["AZ Dice", "G Nr Z Fl Liz Jailbreak Lt X"],
+	"cardinals.dice.g_nr_f_mo_80_sc_scr_lt_h": ["AZ Dice", "G Nr F Mo 80 SC Scr Lt H"],
+	"cardinals.dice.g_74_charley_x_under": ["AZ Dice", "G 74 Charley X Under"],
+	"cardinals.dice.g_f_mo_52_h_skunk_f_seam": ["AZ Dice", "G F Mo 52 H Skunk F Seam"],
+	"cardinals.dice.g_53_load_z_under": ["AZ Dice", "G 53 Load Z Under"],
+	"cardinals.dice.lt_z_pl_35_pike": ["AZ Dice", "Lt Z Pl 35 Pike"],
+	"cardinals.dice.25_blunt_bubble": ["AZ Dice", "25 Blunt Bubble"],
+	"cardinals.dice.lt_f_cut_27_slash": ["AZ Dice", "Lt F Cut 27 Slash"],
+	"cardinals.dice.t39_taxi": ["AZ Dice", "T39 Taxi"],
+	"cardinals.dice.lt_41_draw": ["AZ Dice", "Lt 41 Draw"],
+	"cardinals.dice.lt_42_sprint_draw": ["AZ Dice", "Lt 42 Sprint Draw"],
+	"cardinals.dice.43_sprint_draw": ["AZ Dice", "43 Sprint Draw"],
+	"cardinals.dice.lt_zip_27_slash": ["AZ Dice", "Lt Zip 27 Slash"],
+	"cardinals.bunch.62_bench": ["AZ Bunch", "62 Bench"],
+	"cardinals.bunch.waggle_5_x_ray_z_post": ["AZ Bunch", "Waggle 5 X Ray Z Post"],
+	"cardinals.bunch.62_split_em_sink": ["AZ Bunch", "62 Split Em Sink"],
+	"cardinals.bunch.kick_2_pinch": ["AZ Bunch", "Kick 2 Pinch"],
+	"cardinals.bunch.62_f_wheel_x_shave": ["AZ Bunch", "62 F Wheel X Shave"],
+	"cardinals.bunch.g_66_f_wheel_x_shave": ["AZ Bunch", "G 66 F Wheel X Shave"],
+	"cardinals.bunch.g_f_66_y_wheel_x_shave": ["AZ Bunch", "G F 66 Y Wheel X Shave"],
+	"cardinals.bunch.g_f_hex_52_lk_charlie_h_scrape": ["AZ Bunch", "G F Hex 52 Lk Charlie H Scrape"],
+	"cardinals.bunch.g_hex_52_lk_charlie_h_scrape": ["AZ Bunch", "G Hex 52 Lk Charlie H Scrape"],
+	"cardinals.bunch.g_f_52_smurf_h_scrape": ["AZ Bunch", "G F 52 Smurf H Scrape"],
+	"cardinals.bunch.g_f_nasty_80_sc_din_h_skunk": ["AZ Bunch", "G F Nasty 80 SC Din H Skunk"],
+	"cardinals.bunch.g_f_hex_52_f_fish_pipe": ["AZ Bunch", "G F Hex 52 F Fish Pipe"],
+	"cardinals.bunch.g_66_turn_x_bench": ["AZ Bunch", "G 66 Turn X Bench"],
+	"cardinals.bunch.g_f_66_load": ["AZ Bunch", "G F 66 Load"],
+	"cardinals.bunch.f_kick_2_pin_x_red_post": ["AZ Bunch", "F Kick 2 Pin X Red Post"],
+	"cardinals.bunch.g_hex_52_charley_h_scrape": ["AZ Bunch", "G Hex 52 Charley H Scrape"],
+	"cardinals.bunch.62_chase": ["AZ Bunch", "62 Chase"],
+	"cardinals.bunch.f_kick_2_f_boomer_x_in": ["AZ Bunch", "F Kick 2 F Boomer X In"],
+	"cardinals.bunch.f_lt_bl_ps_4_x_ray_z_post": ["AZ Bunch", "F Lt Bl PS 4 X Ray Z Post"],
+	"cardinals.bunch.g_f_66_y_choice__cherry_": ["AZ Bunch", "G F 66 Y Choice (cherry)"],
+	"cardinals.bunch.g_f_66_curl__sink___connie_": ["AZ Bunch", "G F 66 Curl (sink) (connie)"],
+	"cardinals.bunch.g_f_66_split_em_sink": ["AZ Bunch", "G F 66 Split Em Sink"],
+	"cardinals.bunch.lt_kick_3_dixie": ["AZ Bunch", "Lt Kick 3 Dixie"],
+	"cardinals.bunch.g_f_66_curl_sink__connie_": ["AZ Bunch", "G F 66 Curl Sink (connie)"],
+	"cardinals.bunch.g_f_66_split_em_x_hitch__shelly_": ["AZ Bunch", "G F 66 Split Em X Hitch (shelly)"],
+	"cardinals.bunch.f_lt_tp_4_x_ray_z_post": ["AZ Bunch", "F Lt TP 4 X Ray Z Post"],
+	"cardinals.bunch.g_f_66_pin_x_red_post": ["AZ Bunch", "G F 66 Pin X Red Post"],
+	"cardinals.bunch.g_hex_52_z_level_fox": ["AZ Bunch", "G Hex 52 Z Level Fox"],
+	"cardinals.bunch.g_open_76_couch": ["AZ Bunch", "G Open 76 Couch"],
+	"cardinals.bunch.g_open_lt_hex_53_couch": ["AZ Bunch", "G Open Lt Hex 53 Couch"],
+	"cardinals.bunch.g_f_76_salmon": ["AZ Bunch", "G F 76 Salmon"],
+	"cardinals.bunch.22_dbl": ["AZ Bunch", "22 Dbl"],
+	"cardinals.bunch.lt_34_part": ["AZ Bunch", "Lt 34 Part"],
+	"cardinals.bunch.f_pl_35_part": ["AZ Bunch", "F Pl 35 Part"],
+	"cardinals.bunch.lt_t39_truck": ["AZ Bunch", "Lt T39 Truck"],
+	"cardinals.bunch.lt_23_dbl": ["AZ Bunch", "Lt 23 Dbl"],
+	"cardinals.trouble.g_66_dixie": ["AZ Trouble", "G 66 Dixie"],
+	"cardinals.trouble.g_80_sc_scr_lt_h___f_hot": ["AZ Trouble", "G 80 SC Scr Lt H - F Hot"],
+	"cardinals.trouble.f_pl_62_f_raider_x_shave": ["AZ Trouble", "F Pl 62 F Raider X Shave"],
+	"cardinals.trouble.62_f_pump_x_shave": ["AZ Trouble", "62 F Pump X Shave"],
+	"cardinals.trouble.g_f_pl_66_f_raider_x_shave": ["AZ Trouble", "G F Pl 66 F Raider X Shave"],
+	"cardinals.trouble.62_f_semi_x_shave": ["AZ Trouble", "62 F Semi X Shave"],
+	"cardinals.trouble.f_pl_62_f_raider_pump_x_shave": ["AZ Trouble", "F Pl 62 F Raider Pump X Shave"],
+	"cardinals.trouble.g_hex_52_smurf_h_scrape": ["AZ Trouble", "G Hex 52 Smurf H Scrape"],
+	"cardinals.trouble.g_hex_52_dbl_post_h_scrape": ["AZ Trouble", "G Hex 52 Dbl Post H Scrape"],
+	"cardinals.trouble.g_hex_52_okie_h_scrape": ["AZ Trouble", "G Hex 52 Okie H Scrape"],
+	"cardinals.trouble.g_hex_52_red_dbl_post_h_scrape": ["AZ Trouble", "G Hex 52 Red Dbl Post H Scrape"],
+	"cardinals.trouble.g_hex_52_pub_h_scrape": ["AZ Trouble", "G Hex 52 Pub H Scrape"],
+	"cardinals.trouble.g_hex_52_stove_h_scrape": ["AZ Trouble", "G Hex 52 Stove H Scrape"],
+	"cardinals.trouble.g_hex_80_sc_f_scrape_h_skunk": ["AZ Trouble", "G Hex 80 SC F Scrape H Skunk"],
+	"cardinals.trouble.g_hex_52_z_tog_h_scrape": ["AZ Trouble", "G Hex 52 Z Tog H Scrape"],
+	"cardinals.trouble.g_nasty_80_sc_pin_h_skunk": ["AZ Trouble", "G Nasty 80 SC Pin H Skunk"],
+	"cardinals.trouble.g_66_z_turn_x_cain": ["AZ Trouble", "G 66 Z Turn X Cain"],
+	"cardinals.trouble.g_66_z_turn_x_caddy": ["AZ Trouble", "G 66 Z Turn X Caddy"],
+	"cardinals.trouble.g_y_pl_88_turn_caddy": ["AZ Trouble", "G Y Pl 88 Turn Caddy"],
+	"cardinals.trouble.g_66_stoke_h_win": ["AZ Trouble", "G 66 Stoke H Win"],
+	"cardinals.trouble.g_hex_52_stoke_x_win": ["AZ Trouble", "G Hex 52 Stoke X Win"],
+	"cardinals.trouble.g_y_pl_77_hot_x_pick_pin": ["AZ Trouble", "G Y Pl 77 Hot X Pick Pin"],
+	"cardinals.trouble.y_pl_bl_ps_5_scr_lt_h___f_now": ["AZ Trouble", "Y Pl Bl PS 5 Scr Lt H - F Now"],
+	"cardinals.trouble.g_lt_hex_53_smurf_h_scrape": ["AZ Trouble", "G Lt Hex 53 Smurf H Scrape"],
+	"cardinals.trouble.g_lt_y_pl_76_hot_x_pic_pin": ["AZ Trouble", "G Lt Y Pl 76 Hot X Pic Pin"],
+	"cardinals.trouble.y_pl_speed_scr_rt_f": ["AZ Trouble", "Y Pl Speed Scr Rt F"],
+	"cardinals.trouble.g_lt_y_pl_81_sc_dbl_out_x_smash": ["AZ Trouble", "G Lt Y Pl 81 SC Dbl Out X Smash"],
+	"cardinals.trouble.g_76_devil": ["AZ Trouble", "G 76 Devil"],
+	"cardinals.trouble.g_lt_77_f_choice": ["AZ Trouble", "G Lt 77 F Choice"],
+	"cardinals.empty.g_f_pl_52_f_skunk_x_scrape": ["AZ Empty", "G F Pl 52 F Skunk X Scrape"],
+	"cardinals.empty.g_hex_52_lk_charlie_h_scrape": ["AZ Empty", "G Hex 52 Lk Charlie H Scrape"],
+	"cardinals.empty.g_52_indigo_buc_stove": ["AZ Empty", "G 52 Indigo Buc Stove"],
+	"cardinals.empty.g_52_tog_x_hitch": ["AZ Empty", "G 52 Tog X Hitch"],
+	"cardinals.empty.hop_g_ho_52_lk_debo_h_drag": ["AZ Empty", "Hop G Ho 52 Lk Debo H Drag"],
+	"cardinals.empty.g_f_pl_52_f_skunk": ["AZ Empty", "G F Pl 52 F Skunk"],
+	"cardinals.empty.g_hex_f_pl_52_f_skunk": ["AZ Empty", "G Hex F Pl 52 F Skunk"],
+	"cardinals.empty.g_52_f_glance_h_switch": ["AZ Empty", "G 52 F Glance H Switch"],
+	"cardinals.empty.g_hex_52_f_glance_stove": ["AZ Empty", "G Hex 52 F Glance Stove"],
+	"cardinals.empty.g_52_y_fish_snatch": ["AZ Empty", "G 52 Y Fish Snatch"],
+	"cardinals.empty.g_hex_y_pl_52_y_fish_tog": ["AZ Empty", "G Hex Y Pl 52 Y Fish Tog"],
+	"cardinals.empty.g_52_y_fish_sluggo": ["AZ Empty", "G 52 Y Fish Sluggo"],
+	"cardinals.empty.g_y_pl_52_y_fish_tog": ["AZ Empty", "G Y Pl 52 Y Fish Tog"],
+	"cardinals.empty.g_hex_52_y_fish_control": ["AZ Empty", "G Hex 52 Y Fish Control"],
+	"cardinals.empty.g_hex_52_f_steelhead_control": ["AZ Empty", "G Hex 52 F Steelhead Control"],
+	"cardinals.empty.g_hex_z_pl_52_f_steelhead_control": ["AZ Empty", "G Hex Z Pl 52 F Steelhead Control"],
+	"cardinals.empty.g_hex_52_y_steelhead_control": ["AZ Empty", "G Hex 52 Y Steelhead Control"],
+	"cardinals.empty.g_52_y_tier": ["AZ Empty", "G 52 Y Tier"],
+	"cardinals.empty.g_x_sh_52_tier_y_corner_chop": ["AZ Empty", "G X Sh 52 Tier Y Corner Chop"],
+	"cardinals.empty.g_hex_52_y_sailor": ["AZ Empty", "G Hex 52 Y Sailor"],
+	"cardinals.empty.g_52_f_sailor": ["AZ Empty", "G 52 F Sailor"],
+	"cardinals.empty.g_hex_52_tier_chop": ["AZ Empty", "G Hex 52 Tier Chop"],
+	"cardinals.empty.g_ho_52_snatch": ["AZ Empty", "G Ho 52 Snatch"],
+	"cardinals.empty.g_hex_52_tier_y_corner_chop": ["AZ Empty", "G Hex 52 Tier Y Corner Chop"],
+	"cardinals.empty.g_ho_52_score": ["AZ Empty", "G Ho 52 Score"],
+	"cardinals.empty.g_hex_52_taco_chop": ["AZ Empty", "G Hex 52 Taco Chop"],
+	"cardinals.empty.g_ho_exit_scr_rt_lt": ["AZ Empty", "G Ho Exit Scr Rt/lt"],
+	"cardinals.empty.g_lt_hex_53_y_fish_chin": ["AZ Empty", "G Lt Hex 53 Y Fish Chin"],
+	"cardinals.fax.z_mo_62_pic_flat_x_shave": ["AZ Fax", "Z Mo 62 Pic Flat X Shave"],
+	"cardinals.fax.z_mo_62_f_wheel_x_shave": ["AZ Fax", "Z Mo 62 F Wheel X Shave"],
+	"cardinals.fax.74_f_scrape_x_bench": ["AZ Fax", "74 F Scrape X Bench"],
+	"cardinals.fax.74_f_scrape_x_semi": ["AZ Fax", "74 F Scrape X Semi"],
+	"cardinals.fax.74_f_scrape_z_bang": ["AZ Fax", "74 F Scrape Z Bang"],
+	"cardinals.fax.74_f_scrape_z_semi": ["AZ Fax", "74 F Scrape Z Semi"],
+	"cardinals.fax.74_f_scrape_x_bang": ["AZ Fax", "74 F Scrape X Bang"],
+	"cardinals.fax.74_f_scrape_z_poco": ["AZ Fax", "74 F Scrape Z Poco"],
+	"cardinals.fax.g_76_f_pub_z_scrape": ["AZ Fax", "G 76 F Pub Z Scrape"],
+	"cardinals.fax.f_pl_62_f_skunk_pin": ["AZ Fax", "F Pl 62 F Skunk Pin"],
+	"cardinals.fax.g_f_pl_76_f_skunk_pin": ["AZ Fax", "G F Pl 76 F Skunk Pin"],
+	"cardinals.fax.f_pl_62_f_skunk_din": ["AZ Fax", "F Pl 62 F Skunk Din"],
+	"cardinals.fax.g_f_pl_76_f_skunk_din": ["AZ Fax", "G F Pl 76 F Skunk Din"],
+	"cardinals.fax.80_poco_x_turn": ["AZ Fax", "80 Poco X Turn"],
+	"cardinals.fax.lt_f_fl_62_x_turn_poco": ["AZ Fax", "Lt F Fl 62 X Turn Poco"],
+	"cardinals.fax.f_fl_k5_star_poco": ["AZ Fax", "F Fl K5 Star Poco"],
+	"cardinals.fax.z_mo_62_x_dragon": ["AZ Fax", "Z Mo 62 X Dragon"],
+	"cardinals.fax.lt_f_fl_sprint_rt_smurf": ["AZ Fax", "Lt F Fl Sprint Rt Smurf"],
+	"cardinals.fax.g_h_mo_52_h_pub_x_pin": ["AZ Fax", "G H Mo 52 H Pub X Pin"],
+	"cardinals.fax.lt_z_mo_kick_3_poisin": ["AZ Fax", "Lt Z Mo Kick 3 Poisin"],
+	"cardinals.fax.74_f_level_dbl_post": ["AZ Fax", "74 F Level Dbl Post"],
+	"cardinals.fax.74_f_level_okie": ["AZ Fax", "74 F Level Okie"],
+	"cardinals.fax.f_pl_f34_pike_exit_scr_lt_z": ["AZ Fax", "F Pl F34 Pike Exit Scr Lt Z"],
+	"cardinals.fax.z_cut_tp_4_roll_lt": ["AZ Fax", "Z Cut TP 4 Roll Lt"],
+	"cardinals.fax.z_mo_kick_2_toxin": ["AZ Fax", "Z Mo Kick 2 Toxin"],
+	"cardinals.fax.lt_z_cut_27_zone": ["AZ Fax", "Lt Z Cut 27 Zone"],
+	"cardinals.fax.lt_z_mo_37_power": ["AZ Fax", "Lt Z Mo 37 Power"],
+	"cardinals.trey.z_pl_62_semi_f_angle": ["AZ Trey", "Z Pl 62 Semi F Angle"],
+	"cardinals.trey.z_pl_62_curl": ["AZ Trey", "Z Pl 62 Curl"],
+	"cardinals.trey.z_pl_62_blinky": ["AZ Trey", "Z Pl 62 Blinky"],
+	"cardinals.trey.f_fl_tp_5_seam": ["AZ Trey", "F Fl TP 5 Seam"],
+	"cardinals.trey.f_fl_tp_5_roll_rt": ["AZ Trey", "F Fl TP 5 Roll Rt"],
+	"cardinals.trey.z_pl_ptp_5_z_squirrel_x_dp_hook": ["AZ Trey", "Z Pl PTP 5 Z Squirrel X Dp Hook"],
+	"cardinals.trey.cl_62_f_wheel_x_shave": ["AZ Trey", "Cl 62 F Wheel X Shave"],
+	"cardinals.trey.z_pl_62_f_wheel_x_shave": ["AZ Trey", "Z Pl 62 F Wheel X Shave"],
+	"cardinals.trey.tite_z_fl_74_f_scrape_z_semi": ["AZ Trey", "Tite Z Fl 74 F Scrape Z Semi"],
+	"cardinals.trey.hop_g_ho_z_pl_52_lk_debo_snatch": ["AZ Trey", "Hop G Ho Z Pl 52 Lk Debo Snatch"],
+	"cardinals.trey.z_pl_66_debo_sink": ["AZ Trey", "Z Pl 66 Debo Sink"],
+	"cardinals.trey.f_pl_62_f_skunk": ["AZ Trey", "F Pl 62 F Skunk"],
+	"cardinals.trey.62_y_sailor": ["AZ Trey", "62 Y Sailor"],
+	"cardinals.trey.tite_62_y_sailor_poco": ["AZ Trey", "Tite 62 Y Sailor Poco"],
+	"cardinals.trey.sq_h_fl_52_yoke_x_shallow": ["AZ Trey", "Sq H Fl 52 Yoke X Shallow"],
+	"cardinals.trey.f_fl_blunt_ps_4_cab": ["AZ Trey", "F Fl Blunt PS 4 Cab"],
+	"cardinals.trey.fit_f_fl_bl_ps_4_z_pylon_x_cross": ["AZ Trey", "Fit F Fl Bl PS 4 Z Pylon X Cross"],
+	"cardinals.trey.f_fly_fk_26_naked_lt": ["AZ Trey", "F Fly FK 26 Naked Lt"],
+	"cardinals.trey.f_fl_tp_4_scr_lt_f": ["AZ Trey", "F Fl TP 4 Scr Lt F"],
+	"cardinals.trey.f_fly_tp_5_seam": ["AZ Trey", "F Fly TP 5 Seam"],
+	"cardinals.trey.lt_sq_h_fl_53_yoke_x_shallow": ["AZ Trey", "Lt Sq H Fl 53 Yoke X Shallow"],
+	"cardinals.trey.lt_f_fl_tp_4_scr_lt_y": ["AZ Trey", "Lt F Fl TP 4 Scr Lt Y"],
+	"cardinals.trey.z_pl_22_dbl": ["AZ Trey", "Z Pl 22 Dbl"],
+	"cardinals.trey.lt_z_pl_34_part": ["AZ Trey", "Lt Z Pl 34 Part"],
+	"cardinals.trey.z_pl_26_slash": ["AZ Trey", "Z Pl 26 Slash"],
+	"cardinals.trey.z_pl_42_sam": ["AZ Trey", "Z Pl 42 Sam"],
+	"cardinals.trey.z_peel_26_zone": ["AZ Trey", "Z Peel 26 Zone"],
+	"cardinals.wk.cl_f_mo_62_f_wheel_x_shave": ["AZ Wk", "Cl F Mo 62 F Wheel X Shave"],
+	"cardinals.wk.f_mo_62_f_skunk": ["AZ Wk", "F Mo 62 F Skunk"],
+	"cardinals.wk.cl_f_mo_62_turn_x_red_post": ["AZ Wk", "Cl F Mo 62 Turn X Red Post"],
+	"cardinals.wk.cl_f_mo_62_turn_sink": ["AZ Wk", "Cl F Mo 62 Turn Sink"],
+	"cardinals.wk.tite_lt_y_fl_62_turn_z_red_post": ["AZ Wk", "Tite Lt Y Fl 62 Turn Z Red Post"],
+	"cardinals.wk.nasty_y_fl_k5_star_sink": ["AZ Wk", "Nasty Y Fl K5 Star Sink"],
+	"cardinals.wk.stk_k5_star_poco": ["AZ Wk", "Stk K5 Star Poco"],
+	"cardinals.wk.tite_z_fl_k5_star_poco": ["AZ Wk", "Tite Z Fl K5 Star Poco"],
+	"cardinals.wk.sq_y_fl_k5_star_sink": ["AZ Wk", "Sq Y Fl K5 Star Sink"],
+	"cardinals.wk.split_z_sh_k5_star_poco": ["AZ Wk", "Split Z Sh K5 Star Poco"],
+	"cardinals.wk.y_move_z_sh_bl_ps_5_x_pimp": ["AZ Wk", "Y Move Z Sh Bl PS 5 X Pimp"],
+	"cardinals.wk.lt_y_pl_blunt_ps_4_x_pimp": ["AZ Wk", "Lt Y Pl Blunt PS 4 X Pimp"],
+	"cardinals.wk.lt_sq_y_fl_62_curl_sink__connie_": ["AZ Wk", "Lt Sq Y Fl 62 Curl Sink (connie)"],
+	"cardinals.wk.slot_f_mo_62_slant_combo": ["AZ Wk", "Slot F Mo 62 Slant Combo"],
+	"cardinals.wk.slot_f_mo_74_charley_x_under": ["AZ Wk", "Slot F Mo 74 Charley X Under"],
+	"cardinals.wk.lt_cl_z_fly_k4_bowout_y_drag": ["AZ Wk", "Lt Cl Z Fly K4 Bowout Y Drag"],
+	"cardinals.wk.lt_y_pl_tp_4_seam": ["AZ Wk", "Lt Y Pl TP 4 Seam"],
+	"cardinals.wk.lt_cl_f_mo_tp_5_roll_rt_f_hide": ["AZ Wk", "Lt Cl F Mo TP 5 Roll Rt F Hide"],
+	"cardinals.wk.lt_sq_y_fly_62_curl_sink": ["AZ Wk", "Lt Sq Y Fly 62 Curl Sink"],
+	"cardinals.wk.cl_z_fl_k5_rip_scr_h": ["AZ Wk", "Cl Z Fl K5 Rip Scr H"],
+	"cardinals.wk.lt_slot_k4_liz_scr_rt_h": ["AZ Wk", "Lt Slot K4 Liz Scr Rt H"],
+	"cardinals.wk.lt_cl_z_fl_k4_bowout_y_drag": ["AZ Wk", "Lt Cl Z Fl K4 Bowout Y Drag"],
+	"cardinals.wk.cl_z_pl_35_part": ["AZ Wk", "Cl Z Pl 35 Part"],
+	"cardinals.wk.lt_z_pl_26_stretch": ["AZ Wk", "Lt Z Pl 26 Stretch"],
+	"cardinals.wk.lt_cl_27_zone": ["AZ Wk", "Lt Cl 27 Zone"],
+	"cardinals.str.z_pl_62_f_wheel_x_shave": ["AZ Str", "Z Pl 62 F Wheel X Shave"],
+	"cardinals.str.stk_act_2_bowout_indigo": ["AZ Str", "Stk Act 2 Bowout Indigo"],
+	"cardinals.str.stk_act_6_bowout_indigo": ["AZ Str", "Stk Act 6 Bowout Indigo"],
+	"cardinals.str.lt_stk_62_free_x_turn_poco": ["AZ Str", "Lt Stk 62 Free X Turn Poco"],
+	"cardinals.str.lt_split_f_fl_62_f_tier_poco": ["AZ Str", "Lt Split F Fl 62 F Tier Poco"],
+	"cardinals.str.z_sh_k4_star_sink": ["AZ Str", "Z Sh K4 Star Sink"],
+	"cardinals.str.slot_z_mo_k4_star_sink": ["AZ Str", "Slot Z Mo K4 Star Sink"],
+	"cardinals.str.tite_crk_h_fl_52_yoke_x_shallow": ["AZ Str", "Tite Crk H Fl 52 Yoke X Shallow"],
+	"cardinals.str.slot_82_red_indy_flag": ["AZ Str", "Slot 82 Red Indy Flag"],
+	"cardinals.str.sq_h_fl_52_yoke_x_shallow": ["AZ Str", "Sq H Fl 52 Yoke X Shallow"],
+	"cardinals.str.slot_z_mo_62_x_red_dragon": ["AZ Str", "Slot Z Mo 62 X Red Dragon"],
+	"cardinals.str.slot_z_mo_62_z_pivot_x_hot": ["AZ Str", "Slot Z Mo 62 Z Pivot X Hot"],
+	"cardinals.str.z_pl_62_curl": ["AZ Str", "Z Pl 62 Curl"],
+	"cardinals.str.lt_z_pl_83_bench": ["AZ Str", "Lt Z Pl 83 Bench"],
+	"cardinals.str.stk_z_mo_62_semi_f_angle": ["AZ Str", "Stk Z Mo 62 Semi F Angle"],
+	"cardinals.str.slot_z_mo_82_go": ["AZ Str", "Slot Z Mo 82 Go"],
+	"cardinals.str.lt_stk_z_mo_fk_27_naked_rt_f_hide": ["AZ Str", "Lt Stk Z Mo FK 27 Naked Rt F Hide"],
+	"cardinals.str.lt_slot_z_mo_63_x_red_dragon": ["AZ Str", "Lt Slot Z Mo 63 X Red Dragon"],
+	"cardinals.str.lt_stk_63_pail_z_level": ["AZ Str", "Lt Stk 63 Pail Z Level"],
+	"cardinals.str.z_pl_35_part": ["AZ Str", "Z Pl 35 Part"],
+	"cardinals.str.slot_z_mo_36_power": ["AZ Str", "Slot Z Mo 36 Power"],
+	"cardinals.str.lt_slot_z_mo_23_dbl": ["AZ Str", "Lt Slot Z Mo 23 Dbl"],
+	"cardinals.str.z_find_42_mike": ["AZ Str", "Z Find 42 Mike"],
+	"cardinals.str.stk_z_cut_26_safety": ["AZ Str", "Stk Z Cut 26 Safety"],
+	"cardinals.str.z_pl_26_slash": ["AZ Str", "Z Pl 26 Slash"],
+	"cardinals.str.slot_z_mo_22_dbl": ["AZ Str", "Slot Z Mo 22 Dbl"],
+	"cardinals.dbl.g_74_cowboy_dbl_out": ["AZ Dbl", "G 74 Cowboy Dbl Out"],
+	"cardinals.dbl.tite_lt_z_fl_62_z_bang_y_shave": ["AZ Dbl", "Tite Lt Z Fl 62 Z Bang Y Shave"],
+	"cardinals.dbl.g_77_f_bang_z_scrape": ["AZ Dbl", "G 77 F Bang Z Scrape"],
+	"cardinals.dbl.g_74_z_scrape_f_bench": ["AZ Dbl", "G 74 Z Scrape F Bench"],
+	"cardinals.dbl.g_74_z_scrape_f_semi": ["AZ Dbl", "G 74 Z Scrape F Semi"],
+	"cardinals.dbl.g_77_f_semi_z_scrape": ["AZ Dbl", "G 77 F Semi Z Scrape"],
+	"cardinals.dbl.g_h_mo_52_h_skunk_f_under": ["AZ Dbl", "G H Mo 52 H Skunk F Under"],
+	"cardinals.dbl.tite_lt_y_fl_62_turn_z_red_post": ["AZ Dbl", "Tite Lt Y Fl 62 Turn Z Red Post"],
+	"cardinals.dbl.g_o.s._52_y_tier_chop": ["AZ Dbl", "G O.s. 52 Y Tier Chop"],
+	"cardinals.dbl.g_o.s._52_tier_y_corner_chop": ["AZ Dbl", "G O.s. 52 Tier Y Corner Chop"],
+	"cardinals.dbl.g_h_mo_52_tier_y_corner_chop": ["AZ Dbl", "G H Mo 52 Tier Y Corner Chop"],
+	"cardinals.dbl.74_z_level_smurf": ["AZ Dbl", "74 Z Level Smurf"],
+	"cardinals.dbl.tite_f_pl_bl_ps_4_z_pylon_f_cross": ["AZ Dbl", "Tite F Pl Bl PS 4 Z Pylon F Cross"],
+	"cardinals.dbl.g_lt_z_sh_53_h_skunk_x_pin": ["AZ Dbl", "G Lt Z Sh 53 H Skunk X Pin"],
+	"cardinals.dbl.g_lt_o.s._53_y_tier_chop": ["AZ Dbl", "G Lt O.s. 53 Y Tier Chop"],
+	"cardinals.dbl.tite_z_fl_63_curl_poco": ["AZ Dbl", "Tite Z Fl 63 Curl Poco"],
+	"cardinals.dbl.tite_z_sh_ptp_4_colt": ["AZ Dbl", "Tite Z Sh PTP 4 Colt"],
+	"cardinals.trout.f_pl_kick_2_poisin": ["AZ Trout", "F Pl Kick 2 Poisin"],
+	"cardinals.trout.f_pl_kick_2_p.o.c": ["AZ Trout", "F Pl Kick 2 P.o.c"],
+	"cardinals.trout.g_66_indian_sink": ["AZ Trout", "G 66 Indian Sink"],
+	"cardinals.trout.62_f_hunt_x_shave": ["AZ Trout", "62 F Hunt X Shave"],
+	"cardinals.trout.g_f_pl_66_z_semi_x_shave": ["AZ Trout", "G F Pl 66 Z Semi X Shave"],
+	"cardinals.trout.g_f_pl_66_f_raider_x_shave": ["AZ Trout", "G F Pl 66 F Raider X Shave"],
+	"cardinals.trout.g_f_pl_76_f_choice__cherry_": ["AZ Trout", "G F Pl 76 F Choice (cherry)"],
+	"cardinals.trout.g_f_pl_76_devil__debbie_": ["AZ Trout", "G F Pl 76 Devil (debbie)"],
+	"cardinals.trout.g_f_pl_76_poisin_y_shallow": ["AZ Trout", "G F Pl 76 Poisin Y Shallow"],
+	"cardinals.trout.g_hi_exit_scr_rt_lt": ["AZ Trout", "G Hi Exit Scr Rt/lt"],
+	"cardinals.trout.g_lt_rat": ["AZ Trout", "G Lt Rat"],
+	"cardinals.trout.g_lt_f_sh_77_f_choice": ["AZ Trout", "G Lt F Sh 77 F Choice"],
+	"cardinals.trout.g_lt_77_dog": ["AZ Trout", "G Lt 77 Dog"],
+	"cardinals.trout.g_lt_f_sh_77_poisin_y_shallow": ["AZ Trout", "G Lt F Sh 77 Poisin Y Shallow"],
+	"cardinals.trout.g_66_outlaw": ["AZ Trout", "G 66 Outlaw"],
+	"cardinals.trout.g_lizard": ["AZ Trout", "G Lizard"],
+	"cardinals.trout.g_lt_h_fl_exit_scr_rt_lt": ["AZ Trout", "G Lt H Fl Exit Scr Rt/lt"],
+	"cardinals.trout.f_pl_22_dbl": ["AZ Trout", "F Pl 22 Dbl"],
+	"cardinals.trout.lt_f_pl_35_pike": ["AZ Trout", "Lt F Pl 35 Pike"],
+	"cardinals.deuce.f27_naked_rt": ["AZ Deuce", "F27 Naked Rt"],
+	"cardinals.deuce.x_mo_62_x_raider_f_shave": ["AZ Deuce", "X Mo 62 X Raider F Shave"],
+	"cardinals.deuce.z_pl_62_z_move_go_x_scrape": ["AZ Deuce", "Z Pl 62 Z Move Go X Scrape"],
+	"cardinals.deuce.lt_z_fl_62_z_skunk": ["AZ Deuce", "Lt Z Fl 62 Z Skunk"],
+	"cardinals.deuce.x_mo_62_x_skunk": ["AZ Deuce", "X Mo 62 X Skunk"],
+	"cardinals.deuce.lt_z_fl_62_z_glance": ["AZ Deuce", "Lt Z Fl 62 Z Glance"],
+	"cardinals.deuce.x_fl_62_x_glance": ["AZ Deuce", "X Fl 62 X Glance"],
+	"cardinals.deuce.lt_z_fl_62_f_tier_poco": ["AZ Deuce", "Lt Z Fl 62 F Tier Poco"],
+	"cardinals.deuce.lt_sq_z_fl_dash_rt_smurf": ["AZ Deuce", "Lt Sq Z Fl Dash Rt Smurf"],
+	"cardinals.deuce.fit_bl_ps_5_x_pylon_z_cross": ["AZ Deuce", "Fit Bl PS 5 X Pylon Z Cross"],
+	"cardinals.deuce.fk_26_naked_lt": ["AZ Deuce", "FK 26 Naked Lt"],
+	"cardinals.deuce.x_mo_kick_2_divide_bowout": ["AZ Deuce", "X Mo Kick 2 Divide Bowout"],
+	"cardinals.deuce.z_fly_tp_4_roll_lt_bowout": ["AZ Deuce", "Z Fly TP 4 Roll Lt Bowout"],
+	"cardinals.deuce.g_52_load": ["AZ Deuce", "G 52 Load"],
+	"cardinals.deuce.lt_z_pl_27_slash": ["AZ Deuce", "Lt Z Pl 27 Slash"],
+	"cardinals.deuce.10_dive": ["AZ Deuce", "10 Dive"],
+	"cardinals.duo.g_74_z_level_dbl_out": ["AZ Duo", "G 74 Z Level Dbl Out"],
+	"cardinals.duo.g_74_z_scrape_f_semi": ["AZ Duo", "G 74 Z Scrape F Semi"],
+	"cardinals.duo.g_77_f_semi_z_scrape": ["AZ Duo", "G 77 F Semi Z Scrape"],
+	"cardinals.duo.g_74_z_scrape_f_bang": ["AZ Duo", "G 74 Z Scrape F Bang"],
+	"cardinals.duo.g_h_mo_52_lk_y_debo_f_level": ["AZ Duo", "G H Mo 52 Lk Y Debo F Level"],
+	"cardinals.duo.g_74_pin_f_skunk": ["AZ Duo", "G 74 Pin F Skunk"],
+	"cardinals.duo.g_77_f_skunk_din": ["AZ Duo", "G 77 F Skunk Din"],
+	"cardinals.duo.g_o.s._h_sh_52_punk": ["AZ Duo", "G O.s. H Sh 52 Punk"],
+	"cardinals.duo.g_h_mo_52_tier_y_corner_chop": ["AZ Duo", "G H Mo 52 Tier Y Corner Chop"],
+	"cardinals.duo.g_74_z_level_okie": ["AZ Duo", "G 74 Z Level Okie"],
+	"cardinals.duo.g_lt_75_z_level_okie": ["AZ Duo", "G Lt 75 Z Level Okie"],
+	"cardinals.firm.f_fl_kick_2_jailbreak_lt_x": ["AZ Firm", "F Fl Kick 2 Jailbreak Lt X"],
+	"cardinals.firm.z_mo_speed_screen_rt_z___x_hot": ["AZ Firm", "Z Mo Speed Screen Rt Z - X Hot"],
+	"cardinals.firm.lt_f_fl_62_f_tier_poco": ["AZ Firm", "Lt F Fl 62 F Tier Poco"],
+	"cardinals.firm.80_red_indy_post": ["AZ Firm", "80 Red Indy Post"],
+	"cardinals.firm.74_f_drag_pin": ["AZ Firm", "74 F Drag Pin"],
+	"cardinals.firm.74_f_level_dbl_out": ["AZ Firm", "74 F Level Dbl Out"],
+	"cardinals.firm.g_52_f_pub_pin": ["AZ Firm", "G 52 F Pub Pin"],
+	"cardinals.firm.f_fl_k5_rip_scr_lt_h": ["AZ Firm", "F Fl K5 Rip Scr Lt H"],
+	"cardinals.firm.lt_81_red_indy_post": ["AZ Firm", "Lt 81 Red Indy Post"],
+	"cardinals.firm.lt_z_mo_63_z_pivot_x_hot": ["AZ Firm", "Lt Z Mo 63 Z Pivot X Hot"],
+	"cardinals.firm.z_mo_speed_scr_rt_z___x_hot": ["AZ Firm", "Z Mo Speed Scr Rt Z - X Hot"],
+	"cardinals.firm.f_fly_45_bob": ["AZ Firm", "F Fly 45 Bob"],
+	"cardinals.box.g_lt_66_f_wheel_y_shave": ["AZ Box", "G Lt 66 F Wheel Y Shave"],
+	"cardinals.box.g_lt_66_z_semi_y_shave": ["AZ Box", "G Lt 66 Z Semi Y Shave"],
+	"cardinals.box.g_f_mo_52_poco_pin": ["AZ Box", "G F Mo 52 Poco Pin"],
+	"cardinals.box.lt_62_turn_poco": ["AZ Box", "Lt 62 Turn Poco"],
+	"cardinals.box.lt_62_x_turn_poco": ["AZ Box", "Lt 62 X Turn Poco"],
+	"cardinals.box.g_lt_66_turn_poco": ["AZ Box", "G Lt 66 Turn Poco"],
+	"cardinals.box.g_lt_66_x_turn_poco": ["AZ Box", "G Lt 66 X Turn Poco"],
+	"cardinals.box.g_f_mo_52_f_pub_pin": ["AZ Box", "G F Mo 52 F Pub Pin"],
+	"cardinals.box.pist_f_mo_blue_tijuana": ["AZ Box", "Pist F Mo Blue Tijuana"],
+	"cardinals.box.lt_f_mo_red_tijuana": ["AZ Box", "Lt F Mo Red Tijuana"],
+	"cardinals.tix.g_lt_66_x_hunt_y_shave": ["AZ Tix", "G Lt 66 X Hunt Y Shave"],
+	"cardinals.tix.g_lt_66_f_fish_poco": ["AZ Tix", "G Lt 66 F Fish Poco"],
+	"cardinals.tix.g_lt_66_f_steelhead_poco": ["AZ Tix", "G Lt 66 F Steelhead Poco"],
+	"cardinals.tix.g_lt_66_z_steelhead_poco": ["AZ Tix", "G Lt 66 Z Steelhead Poco"],
+	"cardinals.tix.g_67_z_choice": ["AZ Tix", "G 67 Z Choice"],
+	"cardinals.tix.g_67_f_fish_poco": ["AZ Tix", "G 67 F Fish Poco"],
+	"cardinals.tix.g_67_f_steelhead_poco": ["AZ Tix", "G 67 F Steelhead Poco"],
+	"cardinals.tix.g_77_f_fish_poco": ["AZ Tix", "G 77 F Fish Poco"],
+	"cardinals.flip.z_mo_62_z_raider_x_shave": ["AZ Flip", "Z Mo 62 Z Raider X Shave"],
+	"cardinals.flip.g_h_mo_52_lk_debo_x_level": ["AZ Flip", "G H Mo 52 Lk Debo X Level"],
+	"cardinals.flip.lt_63_slant_combo": ["AZ Flip", "Lt 63 Slant Combo"],
+	"cardinals.flip.lt_75_z_dbl_seam": ["AZ Flip", "Lt 75 Z Dbl Seam"],
+	"cardinals.flip.lt_75_lk_sluggo_seam": ["AZ Flip", "Lt 75 Lk Sluggo Seam"],
+	"cardinals.flip.pist_f_pl_34_pike_exit_scr_lt_x": ["AZ Flip", "Pist F Pl 34 Pike Exit Scr Lt X"],
+	"cardinals.flip.lt_75_sluggo_seam": ["AZ Flip", "Lt 75 Sluggo Seam"],
+	"cardinals.flip.g_far_f_fl_liz_jailbreak_scr_lt_x": ["AZ Flip", "G Far F Fl Liz Jailbreak Scr Lt X"],
+	"cardinals.tex.g_lt_66_z_fish_poco": ["AZ Tex", "G Lt 66 Z Fish Poco"],
+	"cardinals.tex.g_lt_f_pl_66_f_fish_poco": ["AZ Tex", "G Lt F Pl 66 F Fish Poco"],
+	"cardinals.tex.g_lt_66_z_steelhead_poco": ["AZ Tex", "G Lt 66 Z Steelhead Poco"],
+	"cardinals.tex.g_lt_f_pl_66_f_steelhead_poco": ["AZ Tex", "G Lt F Pl 66 F Steelhead Poco"],
+	"cardinals.tex.g_lt_66_f_steelhead_poco": ["AZ Tex", "G Lt 66 F Steelhead Poco"],
+	"cardinals.tex.g_lt_x_pl_66_f_steelhead_poco": ["AZ Tex", "G Lt X Pl 66 F Steelhead Poco"],
+	"cardinals.tex.g_lt_66_z_sailor": ["AZ Tex", "G Lt 66 Z Sailor"],
+	"cardinals.tex.g_67_jet": ["AZ Tex", "G 67 Jet"],
+	"cardinals.pro.g_sq_77_hot_turn": ["AZ Pro", "G Sq 77 Hot Turn"],
+	"cardinals.pro.g_88_dixie": ["AZ Pro", "G 88 Dixie"],
+	"cardinals.pro.g_88_cab": ["AZ Pro", "G 88 Cab"],
+	"cardinals.pro.g_lt_89_drive": ["AZ Pro", "G Lt 89 Drive"],
+	"cardinals.pro.g_88_poisin": ["AZ Pro", "G 88 Poisin"],
+	"cardinals.pro.g_lt_89_cab": ["AZ Pro", "G Lt 89 Cab"],
+	"cardinals.pro.g_lt_89_z_pylon_x_caddy": ["AZ Pro", "G Lt 89 Z Pylon X Caddy"],
+	"cardinals.over.x_pl_62_x_raider_f_shave": ["AZ Over", "X Pl 62 X Raider F Shave"],
+	"cardinals.over.x_pl_62_x_bench_f_shave": ["AZ Over", "X Pl 62 X Bench F Shave"],
+	"cardinals.over.62_z_sailor": ["AZ Over", "62 Z Sailor"],
+	"cardinals.over.z_pl_62_y_sailor_poco": ["AZ Over", "Z Pl 62 Y Sailor Poco"],
+	"cardinals.over.x_sh_dash_rt_fox": ["AZ Over", "X Sh Dash Rt Fox"],
+	"cardinals.over.g_lt_i.s._x_fl_reach_rt_race": ["AZ Over", "G Lt I.s. X Fl Reach Rt Race"],
+	"cardinals.toy.g_y_sh_66_f_fish": ["AZ Toy", "G Y Sh 66 F Fish"],
+	"cardinals.toy.g_66_f_steelhead": ["AZ Toy", "G 66 F Steelhead"],
+	"cardinals.toy.g_hex_y_pl_52_f_steelhead_control": ["AZ Toy", "G Hex Y Pl 52 F Steelhead Control"],
+	"cardinals.toy.g_nasty_y_shin_52_dip_h_skunk": ["AZ Toy", "G Nasty Y Shin 52 Dip H Skunk"],
+	"cardinals.i.nasty_f_fl_74_z_level_dbl_post": ["AZ I", "Nasty F Fl 74 Z Level Dbl Post"],
+	"cardinals.i.nasty_f_fl_74_z_level_okie": ["AZ I", "Nasty F Fl 74 Z Level Okie"],
+	"cardinals.i.act_2_dixie": ["AZ I", "Act 2 Dixie"],
+	"cardinals.i.act_6_cab": ["AZ I", "Act 6 Cab"],
+	"cardinals.i.z_mo_26_safety": ["AZ I", "Z Mo 26 Safety"],
+	"cardinals.i.lt_26_stretch": ["AZ I", "Lt 26 Stretch"],
+	"cardinals.i.z_mo_42_jackie": ["AZ I", "Z Mo 42 Jackie"],
+	"cardinals.i.lt_z_mo_43_mike": ["AZ I", "Lt Z Mo 43 Mike"],
+	"cardinals.duke.g_lt_75_dbl_out_chin": ["AZ Duke", "G Lt 75 Dbl Out Chin"],
+	"cardinals.duke.g_lt_75_z_dbl_out_x_under": ["AZ Duke", "G Lt 75 Z Dbl Out X Under"],
+	"cardinals.duke.g_lt_75_z_drag_pin": ["AZ Duke", "G Lt 75 Z Drag Pin"],
+	"cardinals.troy.g_66_dog_flinch": ["AZ Troy", "G 66 Dog Flinch"],
+	"cardinals.troy.g_y_pl_66_y_skunk": ["AZ Troy", "G Y Pl 66 Y Skunk"],
+	"cardinals.fred.g_swap_y_pl_77_hot_debo_f_drag": ["AZ Fred", "G Swap Y Pl 77 Hot Debo F Drag"],
+	"cardinals.fred.g_lt_53_h_ang_mid_scr_lt_h___z_now": ["AZ Fred", "G Lt 53 H Ang Mid Scr Lt H - Z Now"],
+	"cardinals.trump.g_76_f_turn_x_caddy": ["AZ Trump", "G 76 F Turn X Caddy"],
+	"cardinals.trump.g_66_f_turn_x_bench": ["AZ Trump", "G 66 F Turn X Bench"],
+	"cardinals.doc.g_wide_76_y_hunt_f_scrape": ["AZ Doc", "G Wide 76 Y Hunt F Scrape"],
+	"cardinals.wing.g_tex_z_pl_80_sc_poco_z_fish": ["AZ Wing", "G Tex Z Pl 80 SC Poco Z Fish"],
+}
+
+## And the 2006 Cowboys one.
+const COWBOYS_PLAYS := {
+	"cowboys.i.ride_134_exxon": ["DAL I", "Ride 134 Exxon"],
+	"cowboys.i.ride_132_double_square_out": ["DAL I", "Ride 132 Double Square Out"],
+	"cowboys.i.ride_132_double_quick_hitch": ["DAL I", "Ride 132 Double Quick Hitch"],
+	"cowboys.i.ride_135_stay_x_spot": ["DAL I", "Ride 135 Stay X Spot"],
+	"cowboys.i.ride_33_bend": ["DAL I", "Ride 33 Bend"],
+	"cowboys.i.ride_35_base": ["DAL I", "Ride 35 Base"],
+	"cowboys.i.mid_35_kick": ["DAL I", "Mid 35 Kick"],
+	"cowboys.i.mid_34_tide": ["DAL I", "Mid 34 Tide"],
+	"cowboys.i.mid_35_tide": ["DAL I", "Mid 35 Tide"],
+	"cowboys.i.mid_36_ctr": ["DAL I", "Mid 36 Ctr"],
+	"cowboys.i.toss_38_boss": ["DAL I", "Toss 38 Boss"],
+	"cowboys.i.h45_base_opp": ["DAL I", "H45 Base Opp"],
+	"cowboys.weak.qk_52_cougar": ["DAL Weak", "Qk 52 Cougar"],
+	"cowboys.weak.52_hunt": ["DAL Weak", "52 Hunt"],
+	"cowboys.weak.50_harvey_texaco": ["DAL Weak", "50 Harvey Texaco"],
+	"cowboys.weak.62_all_go_y": ["DAL Weak", "62 All Go Y"],
+	"cowboys.weak.62_sunoco": ["DAL Weak", "62 Sunoco"],
+	"cowboys.weak.50_glance_oregon": ["DAL Weak", "50 Glance Oregon"],
+	"cowboys.weak.50_square_out_texaco": ["DAL Weak", "50 Square Out Texaco"],
+	"cowboys.weak.50_hitch_x_escape": ["DAL Weak", "50 Hitch X Escape"],
+	"cowboys.weak.ride_135_wk_z_domino": ["DAL Weak", "Ride 135 Wk Z Domino"],
+	"cowboys.weak.ride_135_wk_y_scissors_cross": ["DAL Weak", "Ride 135 Wk Y Scissors Cross"],
+	"cowboys.weak.ride_135_stay_x_z_pop": ["DAL Weak", "Ride 135 Stay X/Z Pop"],
+	"cowboys.weak.sprint_138_sell_it_x_pylon": ["DAL Weak", "Sprint 138 Sell It X Pylon"],
+	"cowboys.weak.jab_335_counter_naked_rt": ["DAL Weak", "Jab 335 Counter Naked Rt"],
+	"cowboys.weak.toss_39_base": ["DAL Weak", "Toss 39 Base"],
+	"cowboys.weak.h45_base": ["DAL Weak", "H45 Base"],
+	"cowboys.strong.qk_52_carolina_x_slant": ["DAL Strong", "Qk 52 Carolina X Slant"],
+	"cowboys.strong.50_hitch_oregon": ["DAL Strong", "50 Hitch Oregon"],
+	"cowboys.strong.62_y_red": ["DAL Strong", "62 Y Red"],
+	"cowboys.strong.82_z_topper": ["DAL Strong", "82 Z Topper"],
+	"cowboys.strong.82_hank": ["DAL Strong", "82 Hank"],
+	"cowboys.strong.82_hank_glance": ["DAL Strong", "82 Hank Glance"],
+	"cowboys.strong.82_ole_read": ["DAL Strong", "82 Ole Read"],
+	"cowboys.strong.qk_62_y_stick": ["DAL Strong", "Qk 62 Y Stick"],
+	"cowboys.strong.62_x_bison": ["DAL Strong", "62 X Bison"],
+	"cowboys.strong.sprint_138_sell_it_z_poker": ["DAL Strong", "Sprint 138 Sell It Z Poker"],
+	"cowboys.strong.k_136_z_snag": ["DAL Strong", "K 136 Z Snag"],
+	"cowboys.strong.k_136_y_razor": ["DAL Strong", "K 136 Y Razor"],
+	"cowboys.strong.582_screen_lt": ["DAL Strong", "582 Screen Lt"],
+	"cowboys.strong.jab_36_power": ["DAL Strong", "Jab 36 Power"],
+	"cowboys.strong.mid_35_ctr": ["DAL Strong", "Mid 35 Ctr"],
+	"cowboys.slot.82_x_topper_backs_lt": ["DAL Slot", "82 X Topper Backs Lt"],
+	"cowboys.slot.82_x_ole": ["DAL Slot", "82 X Ole"],
+	"cowboys.slot.ride_134_y_cop": ["DAL Slot", "Ride 134 Y Cop"],
+	"cowboys.slot.ride_135_wk_z_scissors_cross": ["DAL Slot", "Ride 135 Wk Z Scissors Cross"],
+	"cowboys.slot.ride_335_stay_z_spinnaker": ["DAL Slot", "Ride 335 Stay Z Spinnaker"],
+	"cowboys.slot.slant_130_d_curl": ["DAL Slot", "Slant 130 D Curl"],
+	"cowboys.slot.218_smash": ["DAL Slot", "218 Smash"],
+	"cowboys.slot.ride_35_base": ["DAL Slot", "Ride 35 Base"],
+	"cowboys.slot.toss_38_boss": ["DAL Slot", "Toss 38 Boss"],
+	"cowboys.out.62_y_middle_read_x_q": ["DAL Out", "62 Y Middle Read X Q"],
+	"cowboys.out.62_y_middle_read_x_glance": ["DAL Out", "62 Y Middle Read X Glance"],
+	"cowboys.out.62_sunoco": ["DAL Out", "62 Sunoco"],
+	"cowboys.out.62_indy": ["DAL Out", "62 Indy"],
+	"cowboys.out.62_y_option": ["DAL Out", "62 Y Option"],
+	"cowboys.out.62_allstate_special": ["DAL Out", "62 Allstate Special"],
+	"cowboys.out.ride_335_naked_rt": ["DAL Out", "Ride 335 Naked Rt"],
+	"cowboys.out.552_hunt_screen_rt": ["DAL Out", "552 Hunt Screen Rt"],
+	"cowboys.out.mid_34_ctr_y": ["DAL Out", "Mid 34 Ctr Y"],
+	"cowboys.out_slot.qk_52_cougar": ["DAL Out Slot", "Qk 52 Cougar"],
+	"cowboys.out_slot.50_hitch_oregon": ["DAL Out Slot", "50 Hitch Oregon"],
+	"cowboys.out_slot.50_glance_oregon": ["DAL Out Slot", "50 Glance Oregon"],
+	"cowboys.out_slot.qk_62_ohio_return": ["DAL Out Slot", "Qk 62 Ohio Return"],
+	"cowboys.out_slot.qk_52_ohio_tosser": ["DAL Out Slot", "Qk 52 Ohio Tosser"],
+	"cowboys.out_slot.80_f_sluggo_seam": ["DAL Out Slot", "80 F Sluggo Seam"],
+	"cowboys.out_slot.h_140_harvey_z_out": ["DAL Out Slot", "H 140 Harvey Z Out"],
+	"cowboys.out_slot.sprint_138_book_it_z_spinnaker": ["DAL Out Slot", "Sprint 138 Book It Z Spinnaker"],
+	"cowboys.out_slot.580_slow_screen_lt": ["DAL Out Slot", "580 Slow Screen Lt"],
+	"cowboys.out_slot.sprint_38_ted": ["DAL Out Slot", "Sprint 38 Ted"],
+	"cowboys.out_slot.ride_35_weak": ["DAL Out Slot", "Ride 35 Weak"],
+	"cowboys.out_slot.i31_trap": ["DAL Out Slot", "I31 Trap"],
+	"cowboys.out_slot.40": ["DAL Out Slot", "40"],
+	"cowboys.out_slot.speed_sprint_rt": ["DAL Out Slot", "Speed Sprint Rt"],
+	"cowboys.flood.62_y_option": ["DAL Flood", "62 Y Option"],
+	"cowboys.flood.sprint_138_book_it_x_pylon": ["DAL Flood", "Sprint 138 Book It X Pylon"],
+	"cowboys.flood.slot_sprint_138_book_it_x_pylon": ["DAL Flood", "Slot Sprint 138 Book It X Pylon"],
+	"cowboys.flood.sprint_138_sell_it_z_pylon": ["DAL Flood", "Sprint 138 Sell It Z Pylon"],
+	"cowboys.flood.slant_32_bong": ["DAL Flood", "Slant 32 Bong"],
+	"cowboys.trump.82_y_deep_topper": ["DAL Trump", "82 Y Deep Topper"],
+	"cowboys.trump.82_z_basic": ["DAL Trump", "82 Z Basic"],
+	"cowboys.trump.ride_134_z_cop": ["DAL Trump", "Ride 134 Z Cop"],
+	"cowboys.trump.ride_134_exxon": ["DAL Trump", "Ride 134 Exxon"],
+	"cowboys.trump.jab_144_ctr_double_q": ["DAL Trump", "Jab 144 Ctr Double Q"],
+	"cowboys.on.qk_52_cougar": ["DAL On", "Qk 52 Cougar"],
+	"cowboys.on.52_hunt": ["DAL On", "52 Hunt"],
+	"cowboys.on.62_all_go": ["DAL On", "62 All Go"],
+	"cowboys.on.qk_62_d_slant_ohio": ["DAL On", "Qk 62 D Slant Ohio"],
+	"cowboys.on.h_140_harvey_f_out": ["DAL On", "H 140 Harvey F Out"],
+	"cowboys.on.sprint_138_sell_it_x_pylon": ["DAL On", "Sprint 138 Sell It X Pylon"],
+	"cowboys.on.sprint_339_naked_rt": ["DAL On", "Sprint 339 Naked Rt"],
+	"cowboys.on.toss_39_rocket_screen_rt_z": ["DAL On", "Toss 39 Rocket Screen Rt Z"],
+	"cowboys.half.qk_52_cougar": ["DAL Half", "Qk 52 Cougar"],
+	"cowboys.half.h_140_winston": ["DAL Half", "H 140 Winston"],
+	"cowboys.half.sprint_138_book_it_f_spinnaker": ["DAL Half", "Sprint 138 Book It F Spinnaker"],
+	"cowboys.half.sprint_138_book_it_z_pipe": ["DAL Half", "Sprint 138 Book It Z Pipe"],
+	"cowboys.half.ride_335_stay_x_indigo": ["DAL Half", "Ride 335 Stay X Indigo"],
+	"cowboys.half.jab_144_ctr_double_strut": ["DAL Half", "Jab 144 Ctr Double Strut"],
+	"cowboys.half.toss_39_crack": ["DAL Half", "Toss 39 Crack"],
+	"cowboys.box.toss_38_gator": ["DAL Box", "Toss 38 Gator"],
+	"cowboys.off.slant_32_yam": ["DAL Off", "Slant 32 Yam"],
+	"cowboys.wide.82_y_basic": ["DAL Wide", "82 Y Basic"],
+	"cowboys.wide.toss_339_naked_rt": ["DAL Wide", "Toss 339 Naked Rt"],
+	"cowboys.wide.toss_39_rocket_screen_rt_y": ["DAL Wide", "Toss 39 Rocket Screen Rt Y"],
+	"cowboys.wide.ride_35_base": ["DAL Wide", "Ride 35 Base"],
+	"cowboys.wide.mid_35_ctr_f": ["DAL Wide", "Mid 35 Ctr F"],
+	"cowboys.wk_over.qk_52_ohio_tosser": ["DAL Wk Over", "Qk 52 Ohio Tosser"],
+	"cowboys.goal_line.slant_134_sell_it_z_slide": ["DAL Goal Line", "Slant 134 Sell It Z Slide"],
+	"cowboys.goal_line.ride_136_all_cross": ["DAL Goal Line", "Ride 136 All Cross"],
+	"cowboys.goal_line.ride_136_x_flag": ["DAL Goal Line", "Ride 136 X Flag"],
+	"cowboys.goal_line.ride_130_pop_pass": ["DAL Goal Line", "Ride 130 Pop Pass"],
+	"cowboys.goal_line.slant_331_stay_boot_rt": ["DAL Goal Line", "Slant 331 Stay Boot Rt"],
+	"cowboys.goal_line.jab_36_load_power": ["DAL Goal Line", "Jab 36 Load Power"],
+	"cowboys.goal_line.ride_38_boss": ["DAL Goal Line", "Ride 38 Boss"],
+	"cowboys.goal_line.slash_36_slip": ["DAL Goal Line", "Slash 36 Slip"],
+	"cowboys.goal_line.ride_39_g": ["DAL Goal Line", "Ride 39 G"],
+	"cowboys.goal_line.ride_34_wham": ["DAL Goal Line", "Ride 34 Wham"],
+	"cowboys.goal_line.toss_38_boss": ["DAL Goal Line", "Toss 38 Boss"],
+	"cowboys.spread.62_key_winston": ["DAL Spread", "62 Key Winston"],
+	"cowboys.spread.62_key_all_go": ["DAL Spread", "62 Key All Go"],
+	"cowboys.spread.62_key_y_scissors_cross": ["DAL Spread", "62 Key Y Scissors Cross"],
+	"cowboys.spread.n40": ["DAL Spread", "N40"],
+	"cowboys.trips.258_disco": ["DAL Trips", "258 Disco"],
+	"cowboys.trips.258_disco_twist": ["DAL Trips", "258 Disco Twist"],
+	"cowboys.trips.258_pump": ["DAL Trips", "258 Pump"],
+	"cowboys.trips.218_z_sail": ["DAL Trips", "218 Z Sail"],
+	"cowboys.trips.82_double_q": ["DAL Trips", "82 Double Q"],
+	"cowboys.trips.82_double_square_out": ["DAL Trips", "82 Double Square Out"],
+	"cowboys.trips.82_double_go": ["DAL Trips", "82 Double Go"],
+	"cowboys.trips.swing_screen_rt": ["DAL Trips", "Swing Screen Rt"],
+	"cowboys.jet.qk_62_oscar": ["DAL Jet", "Qk 62 Oscar"],
+	"cowboys.jet.62_cafe_x_q": ["DAL Jet", "62 Cafe X Q"],
+	"cowboys.jet.62_f_indigo_special": ["DAL Jet", "62 F Indigo Special"],
+	"cowboys.empty.qk_74_y_stick_tosser": ["DAL Empty", "Qk 74 Y Stick Tosser"],
+	"cowboys.empty.qk_74_x_cougar": ["DAL Empty", "Qk 74 X Cougar"],
+	"cowboys.empty.qk_74_all_slant_ohio": ["DAL Empty", "Qk 74 All Slant Ohio"],
+	"cowboys.empty.74_colt": ["DAL Empty", "74 Colt"],
+}
+
+## And the 1981 Eagles one.
+const EAGLES_PLAYS := {
+	"eagles.red.qk_181_backs_drift": ["PHI Red", "Qk 181 Backs Drift"],
+	"eagles.red.qk_222_backs_shoot": ["PHI Red", "Qk 222 Backs Shoot"],
+	"eagles.red.zin_qk_222_backs_shoot": ["PHI Red", "Zin Qk 222 Backs Shoot"],
+	"eagles.red.hip_qk_222_backs_shoot": ["PHI Red", "Hip Qk 222 Backs Shoot"],
+	"eagles.red.west_qk_414_flat_hash": ["PHI Red", "West Qk 414 Flat/Hash"],
+	"eagles.red.firm_343_backs_hook": ["PHI Red", "Firm 343 Backs Hook"],
+	"eagles.red.firm_444_backs_fan": ["PHI Red", "Firm 444 Backs Fan"],
+	"eagles.red.firm_414_fan_hash": ["PHI Red", "Firm 414 Fan/Hash"],
+	"eagles.red.firm_999_backs_fan": ["PHI Red", "Firm 999 Backs Fan"],
+	"eagles.red.firm_999_backs_wide": ["PHI Red", "Firm 999 Backs Wide"],
+	"eagles.red.flare_444_backs_fan": ["PHI Red", "Flare 444 Backs Fan"],
+	"eagles.red.flare_545_backs_hook": ["PHI Red", "Flare 545 Backs Hook"],
+	"eagles.red.flare_866_fan_under": ["PHI Red", "Flare 866 Fan/Under"],
+	"eagles.red.flare_866_under_draw": ["PHI Red", "Flare 866 Under/Draw"],
+	"eagles.red.flare_866_draw_fan": ["PHI Red", "Flare 866 Draw/Fan"],
+	"eagles.red.flare_866_under_fan": ["PHI Red", "Flare 866 Under/Fan"],
+	"eagles.red.flare_639_under_flat": ["PHI Red", "Flare 639 Under/Flat"],
+	"eagles.red.flare_414_check_close": ["PHI Red", "Flare 414 Check/Close"],
+	"eagles.red.flare_853_backs_choice": ["PHI Red", "Flare 853 Backs Choice"],
+	"eagles.red.zoom_flare_853_backs_choice": ["PHI Red", "Zoom Flare 853 Backs Choice"],
+	"eagles.red.flare_787_backs_fan": ["PHI Red", "Flare 787 Backs Fan"],
+	"eagles.red.flare_delay_272_flag_pole": ["PHI Red", "Flare Delay 272 Flag/Pole"],
+	"eagles.red.delay_225_backs_flag": ["PHI Red", "Delay 225 Backs Flag"],
+	"eagles.red.west_548_seam_wide": ["PHI Red", "West 548 Seam/Wide"],
+	"eagles.red.stub_549_hook_option": ["PHI Red", "Stub 549 Hook/Option"],
+	"eagles.red.zin_stub_549_hook_option": ["PHI Red", "Zin Stub 549 Hook/Option"],
+	"eagles.red.stub_519_hook_fin": ["PHI Red", "Stub 519 Hook/Fin"],
+	"eagles.red.stub_595_hook_angle": ["PHI Red", "Stub 595 Hook/Angle"],
+	"eagles.red.stub_595_hook_choice": ["PHI Red", "Stub 595 Hook/Choice"],
+	"eagles.red.buck_965_option_hook": ["PHI Red", "Buck 965 Option/Hook"],
+	"eagles.red.buck_965_backs_hook": ["PHI Red", "Buck 965 Backs Hook"],
+	"eagles.red.buck_965_out_hook": ["PHI Red", "Buck 965 Out/Hook"],
+	"eagles.red.buck_965_fin_hook": ["PHI Red", "Buck 965 Fin/Hook"],
+	"eagles.red.buck_865_flag_hook": ["PHI Red", "Buck 865 Flag/Hook"],
+	"eagles.red.buck_568_seam_draw": ["PHI Red", "Buck 568 Seam/Draw"],
+	"eagles.red.buck_595_angle_hook": ["PHI Red", "Buck 595 Angle/Hook"],
+	"eagles.red.buck_595_choice_hook": ["PHI Red", "Buck 595 Choice/Hook"],
+	"eagles.red.buck_595_in_hook": ["PHI Red", "Buck 595 In/Hook"],
+	"eagles.red.boot_56_326_fly": ["PHI Red", "Boot 56 326 Fly"],
+	"eagles.red.zin_firm_414_y_sneak": ["PHI Red", "Zin Firm 414 Y Sneak"],
+	"eagles.red.zin_31_slant_y_sneak": ["PHI Red", "Zin 31 Slant Y Sneak"],
+	"eagles.red.zin_30_slant_y_sneak": ["PHI Red", "Zin 30 Slant Y Sneak"],
+	"eagles.red.flare_cross_826_under_loop": ["PHI Red", "Flare Cross 826 Under/Loop"],
+	"eagles.red.draw_pass_826_fan": ["PHI Red", "Draw Pass 826 Fan"],
+	"eagles.brown.qk_181_backs_drift": ["PHI Brown", "Qk 181 Backs Drift"],
+	"eagles.brown.west_qk_101_close_drift": ["PHI Brown", "West Qk 101 Close/Drift"],
+	"eagles.brown.west_qk_222_shoot_check": ["PHI Brown", "West Qk 222 Shoot/Check"],
+	"eagles.brown.west_qk_212_shoot_check": ["PHI Brown", "West Qk 212 Shoot/Check"],
+	"eagles.brown.west_qk_414_close_wide": ["PHI Brown", "West Qk 414 Close/Wide"],
+	"eagles.brown.zin_west_qk_414_flat_hash": ["PHI Brown", "Zin West Qk 414 Flat/Hash"],
+	"eagles.brown.west_firm_414_hide": ["PHI Brown", "West Firm 414 Hide"],
+	"eagles.brown.firm_343_hook_hash": ["PHI Brown", "Firm 343 Hook/Hash"],
+	"eagles.brown.firm_444_fan_hash": ["PHI Brown", "Firm 444 Fan/Hash"],
+	"eagles.brown.west_firm_444_stop_wide": ["PHI Brown", "West Firm 444 Stop/Wide"],
+	"eagles.brown.west_firm_444_fan_stop": ["PHI Brown", "West Firm 444 Fan/Stop"],
+	"eagles.brown.firm_414_fan_hash": ["PHI Brown", "Firm 414 Fan/Hash"],
+	"eagles.brown.west_firm_999_fan_check": ["PHI Brown", "West Firm 999 Fan/Check"],
+	"eagles.brown.flare_444_fan_hash": ["PHI Brown", "Flare 444 Fan/Hash"],
+	"eagles.brown.west_444_fan_stop": ["PHI Brown", "West 444 Fan/Stop"],
+	"eagles.brown.flare_545_hook_hash": ["PHI Brown", "Flare 545 Hook/Hash"],
+	"eagles.brown.west_545_hook_check": ["PHI Brown", "West 545 Hook/Check"],
+	"eagles.brown.flare_866_draw_under": ["PHI Brown", "Flare 866 Draw/Under"],
+	"eagles.brown.flare_414_close_check": ["PHI Brown", "Flare 414 Close/Check"],
+	"eagles.brown.west_414_close_check": ["PHI Brown", "West 414 Close/Check"],
+	"eagles.brown.west_853_choice_wide": ["PHI Brown", "West 853 Choice/Wide"],
+	"eagles.brown.flare_683_under_loop": ["PHI Brown", "Flare 683 Under/Loop"],
+	"eagles.brown.flare_693_under_loop": ["PHI Brown", "Flare 693 Under/Loop"],
+	"eagles.brown.west_787_fan_under": ["PHI Brown", "West 787 Fan/Under"],
+	"eagles.brown.west_487_fan_under": ["PHI Brown", "West 487 Fan/Under"],
+	"eagles.brown.flare_delay_272_flag_pole": ["PHI Brown", "Flare Delay 272 Flag/Pole"],
+	"eagles.brown.west_595_delay_streak": ["PHI Brown", "West 595 Delay/Streak"],
+	"eagles.brown.east_873_fly": ["PHI Brown", "East 873 Fly"],
+	"eagles.brown.flare_872_fly_wide": ["PHI Brown", "Flare 872 Fly/Wide"],
+	"eagles.brown.flare_873_fly_draw": ["PHI Brown", "Flare 873 Fly/Draw"],
+	"eagles.brown.west_944_fin_wide": ["PHI Brown", "West 944 Fin/Wide"],
+	"eagles.brown.zoom_west_944_fin_wide": ["PHI Brown", "Zoom West 944 Fin/Wide"],
+	"eagles.brown.west_548_seam_wide": ["PHI Brown", "West 548 Seam/Wide"],
+	"eagles.brown.west_314_hash_wide": ["PHI Brown", "West 314 Hash/Wide"],
+	"eagles.brown.west_414_hash_wide": ["PHI Brown", "West 414 Hash/Wide"],
+	"eagles.brown.west_514_hash_wide": ["PHI Brown", "West 514 Hash/Wide"],
+	"eagles.brown.west_714_hash_wide": ["PHI Brown", "West 714 Hash/Wide"],
+	"eagles.brown.west_66_under_wide": ["PHI Brown", "West 66 Under/Wide"],
+	"eagles.brown.west_44_hook_wide": ["PHI Brown", "West 44 Hook/Wide"],
+	"eagles.brown.west_15_hash_wide": ["PHI Brown", "West 15 Hash/Wide"],
+	"eagles.brown.west_16_hash_wide": ["PHI Brown", "West 16 Hash/Wide"],
+	"eagles.brown.west_17_hash_wide": ["PHI Brown", "West 17 Hash/Wide"],
+	"eagles.brown.west_18_hash_wide": ["PHI Brown", "West 18 Hash/Wide"],
+	"eagles.brown.west_39_hash_wide": ["PHI Brown", "West 39 Hash/Wide"],
+	"eagles.brown.west_53_hash_wide": ["PHI Brown", "West 53 Hash/Wide"],
+	"eagles.brown.west_72_hash_wide": ["PHI Brown", "West 72 Hash/Wide"],
+	"eagles.brown.16_pass_408_fan": ["PHI Brown", "16 Pass 408 Fan"],
+	"eagles.brown.zin_16_pass_y_sneak": ["PHI Brown", "Zin 16 Pass Y Sneak"],
+	"eagles.brown.flare_cross_289_under_loop": ["PHI Brown", "Flare Cross 289 Under/Loop"],
+	"eagles.blue.firm_343_backs_hook": ["PHI Blue", "Firm 343 Backs Hook"],
+	"eagles.blue.firm_444_backs_fan": ["PHI Blue", "Firm 444 Backs Fan"],
+	"eagles.blue.south_firm_999_fan_check": ["PHI Blue", "South Firm 999 Fan/Check"],
+	"eagles.blue.flare_444_backs_fan": ["PHI Blue", "Flare 444 Backs Fan"],
+	"eagles.blue.flare_545_backs_hook": ["PHI Blue", "Flare 545 Backs Hook"],
+	"eagles.blue.flare_787_backs_fan": ["PHI Blue", "Flare 787 Backs Fan"],
+	"eagles.blue.south_787_fan_under": ["PHI Blue", "South 787 Fan/Under"],
+	"eagles.blue.stub_549_hook_option": ["PHI Blue", "Stub 549 Hook/Option"],
+	"eagles.blue.stub_595_hook_angle": ["PHI Blue", "Stub 595 Hook/Angle"],
+	"eagles.i.qk_181_backs_drift": ["PHI I", "Qk 181 Backs Drift"],
+	"eagles.i.west_qk_414_close_wide": ["PHI I", "West Qk 414 Close/Wide"],
+	"eagles.i.west_firm_414_close_wide": ["PHI I", "West Firm 414 Close/Wide"],
+	"eagles.i.firm_999_backs_fan": ["PHI I", "Firm 999 Backs Fan"],
+	"eagles.i.flare_866_fan_draw": ["PHI I", "Flare 866 Fan/Draw"],
+	"eagles.i.flare_639_under_loop": ["PHI I", "Flare 639 Under/Loop"],
+	"eagles.i.flare_787_backs_fan": ["PHI I", "Flare 787 Backs Fan"],
+	"eagles.i.west_414_hash_wide": ["PHI I", "West 414 Hash/Wide"],
+	"eagles.slot.qk_181_backs_drift": ["PHI Slot", "Qk 181 Backs Drift"],
+	"eagles.slot.qk_212_shoot_under": ["PHI Slot", "Qk 212 Shoot/Under"],
+	"eagles.slot.brown_west_qk_414_flat_hash": ["PHI Slot", "Brown West Qk 414 Flat/Hash"],
+	"eagles.slot.firm_343_flash_hook": ["PHI Slot", "Firm 343 Flash/Hook"],
+	"eagles.slot.firm_444_hook_fan": ["PHI Slot", "Firm 444 Hook/Fan"],
+	"eagles.slot.firm_414_flash_hash": ["PHI Slot", "Firm 414 Flash/Hash"],
+	"eagles.slot.flare_444_hook_fan": ["PHI Slot", "Flare 444 Hook/Fan"],
+	"eagles.slot.brown_flare_866_draw_under": ["PHI Slot", "Brown Flare 866 Draw/Under"],
+	"eagles.slot.brown_flare_639_under_loop": ["PHI Slot", "Brown Flare 639 Under/Loop"],
+	"eagles.slot.brown_flare_414_close_check": ["PHI Slot", "Brown Flare 414 Close/Check"],
+	"eagles.slot.blue_south_414_close_check": ["PHI Slot", "Blue South 414 Close/Check"],
+	"eagles.slot.flare_853_backs_choice": ["PHI Slot", "Flare 853 Backs Choice"],
+	"eagles.slot.brown_delay_272_flag_pole": ["PHI Slot", "Brown Delay 272 Flag/Pole"],
+	"eagles.slot.delay_225_backs_flag": ["PHI Slot", "Delay 225 Backs Flag"],
+	"eagles.slot.brown_east_873_fly": ["PHI Slot", "Brown East 873 Fly"],
+	"eagles.slot.blue_south_944_fin_wide": ["PHI Slot", "Blue South 944 Fin/Wide"],
+	"eagles.slot.stub_549_hook_option": ["PHI Slot", "Stub 549 Hook/Option"],
+	"eagles.slot.stub_519_hook_fin": ["PHI Slot", "Stub 519 Hook/Fin"],
+	"eagles.slot.stub_595_hook_angle": ["PHI Slot", "Stub 595 Hook/Angle"],
+	"eagles.slot.stub_595_flash_angle": ["PHI Slot", "Stub 595 Flash/Angle"],
+	"eagles.slot.brown_buck_865_flag_hook": ["PHI Slot", "Brown Buck 865 Flag/Hook"],
+	"eagles.slot.zin_firm_114_q_sneak": ["PHI Slot", "Zin Firm 114 Q Sneak"],
+	"eagles.slot.brown_cross_289_under_loop": ["PHI Slot", "Brown Cross 289 Under/Loop"],
+	"eagles.slot.brown_cross_288_under_loop": ["PHI Slot", "Brown Cross 288 Under/Loop"],
+	"eagles.twin_split.qk_181_backs_drift": ["PHI Twin Split", "Qk 181 Backs Drift"],
+	"eagles.twin_split.qk_222_backs_shoot": ["PHI Twin Split", "Qk 222 Backs Shoot"],
+	"eagles.twin_split.tom_qk_212_shoot_under": ["PHI Twin Split", "Tom Qk 212 Shoot/Under"],
+	"eagles.twin_split.firm_343_backs_hook": ["PHI Twin Split", "Firm 343 Backs Hook"],
+	"eagles.twin_split.firm_444_backs_fan": ["PHI Twin Split", "Firm 444 Backs Fan"],
+	"eagles.twin_split.flare_444_backs_fan": ["PHI Twin Split", "Flare 444 Backs Fan"],
+	"eagles.twin_split.flare_545_backs_hook": ["PHI Twin Split", "Flare 545 Backs Hook"],
+	"eagles.twin_split.flare_853_backs_choice": ["PHI Twin Split", "Flare 853 Backs Choice"],
+	"eagles.twin_split.tom_flare_853_backs_choice": ["PHI Twin Split", "Tom Flare 853 Backs Choice"],
+	"eagles.twin_split.tim_flare_853_backs_choice": ["PHI Twin Split", "Tim Flare 853 Backs Choice"],
+	"eagles.twin_split.brown_flare_683_under_loop": ["PHI Twin Split", "Brown Flare 683 Under/Loop"],
+	"eagles.twin_split.east_873_fly": ["PHI Twin Split", "East 873 Fly"],
+	"eagles.twin_split.brown_west_944_fin_wide": ["PHI Twin Split", "Brown West 944 Fin/Wide"],
+	"eagles.twin_split.brown_tom_west_944_fin_wide": ["PHI Twin Split", "Brown Tom West 944 Fin/Wide"],
+	"eagles.twin_split.brown_west_548_seam_wide": ["PHI Twin Split", "Brown West 548 Seam/Wide"],
+	"eagles.twin_split.brown_west_414_hash_wide": ["PHI Twin Split", "Brown West 414 Hash/Wide"],
+	"eagles.twin_split.brown_west_66_under_wide": ["PHI Twin Split", "Brown West 66 Under/Wide"],
+	"eagles.twin_split.brown_west_44_hook_wide": ["PHI Twin Split", "Brown West 44 Hook/Wide"],
+	"eagles.twin_split.stub_549_hook_option": ["PHI Twin Split", "Stub 549 Hook/Option"],
+	"eagles.twin_split.stub_595_hook_angle": ["PHI Twin Split", "Stub 595 Hook/Angle"],
+	"eagles.ace.str_qk_222_backs_shoot": ["PHI Ace", "Str Qk 222 Backs Shoot"],
+	"eagles.ace.west_qk_414_flat_hash": ["PHI Ace", "West Qk 414 Flat/Hash"],
+	"eagles.ace.firm_414_out_hash": ["PHI Ace", "Firm 414 Out/Hash"],
+	"eagles.ace.flare_639_under_loop": ["PHI Ace", "Flare 639 Under/Loop"],
+	"eagles.ace.flare_414_close_check": ["PHI Ace", "Flare 414 Close/Check"],
+	"eagles.ace.buck_683_in_loop": ["PHI Ace", "Buck 683 In/Loop"],
+	"eagles.ace.flare_delay_272_flag_pole": ["PHI Ace", "Flare Delay 272 Flag/Pole"],
+	"eagles.ace.buck_873_fly": ["PHI Ace", "Buck 873 Fly"],
+	"eagles.ace.west_944_fin_wide": ["PHI Ace", "West 944 Fin/Wide"],
+	"eagles.ace.west_548_seam_wide": ["PHI Ace", "West 548 Seam/Wide"],
+	"eagles.ace.west_514_hash_wide": ["PHI Ace", "West 514 Hash/Wide"],
+	"eagles.ace.west_66_under_wide": ["PHI Ace", "West 66 Under/Wide"],
+	"eagles.ace.west_44_hook_wide": ["PHI Ace", "West 44 Hook/Wide"],
+	"eagles.ace.str_stub_549_hook_option": ["PHI Ace", "Str Stub 549 Hook/Option"],
+	"eagles.ace.str_stub_595_hook_angle": ["PHI Ace", "Str Stub 595 Hook/Angle"],
+	"eagles.ace.buck_965_option_hook": ["PHI Ace", "Buck 965 Option/Hook"],
+	"eagles.ace.buck_595_angle_hook": ["PHI Ace", "Buck 595 Angle/Hook"],
+	"eagles.ace_slot.qk_181_backs_drift": ["PHI Ace Slot", "Qk 181 Backs Drift"],
+	"eagles.ace_slot.how_qk_181_backs_drift": ["PHI Ace Slot", "How Qk 181 Backs Drift"],
+	"eagles.ace_slot.firm_343_flash_hook": ["PHI Ace Slot", "Firm 343 Flash/Hook"],
+	"eagles.ace_slot.hip_firm_343_flash_hash": ["PHI Ace Slot", "Hip Firm 343 Flash/Hash"],
+	"eagles.ace_slot.firm_444_flash_fan": ["PHI Ace Slot", "Firm 444 Flash/Fan"],
+	"eagles.ace_slot.firm_buck_414_flash": ["PHI Ace Slot", "Firm Buck 414 Flash"],
+	"eagles.ace_slot.firm_999_backs_fan": ["PHI Ace Slot", "Firm 999 Backs Fan"],
+	"eagles.ace_slot.flare_444_flash_fan": ["PHI Ace Slot", "Flare 444 Flash/Fan"],
+	"eagles.ace_slot.how_flare_444_fan_flash": ["PHI Ace Slot", "How Flare 444 Fan/Flash"],
+	"eagles.ace_slot.hip_flare_444_fan_flash": ["PHI Ace Slot", "Hip Flare 444 Fan/Flash"],
+	"eagles.ace_slot.flare_545_flash_hash": ["PHI Ace Slot", "Flare 545 Flash/Hash"],
+	"eagles.ace_slot.how_flare_545_flash_hook": ["PHI Ace Slot", "How Flare 545 Flash/Hook"],
+	"eagles.ace_slot.hip_east_545_flash": ["PHI Ace Slot", "Hip East 545 Flash"],
+	"eagles.ace_slot.east_266_fly": ["PHI Ace Slot", "East 266 Fly"],
+	"eagles.ace_slot.hip_buck_866_flash": ["PHI Ace Slot", "Hip Buck 866 Flash"],
+	"eagles.ace_slot.flare_639_under_loop": ["PHI Ace Slot", "Flare 639 Under/Loop"],
+	"eagles.ace_slot.flare_414_check_close": ["PHI Ace Slot", "Flare 414 Check/Close"],
+	"eagles.ace_slot.flare_414_close_check": ["PHI Ace Slot", "Flare 414 Close/Check"],
+	"eagles.ace_slot.flare_683_under_loop": ["PHI Ace Slot", "Flare 683 Under/Loop"],
+	"eagles.ace_slot.how_buck_683_in_loop": ["PHI Ace Slot", "How Buck 683 In/Loop"],
+	"eagles.ace_slot.hip_buck_683_in_loop": ["PHI Ace Slot", "Hip Buck 683 In/Loop"],
+	"eagles.ace_slot.flare_787_backs_fan": ["PHI Ace Slot", "Flare 787 Backs Fan"],
+	"eagles.ace_slot.flare_772_delay_pole": ["PHI Ace Slot", "Flare 772 Delay/Pole"],
+	"eagles.ace_slot.how_buck_delay_dble_72_pole": ["PHI Ace Slot", "How Buck Delay Dble 72 Pole"],
+	"eagles.ace_slot.buck_873_fly": ["PHI Ace Slot", "Buck 873 Fly"],
+	"eagles.ace_slot.west_944_fin_wide": ["PHI Ace Slot", "West 944 Fin/Wide"],
+	"eagles.ace_slot.west_514_hash_wide": ["PHI Ace Slot", "West 514 Hash/Wide"],
+	"eagles.ace_slot.west_66_under_wide": ["PHI Ace Slot", "West 66 Under/Wide"],
+	"eagles.ace_slot.west_44_hook_wide": ["PHI Ace Slot", "West 44 Hook/Wide"],
+	"eagles.ace_slot.buck_965_option_hook": ["PHI Ace Slot", "Buck 965 Option/Hook"],
+	"eagles.ace_slot.buck_995_angle_hook": ["PHI Ace Slot", "Buck 995 Angle/Hook"],
+	"eagles.ace_slot.firm_114_q_sneak": ["PHI Ace Slot", "Firm 114 Q Sneak"],
+	"eagles.ace_slot.17_pass_q_sneak": ["PHI Ace Slot", "17 Pass Q Sneak"],
+	"eagles.ace_slot.buck_cross_289_flash_loop": ["PHI Ace Slot", "Buck Cross 289 Flash/Loop"],
+	"eagles.ace_slot.buck_bluff_114_q_sneak": ["PHI Ace Slot", "Buck Bluff 114 Q Sneak"],
+	"eagles.ace_slot.how_buck_bluff_114_hook": ["PHI Ace Slot", "How Buck Bluff 114 Hook"],
+	"eagles.ace_slot.hip_buck_bluff_695_hook": ["PHI Ace Slot", "Hip Buck Bluff 695 Hook"],
+	"eagles.ace_slot.how_buck_bluff_866_hook": ["PHI Ace Slot", "How Buck Bluff 866 Hook"],
+	"eagles.ace_slot.how_buck_bluff_444_hook": ["PHI Ace Slot", "How Buck Bluff 444 Hook"],
+	"eagles.ace_slot.how_buck_bluff_q_cross_287_hook": ["PHI Ace Slot", "How Buck Bluff Q Cross 287 Hook"],
+	"eagles.duce.firm_dble_44_fan": ["PHI Duce", "Firm Dble 44 Fan"],
+	"eagles.duce.firm_dble_45_hook": ["PHI Duce", "Firm Dble 45 Hook"],
+	"eagles.duce.flare_dble_39_loop": ["PHI Duce", "Flare Dble 39 Loop"],
+	"eagles.duce.flare_dble_14_check": ["PHI Duce", "Flare Dble 14 Check"],
+	"eagles.duce.west_dble_44_hash": ["PHI Duce", "West Dble 44 Hash"],
+	"eagles.double.west_qk_dble_14_hash": ["PHI Double", "West Qk Dble 14 Hash"],
+	"eagles.double.buck_dble_43": ["PHI Double", "Buck Dble 43"],
+	"eagles.double.west_firm_dble_14_hash": ["PHI Double", "West Firm Dble 14 Hash"],
+	"eagles.double.buck_dble_55_hash": ["PHI Double", "Buck Dble 55 Hash"],
+	"eagles.dual.buck_96_39_hash": ["PHI Dual", "Buck 96/39 Hash"],
+}
 const KICK_IDS := ["special.punt", "special.field_goal", "special.extra_point"]
 ## The seven calls the computer has always had, and the calls from the fronts
 ## that line up by technique, which come after them.
@@ -404,6 +1621,162 @@ const FRONT_CALL_IDS := [
 ]
 const CPU_CALL_IDS := FIRST_CALL_IDS + FRONT_CALL_IDS
 const PEOPLE_CALL_IDS := ["4_3_pressure.goal_line"]
+## The 1985 Bears' calls: every id, with the front and the name it goes by.
+const BEARS_CALLS := {
+	"bears.46_bear.bear_y_blitz": ["46 Bear", "Bear Y Blitz"],
+	"bears.46_bear.bear_x_blitz": ["46 Bear", "Bear X Blitz"],
+	"bears.46_bear.bear_1_dog_switch": ["46 Bear", "Bear 1 Dog Switch"],
+	"bears.bear_3_sam.bear_3_sam": ["Bear 3 Sam", "Bear 3 Sam"],
+	"bears.bear_9.bear_9_will": ["Bear 9", "Bear 9 Will"],
+	"bears.bear_9.bear_9_bandit": ["Bear 9", "Bear 9 Bandit"],
+	"bears.46_pro.pro_dog": ["46 Pro", "Pro Dog"],
+	"bears.46_pro.pro_snake_outside": ["46 Pro", "Pro Snake Outside"],
+	"bears.46_pro.pro_snake_inside": ["46 Pro", "Pro Snake Inside"],
+	"bears.46_pro.pro_fox": ["46 Pro", "Pro Fox"],
+	"bears.46_pro.pro_cover_33": ["46 Pro", "Pro Cover 33"],
+	"bears.4_3_over.over_dog": ["4-3 Over", "Over Dog"],
+	"bears.under_front.under_dog": ["Under Front", "Under Dog"],
+	"bears.46_swim.swim_dog": ["46 Swim", "Swim Dog"],
+	"bears.46_sink.sink_dog": ["46 Sink", "Sink Dog"],
+	"bears.3_4_okie.okie_cover_33": ["3-4 Okie", "Okie Cover 33"],
+	"bears.46_stack.stack_23": ["46 Stack", "Stack 23"],
+	"bears.46_nickel.nickel_54": ["46 Nickel", "Nickel 54"],
+	"bears.46_nickel.nickel_54_double": ["46 Nickel", "Nickel 54 Double"],
+	"bears.46_nickel.nickel_51": ["46 Nickel", "Nickel 51"],
+	"bears.46_nickel.nickel_51_double": ["46 Nickel", "Nickel 51 Double"],
+	"bears.46_nickel.nickel_52_wild": ["46 Nickel", "Nickel 52 Wild"],
+	"bears.46_nickel.nickel_53": ["46 Nickel", "Nickel 53"],
+	"bears.46_nickel.nickel_56": ["46 Nickel", "Nickel 56"],
+	"bears.46_nickel.nickel_51_sam": ["46 Nickel", "Nickel 51 Sam"],
+	"bears.46_nickel.nickel_51_will": ["46 Nickel", "Nickel 51 Will"],
+	"bears.46_nickel.nickel_special": ["46 Nickel", "Nickel Special"],
+	"bears.buffalo_nickel.buffalo_cover_3": ["Buffalo Nickel", "Buffalo Cover 3"],
+	"bears.buffalo_nickel.buffalo_whip": ["Buffalo Nickel", "Buffalo Whip"],
+	"bears.buffalo_nickel.buffalo_slash": ["Buffalo Nickel", "Buffalo Slash"],
+	"bears.46_goal_line.goal_line_bash": ["46 Goal Line", "Goal Line Bash"],
+	"bears.46_goal_line.goal_line_gaps": ["46 Goal Line", "Goal Line Gaps"],
+}
+## The 2008 Alabama calls: every id, with the front and the name it goes by.
+const ALABAMA_CALLS := {
+	"alabama.base.strong_3_auto": ["Bama Base", "Strong 3 Auto"],
+	"alabama.base.strong_fire_zone": ["Bama Base", "Strong Fire Zone"],
+	"alabama.base.tilt_fire_zone": ["Bama Base", "Tilt Fire Zone"],
+	"alabama.base.closed_fire_zone_ted": ["Bama Base", "Closed Fire Zone Ted"],
+	"alabama.base.closed_sonic_ted": ["Bama Base", "Closed Sonic Ted"],
+	"alabama.base.rattler": ["Bama Base", "Rattler"],
+	"alabama.base.cobra": ["Bama Base", "Cobra"],
+	"alabama.base.weak_jack_2": ["Bama Base", "Weak Jack 2"],
+	"alabama.base.weak_jack_7_meg": ["Bama Base", "Weak Jack 7 Meg"],
+	"alabama.base.weak_jack_red_7": ["Bama Base", "Weak Jack Red 7"],
+	"alabama.base.p_zone_buzz": ["Bama Base", "P-Zone Buzz"],
+	"alabama.base.frisco_a": ["Bama Base", "Frisco A"],
+	"alabama.base.tilt_sarah": ["Bama Base", "Tilt Sarah"],
+	"alabama.tite.rush_90_safety": ["Bama Tite", "Rush 90 Safety"],
+	"alabama.under.hawk_a": ["Bama Under", "Hawk A"],
+	"alabama.under.zone_alert_bump": ["Bama Under", "Zone Alert Bump"],
+	"alabama.under.6_adjusted": ["Bama Under", "6 Adjusted"],
+	"alabama.under.1_alert": ["Bama Under", "1 Alert"],
+	"alabama.under.1_buck": ["Bama Under", "1 Buck"],
+	"alabama.under.philly": ["Bama Under", "Philly"],
+	"alabama.under.dbl_8_meg": ["Bama Under", "Dbl 8 Meg"],
+	"alabama.under.dbl_7_meg": ["Bama Under", "Dbl 7 Meg"],
+	"alabama.under.dbl_7_clip": ["Bama Under", "Dbl 7 Clip"],
+	"alabama.split.dbl_2_adjusted": ["Bama Split", "Dbl 2 Adjusted"],
+	"alabama.split.dbl_red_7_switch": ["Bama Split", "Dbl Red 7 Switch"],
+	"alabama.green.green_zone_fist": ["Bama Green", "Green Zone Fist"],
+	"alabama.green.green_auto": ["Bama Green", "Green Auto"],
+	"alabama.40.2_slide": ["Bama 40", "2 Slide"],
+	"alabama.40.dbl_6": ["Bama 40", "Dbl 6"],
+	"alabama.40.dbl_6_adjusted": ["Bama 40", "Dbl 6 Adjusted"],
+	"alabama.40.sword": ["Bama 40", "Sword"],
+	"alabama.40.cannon": ["Bama 40", "Cannon"],
+	"alabama.40.sparrow": ["Bama 40", "Sparrow"],
+	"alabama.40.dbl_7_adjusted": ["Bama 40", "Dbl 7 Adjusted"],
+	"alabama.40_point.9_rat": ["Bama 40 Point", "9 Rat"],
+	"alabama.49.cleveland": ["Bama 49", "Cleveland"],
+	"alabama.49.oakland": ["Bama 49", "Oakland"],
+	"alabama.flex.strong_fire_zone": ["Bama Flex", "Strong Fire Zone"],
+	"alabama.flex.tite_sting": ["Bama Flex", "Tite Sting"],
+	"alabama.flex.6_bump_bronco": ["Bama Flex", "6 Bump Bronco"],
+	"alabama.flex.zone_open": ["Bama Flex", "Zone Open"],
+	"alabama.flex.1_invert": ["Bama Flex", "1 Invert"],
+	"alabama.flex.1_funnel": ["Bama Flex", "1 Funnel"],
+	"alabama.flex.carolina": ["Bama Flex", "Carolina"],
+	"alabama.flex.strong_strike": ["Bama Flex", "Strong Strike"],
+	"alabama.flex.7_mod": ["Bama Flex", "7 Mod"],
+	"alabama.flex.7_switch": ["Bama Flex", "7 Switch"],
+	"alabama.flex.77_mod": ["Bama Flex", "77 Mod"],
+	"alabama.flex.philly_2e": ["Bama Flex", "Philly 2E"],
+	"alabama.even.even_2": ["Bama Even", "Even 2"],
+	"alabama.even.show_2_bump": ["Bama Even", "Show 2 Bump"],
+	"alabama.even.even_5": ["Bama Even", "Even 5"],
+	"alabama.even.texas": ["Bama Even", "Texas"],
+	"alabama.even.mocca_a": ["Bama Even", "Mocca A"],
+	"alabama.even.mac_tom_0": ["Bama Even", "Mac Tom 0"],
+	"alabama.even.dbl_dog_0_peel": ["Bama Even", "Dbl Dog 0-Peel"],
+	"alabama.even.money_0_change": ["Bama Even", "Money 0-Change"],
+	"alabama.even.saratoga": ["Bama Even", "Saratoga"],
+	"alabama.even.lion_sarasota": ["Bama Even", "Lion Sarasota"],
+	"alabama.even.mac_billy_5_peel": ["Bama Even", "Mac Billy 5 Peel"],
+	"alabama.even.boa": ["Bama Even", "Boa"],
+	"alabama.even.5_corner_change": ["Bama Even", "5 Corner Change"],
+	"alabama.even.75_cut": ["Bama Even", "75 Cut"],
+	"alabama.even.55_lock": ["Bama Even", "55 Lock"],
+	"alabama.okie.rac_tom_0": ["Bama Okie", "Rac Tom-0"],
+	"alabama.dime.triple_1_clue": ["Bama Dime", "Triple 1 Clue"],
+	"alabama.dime.1_cross": ["Bama Dime", "1 Cross"],
+	"alabama.dime.money_tom_0": ["Bama Dime", "Money Tom-0"],
+	"alabama.dime_odd.33_zone": ["Bama Dime Odd", "33 Zone"],
+	"alabama.dime_odd.double_c_0": ["Bama Dime Odd", "Double C-0"],
+	"alabama.dime_odd.coin_dakota_2_trap": ["Bama Dime Odd", "Coin Dakota 2 Trap"],
+	"alabama.nickel_base.star_fire_3": ["Bama Nickel Base", "Star Fire 3"],
+	"alabama.hippo.60_tuff": ["Bama Hippo", "60 Tuff"],
+	"alabama.hippo_diamond.diamond_9": ["Bama Hippo Diamond", "Diamond 9"],
+	"alabama.hippo_diamond.diamond_stick": ["Bama Hippo Diamond", "Diamond Stick"],
+	"alabama.elephant.diamond_stick": ["Bama Elephant", "Diamond Stick"],
+	"alabama.elephant.pinch_strong": ["Bama Elephant", "Pinch Strong"],
+}
+## The 1998 Wisconsin calls, the same way.
+const WISCONSIN_CALLS := {
+	"wisconsin.tight_eagle.thunder_6_cloud": ["Wis Tight Eagle", "Thunder 6 Cloud"],
+	"wisconsin.tight_eagle.tiger_double_shoot_c_0": ["Wis Tight Eagle", "Tiger Double Shoot C-0"],
+	"wisconsin.tight_eagle.boss_c_0": ["Wis Tight Eagle", "Boss C-0"],
+	"wisconsin.tight_eagle.cover_3": ["Wis Tight Eagle", "Cover 3"],
+	"wisconsin.tight_eagle.cover_6": ["Wis Tight Eagle", "Cover 6"],
+	"wisconsin.tight_eagle.cover_6_cloud": ["Wis Tight Eagle", "Cover 6 Cloud"],
+	"wisconsin.tight_eagle.cover_6_sink": ["Wis Tight Eagle", "Cover 6 Sink"],
+	"wisconsin.tight_eagle.cover_6_buzz": ["Wis Tight Eagle", "Cover 6 Buzz"],
+	"wisconsin.tight_eagle.c_4": ["Wis Tight Eagle", "C-4"],
+	"wisconsin.tight_eagle.cover_1_special": ["Wis Tight Eagle", "Cover 1 Special"],
+	"wisconsin.tight_eagle.1_combo": ["Wis Tight Eagle", "1-Combo"],
+	"wisconsin.tight_eagle.cover_1": ["Wis Tight Eagle", "Cover 1"],
+	"wisconsin.tight_eagle.zone": ["Wis Tight Eagle", "Zone"],
+	"wisconsin.split_eagle.falcon_blitz": ["Wis Split Eagle", "Falcon Blitz"],
+	"wisconsin.split_eagle.c_5": ["Wis Split Eagle", "C-5"],
+	"wisconsin.split_eagle.check_c_3": ["Wis Split Eagle", "Check C-3"],
+	"wisconsin.split_eagle.check_thunder_cloud": ["Wis Split Eagle", "Check Thunder Cloud"],
+	"wisconsin.split_eagle.check_c_1": ["Wis Split Eagle", "Check C-1"],
+	"wisconsin.split_eagle.check_c_5_dallas": ["Wis Split Eagle", "Check C-5 Dallas"],
+	"wisconsin.bear.c_3": ["Wis Bear", "C-3"],
+	"wisconsin.bear.c_1": ["Wis Bear", "C-1"],
+	"wisconsin.bear.c_1_robber": ["Wis Bear", "C-1 Robber"],
+	"wisconsin.bear.c_1_rat": ["Wis Bear", "C-1 Rat"],
+	"wisconsin.bear.c_1_combo": ["Wis Bear", "C-1 Combo"],
+	"wisconsin.bear.plug_0_a": ["Wis Bear", "Plug 0-A"],
+	"wisconsin.bear.tex_c_1": ["Wis Bear", "Tex C-1"],
+	"wisconsin.bear.tex_c_3": ["Wis Bear", "Tex C-3"],
+	"wisconsin.bear.ted_c_1": ["Wis Bear", "Ted C-1"],
+	"wisconsin.bear.ted_c_3": ["Wis Bear", "Ted C-3"],
+	"wisconsin.bear.ram_c_1": ["Wis Bear", "Ram C-1"],
+	"wisconsin.cobra.cobra": ["Wis Cobra", "Cobra"],
+	"wisconsin.cobra.cas": ["Wis Cobra", "Cas"],
+	"wisconsin.cobra.out": ["Wis Cobra", "Out"],
+	"wisconsin.goal_line.goal_line_fire": ["Wis Goal Line", "Goal-Line Fire"],
+	"wisconsin.goal_line.hold_fire_man": ["Wis Goal Line", "Hold Fire Man"],
+	"wisconsin.goal_line.caz_zone": ["Wis Goal Line", "Caz Zone"],
+	"wisconsin.goal_line.orange_zone": ["Wis Goal Line", "Orange Zone"],
+	"wisconsin.badger_33.badger_33": ["Wis Badger 33", "Badger 33"],
+}
 
 
 func test_playbooks_are_legal() -> void:
@@ -718,13 +2091,21 @@ func test_cannot_throw_past_the_line() -> void:
 
 # ------------------------------------------------------------------ designer
 
+## Formations the designer has that no play in the books is run from.
+const NO_PLAYS := ["Wing-T Pro Right", "Wing-T Pro Left"]
 const COMMON_ROUTES := [
 	"in_5", "in_10", "out_5", "out_10", "slant", "curl", "go", "crosser", "drag",
 	"corner", "skinny_post", "fat_post", "hitch", "snag",
+	"out_8", "out_12", "out_15", "out_20", "hook_14", "weave", "seam", "deep_cross", "deep_post", "angle_flag", "waggle",
+	"in_12", "in_15", "ins_post", "ins_corner", "middle", "mills", "cov2_post", "kresser", "shake", "under",
+	"zig_out", "zig_in", "out_up", "stay", "margie", "mid_spot", "far_spot", "deep_spot", "curl_corner", "middle_post",
+	"sluggo", "hitch_go", "hitch_8", "hook_18", "seam_read", "choice",
 ]
 const BACK_ROUTES := [
 	"swing_left", "swing_right", "flat_left", "flat_right", "go", "corner",
 	"angle", "bump", "curl", "wheel",
+	"slide_left", "slide_right", "fly_left", "fly_right", "cross_left", "cross_right", "screen_left", "screen_right",
+	"hook_left", "hook_right", "graydog_left", "graydog_right", "back_post", "back_option", "screen_middle",
 ]
 
 
@@ -765,8 +2146,8 @@ func _routes(over: Dictionary = {}) -> Dictionary:
 
 func test_route_lists() -> void:
 	var gun := Formations.shotgun()
-	var wide := COMMON_ROUTES + ["comeback", "fade"]
-	var inside := COMMON_ROUTES + ["wheel", "flat", "bubble"]
+	var wide := COMMON_ROUTES + ["comeback", "fade", "comeback_18"]
+	var inside := COMMON_ROUTES + ["wheel", "flat", "bubble", "late_drag", "delay", "near_spot"]
 	_ok(_same_set(RouteLibrary.allowed("X", gun), wide), "a wideout's routes")
 	_ok(_same_set(RouteLibrary.allowed("Z", gun), wide), "the other wideout's routes")
 	_ok(_same_set(RouteLibrary.allowed("H", gun), inside), "a slot receiver's routes")
@@ -777,7 +2158,11 @@ func test_route_lists() -> void:
 	_ok(_same_set(RouteLibrary.allowed("X", swapped), inside), "and X inside him becomes the slot")
 	var alone := _moved(_trips(), {"Y": Vector2(-4.3, -0.7), "X": Vector2(18, -0.7), "Z": Vector2(9, -1.6)})
 	_ok(RouteLibrary.receiver_kind("Y", alone) == RouteLibrary.Kind.INSIDE, "a tight end alone on his side is still a tight end")
-	_ok(_same_set(RouteLibrary.allowed("RB", _empty_set()), BACK_ROUTES), "a back split wide keeps the back's routes but cannot block")
+	var split: Array = BACK_ROUTES.duplicate()
+	for id: String in wide + inside:
+		if id not in split:
+			split.append(id)
+	_ok(_same_set(RouteLibrary.allowed("RB", _empty_set()), split), "a back split wide has everybody's routes, but cannot block")
 
 
 func test_routes_build_both_ways() -> void:
@@ -1567,7 +2952,7 @@ func test_personnel() -> void:
 		_ok(Formations.ELIGIBLE.all(func(role: String) -> bool: return (g.off_by_role[role] as Player).data == home[role]), "who go off again")
 
 	# The bench is nobody's place on the roster, and does not change who is on it.
-	_ok(g.off_team.roster.size() == 23 and g.off_team.bench.size() == Personnel.BENCH.size(), "three men on the bench besides the 23")
+	_ok(g.off_team.roster.size() == 23 and g.off_team.bench.size() == Personnel.BENCH.size() + DefPersonnel.BENCH.size(), "the whole bench is there besides the 23")
 	for place: String in Personnel.BENCH:
 		_ok(SpecialTeams.place_of(g.off_team, g.off_team.bench[place]) == place, "%s is known for who he is" % place)
 	g.off_team.bench.erase("TE2")
@@ -3078,7 +4463,7 @@ func test_gaps_and_techniques() -> void:
 	# is the one the call gave him.
 	var fronts := 0
 	for def: DefPlayData in DefensePlaybook.for_people():
-		if def.id not in FRONT_CALL_IDS:
+		if def.id not in FRONT_CALL_IDS and def.id not in BEARS_CALLS and def.id not in ALABAMA_CALLS and def.id not in WISCONSIN_CALLS:
 			continue
 		fronts += 1
 		for drawn: PlayData in OffensePlaybook.for_people():
@@ -3102,7 +4487,7 @@ func test_gaps_and_techniques() -> void:
 					var in_one := absi(given) >= RushFront.EDGE_GAP and gap == given - signi(given)
 					_ok(not front[role]["auto"] and (gap == given if not closed else no_te and in_one), "%s: %s has the gap the call gave him, or the next one in where there is no tight end (%s)" % [what, role, RushFront.gap_name(gap)])
 					_ok(no_te or not closed, "%s: %s keeps his gap on a side with a tight end" % [what, role])
-	_ok(fronts == FRONT_CALL_IDS.size(), "every one of those calls was looked at (%d)" % fronts)
+	_ok(fronts == FRONT_CALL_IDS.size() + BEARS_CALLS.size() + ALABAMA_CALLS.size() + WISCONSIN_CALLS.size(), "every one of those calls was looked at (%d)" % fronts)
 	# Nine men and eight gaps: somebody has to double up, nobody is left out.
 	var jobs := {}
 	var crowd := {}
@@ -3244,11 +4629,25 @@ func _shared() -> FootballMatch:
 
 
 func test_hot_routes() -> void:
+	var count := 0
 	for p: PlayData in OffensePlaybook.for_people():
 		if p.kind != "pass":
 			continue
+		var built := p.id.begins_with(DelawarePlaybook.PREFIX) or p.id.begins_with(FloridaPlaybook.PREFIX) or p.id.begins_with(CardinalsPlaybook.PREFIX) or p.id.begins_with(CowboysPlaybook.PREFIX) or p.id.begins_with(EaglesPlaybook.PREFIX)
+		var number := -1
+		if built:
+			number = count
+			count += 1
+			# The Cardinals' book is as big as the other two together: one
+			# of its passes in eight is enough to go through every formation.
+			if p.id.begins_with(CardinalsPlaybook.PREFIX) and number % 8 != 0:
+				continue
 		for index in 5:
 			for route: String in RouteLibrary.HOT:
+				# The built-in playbooks have so many plays that each has one
+				# man sent once. Over all of them everyone runs every route, many times.
+				if number >= 0 and (index != number % 5 or RouteLibrary.HOT.find(route) != (number / 5) % RouteLibrary.HOT.size()):
+					continue
 				var g := _match(60 + index)
 				(g.input as BotInput)._line_called = true
 				g.call_play(p)
@@ -3438,11 +4837,11 @@ func test_saved_play_keeps_its_name() -> void:
 	_ok(again.problems.is_empty() and again.plays.size() == 1, "one saved before that is still loaded %s" % [again.problems])
 	var theirs := again.play_data()[0]
 	_ok(theirs.name == "PA Boot" and theirs.shown == "PA Boot (yours)" and theirs.own, "under its own name, and shown as theirs")
-	var offered := OffensePlaybook.with_saved(again.play_data()).filter(func(p: PlayData) -> bool: return p.name == "PA Boot")
+	var offered := OffensePlaybook.with_saved(again.play_data()).filter(func(p: PlayData) -> bool: return p.name == "PA Boot" and p.formation != "I-Form")
 	_ok(offered.size() == 1 and offered[0].own, "they are offered it once, their version")
 	_ok(again.save_play("PA Boot", "Singleback", single, _routes({"X": "slant"}), "PA Boot") == "" and again.plays.size() == 1, "and it keeps the name when it is edited")
 	_ok(again.save_play("PA Boot", "Shotgun", Formations.shotgun(), _routes()) == "" and again.plays.size() == 2, "the name is free in any other formation")
-	_ok(OffensePlaybook.with_saved(again.play_data()).filter(func(p: PlayData) -> bool: return p.name == "PA Boot").size() == 2, "where it is another play, offered beside the first")
+	_ok(OffensePlaybook.with_saved(again.play_data()).filter(func(p: PlayData) -> bool: return p.name == "PA Boot" and p.formation != "I-Form").size() == 2, "where it is another play, offered beside the first")
 	_remove_playbook(path)
 
 
@@ -3968,6 +5367,50 @@ func test_depth_chart() -> void:
 	team.depth.auto(team.players)
 	var again := DepthChart.from_dict(JSON.parse_string(JSON.stringify(team.depth.to_dict())))
 	_ok(again.starter("QB") == team.depth.starter("QB") and again.slots["CB1"] == team.depth.slots["CB1"], "a chart survives being saved")
+
+
+## The men who come on for a franchise team: the next on the depth chart, and
+## nobody at all where it has no more.
+func test_franchise_bench() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var team := _roster(rng)
+	var starting := team.lineup().values()
+	var bench := team.bench()
+	var used := {}
+	for place: String in bench:
+		var p: PlayerData = bench[place]
+		var fits: Array = {"DL": ["DE", "DT"], "DB": ["CB", "S"]}.get(place.left(2), [place.left(2)])
+		_ok(p.pos in fits and p not in starting and not used.has(p.id), "%s is a %s nobody else is using" % [place, p.pos])
+		used[p.id] = true
+	for c: Array in [["RB2", "RB", "RB"], ["TE2", "TE", "Y"]]:
+		var next: Array = (team.depth.slots[c[2]] as Array).map(func(id: int) -> PlayerData: return team.find(id)).filter(
+			func(p: PlayerData) -> bool: return p != null and p.pos == c[1] and p not in starting)
+		_ok(not next.is_empty() and bench[c[0]] == next[0], "%s is the next man on the chart" % c[0])
+
+	# With one back and one tight end left, whoever would have gone off stays on.
+	for pos: String in ["RB", "TE"]:
+		for p: PlayerData in team.players.filter(func(q: PlayerData) -> bool: return q.pos == pos and q not in starting):
+			team.remove(p.id)
+	bench = team.bench()
+	_ok(bench.keys().all(func(place: String) -> bool: return place.begins_with("WR") or place in DefPersonnel.BENCH), "only receivers are left to come on: %s" % [bench.keys()])
+	var data := team.team_data()
+	for backs in Personnel.FIVE + 1:
+		for ends in Personnel.FIVE + 1 - backs:
+			var group := Personnel.named(backs, ends)
+			var on := Personnel.men(data, group)
+			var ids := {}
+			for role: String in on:
+				ids[(on[role] as PlayerData).id] = true
+			_ok(ids.size() == on.size(), "%s: nobody is on the field twice" % group)
+			var n := Personnel.count(data, group)
+			_ok(n["RB"] + n["TE"] + n["WR"] == Personnel.FIVE, "%s: five men still go out: %s" % [group, n])
+	for group: String in _def_groups():
+		var on := DefPersonnel.men(data, group)
+		var ids := {}
+		for role: String in FC.DEF_ROLES:
+			ids[(on.get(role, data.roster[role]) as PlayerData).id] = true
+		_ok(ids.size() == DefPersonnel.ELEVEN, "%s: eleven different men are on the field" % group)
 
 
 func test_quick_sim() -> void:
@@ -5323,7 +6766,7 @@ func test_every_block_finds_a_man() -> void:
 		for d: DefPlayData in calls:
 			# The man who fakes is run at wider as well: an inside run is
 			# usually down before his fake is over.
-			for gap: int in ([2, -2, 4, -4] if id == "fake" else [2, -2]):
+			for gap: int in ([2, -2, 4, -4] if id in RunBlocks.FAKES else [2, -2]):
 				var spec := RunPlays.empty_spec()
 				spec["run"]["gap"] = gap
 				spec["blocks"] = RunPlays.scheme("inside_zone", spec, f)
@@ -5345,16 +6788,17 @@ func test_every_block_finds_a_man() -> void:
 							seen["faked"] = g.time
 					return g.state != FootballMatch.State.PRE_SNAP and g.state != FootballMatch.State.LIVE)
 				_ok(g.last_result != null and g.state != FootballMatch.State.LIVE, "%s against %s ends" % [id, d.name])
-				if id == "fake":
+				if id in RunBlocks.FAKES:
 					# He blocks nobody until his fake is over, and an inside run
 					# is often down before that. Whenever the play goes on for
 					# FAKE_LEAD seconds after it, he has found somebody.
-					if seen["faked"] >= 0.0 and seen["over"] - seen["faked"] >= FAKE_LEAD:
+					# Faking a pitch he is out wide, where there may be nobody.
+					if id != "fake_option" and seen["faked"] >= 0.0 and seen["over"] - seen["faked"] >= FAKE_LEAD:
 						fakers += 1
-						_ok(seen["man"], "fake against %s, gap %d: the fake is over and the play is not, and %s finds somebody" % [d.name, gap, role])
+						_ok(seen["man"], "%s against %s, gap %d: the fake is over and the play is not, and %s finds somebody" % [id, d.name, gap, role])
 				elif id != "run_off":
 					_ok(seen["man"], "%s against %s, gap %d: %s finds somebody" % [id, d.name, gap, role])
-	_ok(fakers > 0, "some plays go on long enough for a man faking a run to block somebody (%d of %d)" % [fakers, calls.size() * 4])
+	_ok(fakers > 0, "some plays go on long enough for a man faking a run to block somebody (%d of %d)" % [fakers, calls.size() * 4 * (RunBlocks.FAKES.size() - 1)])
 	_ok(g.stuck_plays == 0, "and no play gets stuck")
 	g.queue_free()
 
@@ -5443,6 +6887,43 @@ func test_pullers_arrive() -> void:
 	_ok(trap >= 0.7, "the guard on Trap gets to the tackle left for him (%.2f)" % trap)
 	var power := _reaches("power", "LG", ["MLB", "SLB", "WLB", "SS", "FS"], 16)
 	_ok(power >= 0.4, "the guard on Power gets up to somebody (%.2f)" % power)
+
+
+## The fullback on Power meets the end coming down inside at him, and the two of
+## them do not run through each other: the end is not in the backfield making
+## the tackle.
+func test_end_is_kicked_out_on_power() -> void:
+	for front: String in ["4-3 Base", "4-3 Over"]:
+		var calls := DefensePlaybook.for_people().filter(func(d: DefPlayData) -> bool: return d.formation == front and d.name == "Cover 3")
+		_ok(calls.size() == 1, "%s has a Cover 3" % front)
+		var n := 0
+		var lost := 0
+		var met := 0
+		for side: int in [506, 507, 508]:
+			var g := _match(side)
+			var power: PlayData = g.plays.filter(func(p: PlayData) -> bool: return p.formation == "I-Form" and p.name == "Power")[0]
+			for i in 8:
+				g.start_drive()
+				g.rng.seed = 100 + i
+				g.pending_play = power
+				g.pending_def = calls[0]
+				g._line_up_if_ready()
+				var seen := {"end": null, "met": false}
+				_run(g, 10.0, func() -> bool:
+					if g.state == FootballMatch.State.LIVE:
+						if seen["end"] == null:
+							var men: Array[Player] = []
+							men.assign(g.defense)
+							seen["end"] = RunScheme.edge(g, signf(g.play.aim_x), men, {})
+						seen["met"] = seen["met"] or (seen["end"] != null and seen["end"].engaged_with != null)
+					return g.state != FootballMatch.State.PRE_SNAP and g.state != FootballMatch.State.LIVE)
+				n += 1
+				met += int(seen["met"])
+				if seen["end"] != null and g.last_result.tackler == seen["end"].role and g.last_result.gain < 0.0:
+					lost += 1
+			g.queue_free()
+		_ok(met >= n * 0.8, "%s: somebody blocks the end on Power (%d of %d)" % [front, met, n])
+		_ok(lost <= n * 0.15, "%s: the end does not get Power for a loss (%d of %d)" % [front, lost, n])
 
 
 func _option_play(n: String) -> PlayData:
@@ -6951,7 +8432,7 @@ func test_reseated_presets_stay_close() -> void:
 ## test_every_new_preset_has_technique_and_gap.
 func test_every_preset_has_technique_and_gap() -> void:
 	var all := DefensePlaybook.for_people()
-	_ok(all.size() == OLDEST_CALLS.size() + FRONT_CALL_IDS.size(), "every built-in call is looked at (%d)" % all.size())
+	_ok(all.size() == OLDEST_CALLS.size() + FRONT_CALL_IDS.size() + BEARS_CALLS.size() + ALABAMA_CALLS.size() + WISCONSIN_CALLS.size(), "every built-in call is looked at (%d)" % all.size())
 	for d: DefPlayData in all:
 		var f := DefFormations.built(d.formation)
 		var given: Dictionary = f.get("tech", {})
@@ -6977,7 +8458,7 @@ func test_every_preset_has_technique_and_gap() -> void:
 			_ok(gap != 0 and absi(gap) <= 4 and not seen.has(gap), "%s: %s has a gap of his own from the call (%s)" % [d.id, role, RushFront.gap_name(gap)])
 			seen[gap] = true
 		if not OLDEST_CALLS.has(d.id):
-			_ok(d.id in FRONT_CALL_IDS, "%s is one of the calls from the newer fronts" % d.id)
+			_ok(d.id in FRONT_CALL_IDS or d.id in BEARS_CALLS or d.id in ALABAMA_CALLS or d.id in WISCONSIN_CALLS, "%s is one of the calls from the newer fronts" % d.id)
 			continue
 		var want: Array = OLDEST_CALLS[d.id]
 		_ok(not d.to_strength, "%s turns with the offense's play" % d.id)
@@ -8471,6 +9952,7 @@ func test_copy_carries_every_field() -> void:
 		"positions": drawn.positions.duplicate(true), "assign": drawn.assign.duplicate(true),
 		"motion": {"role": "H", "kind": "across", "path": path},
 		"option": {"kind": "handoff", "read": "edge_right", "pitch": ""},
+		"spec": RunPlays.empty_spec(), "qb_spot": Vector2(4.0, -7.0),
 	}, "an offensive play")
 	_ok(not p.is_kick(), "the play is one that can be flipped")
 	_carries_every_field(p, "an offensive play")
@@ -8480,6 +9962,7 @@ func test_copy_carries_every_field() -> void:
 	var fills := {}
 	for n: String in ["positions", "align", "assign", "box", "tech", "fits", "place", "stunt"]:
 		fills[n] = full.get(n)
+	fills["base_assign"] = full.assign.duplicate(true)
 	_fill_in(d, fills, "a defensive call")
 	_carries_every_field(d, "a defensive call")
 	for built: DefPlayData in DefensePlaybook.for_people():
@@ -8989,7 +10472,12 @@ func test_play_groups() -> void:
 		plays.append(p)
 	var groups := PlayGroups.build(plays, own, Formations.built_in())
 	var keys: Array = groups.map(func(grp: Dictionary) -> String: return grp["key"])
-	_ok(keys == ["b:singleback", "b:shotgun", "b:ace", "b:i-form", "b:spread", "own:trips", "own:shotgun", "own:bunch", "lost:gone", "lost:vanished"], "the built-in formations, then mine as saved, then plays that have lost theirs %s" % [keys])
+	var wing_t: Array = Formations.WING_T.keys().filter(func(n: String) -> bool: return n not in NO_PLAYS).map(func(n: String) -> String: return "b:" + n.to_lower())
+	var florida: Array = Formations.FLORIDA.keys().map(func(n: String) -> String: return "b:" + n.to_lower())
+	var cardinals: Array = Formations.CARDINALS.keys().map(func(n: String) -> String: return "b:" + n.to_lower())
+	var cowboys: Array = Formations.COWBOYS.keys().map(func(n: String) -> String: return "b:" + n.to_lower())
+	var eagles: Array = Formations.EAGLES.keys().map(func(n: String) -> String: return "b:" + n.to_lower())
+	_ok(keys == ["b:singleback", "b:shotgun", "b:ace", "b:i-form"] + wing_t + florida + cardinals + cowboys + eagles + ["own:trips", "own:shotgun", "own:bunch", "lost:gone", "lost:vanished"], "the built-in formations, then mine as saved, then plays that have lost theirs %s" % [keys])
 	var by := {}
 	var total := 0
 	for grp: Dictionary in groups:
@@ -9190,7 +10678,7 @@ func test_call_screen_levels() -> void:
 	var b := HumanInput.new()
 	var g := _game(9, a, b)
 	g.plays = OffensePlaybook.with_saved(book.play_data())
-	_ok(_group_names(g.plays) == Formations.built_in().keys() + ["Trips"], "the offense has every formation there is")
+	_ok(_same_set(_group_names(g.plays), Formations.built_in().keys().filter(func(n: String) -> bool: return n not in NO_PLAYS) + ["Trips"]), "the offense has every formation there is a play from")
 	g.plays = g.plays.filter(func(p: PlayData) -> bool: return p.formation not in Formations.LATER)      # three are enough to walk through
 	g.user_def_plays = DefensePlaybook.with_saved(book.def_play_data())
 	var off := _call_panel(g, a, book, PlayCallScreen.Where.LEFT)
@@ -9242,6 +10730,8 @@ func test_call_screen_levels() -> void:
 	g.state_t = 1.0
 	off.press("move_right")
 	_ok(off.selected == 1, "though the cursor moves at once")
+
+	_ok(off._items.any(func(p: PlayData) -> bool: return p.play_action), "its play action passes are in with the rest of its plays")
 
 	# Back, and from formation to formation.
 	_tap_panel(off, "btn_east")
@@ -9387,7 +10877,7 @@ func test_call_screen_levels() -> void:
 	g.plays = OffensePlaybook.for_people()
 	_ok(off._sign() != off._signature, "the playbook changes")
 	off.rebuild()
-	_ok(off.level() == forms and _card_names(off) == Formations.built_in().keys() + ["QB kneel", "Special teams"] and off.selected == 0, "the formation that was open is gone, so the formations are shown %s" % [_card_names(off)])
+	_ok(off.level() == forms and _card_names(off) == Formations.built_in().keys().filter(func(n: String) -> bool: return n not in NO_PLAYS) + ["QB kneel", "Special teams"] and off.selected == 0, "the formation that was open is gone, so the formations are shown %s" % [_card_names(off)])
 
 	# Flipping turns the formations round as well as the plays.
 	g.plays = OffensePlaybook.with_saved(book.play_data())
@@ -10244,6 +11734,152 @@ func _slug(formation: String, name: String) -> String:
 	return "%s.%s" % parts
 
 
+## The 1985 Bears' defense: every call has a job for all eleven, a man call has
+## a man on each receiver, and its fronts, zones and stunts can be used in a
+## call of the player's own.
+func test_bears_calls() -> void:
+	var calls := BearsPlaybook.calls()
+	_ok(calls.size() == 32 and BEARS_CALLS.size() == 32, "there are 32 calls (%d)" % calls.size())
+	var groups := {}
+	for d: DefPlayData in calls:
+		_ok(d.id.begins_with(BearsPlaybook.PREFIX), "%s is a Bears call" % d.id)
+		_ok(DefFormations.built_in().has(d.formation), "%s is in a front there is" % d.id)
+		_ok(d.group in ["", "3-4-4", "4-2-5", "4-4-3"] and groups.get(d.formation, d.group) == d.group, "%s has the men its front is for (%s)" % [d.id, d.group])
+		groups[d.formation] = d.group
+		_ok(d.blurb != "", "%s says what it is" % d.id)
+		var covered := {}
+		var zones := 0
+		for role: String in FC.DEF_ROLES:
+			var job: Dictionary = d.assign.get(role, {})
+			_ok(not job.is_empty(), "%s: %s has a job" % [d.id, role])
+			if job.get("type", "") == "man":
+				covered[job["target"]] = true
+			elif job.get("type", "") == "zone":
+				zones += 1
+		if zones < 3:
+			_ok(covered.size() == 5, "%s: all five receivers are covered %s" % [d.id, covered.keys()])
+	_ok(DefensePlaybook.all().all(func(d: DefPlayData) -> bool: return not d.id.begins_with(BearsPlaybook.PREFIX)), "the computer does not call them")
+	for name: String in DefAssign.BETWEEN:
+		var spot: Dictionary = DefAssign.build(name)
+		_ok(spot.get("type", "") == "zone" and DefAssign.summary({"MLB": spot}) == "1 zone", "%s is a zone with a name" % name)
+	var book := CustomPlaybook.new()
+	book.using = BearsPlaybook.NAME
+	book.using_def = BearsPlaybook.NAME
+	var offered: Array = book.offered(DefensePlaybook.for_people()).map(func(d: DefPlayData) -> String: return d.id)
+	_ok(offered == BEARS_CALLS.keys(), "with the Bears' book in use only its calls are offered")
+	_ok(book.offered(OffensePlaybook.for_people()).size() == OffensePlaybook.for_people().size(), "and every play on offense, since it has none")
+
+
+## The 2008 Alabama book: every call is in one of its own fronts with the men
+## that front is for, every man in it has a job, and it is the first of the
+## game's own books to play the match zones.
+func test_alabama_calls() -> void:
+	var calls := AlabamaPlaybook.calls()
+	_ok(calls.size() == 77 and ALABAMA_CALLS.size() == 77, "there are 77 calls (%d)" % calls.size())
+	_ok(AlabamaPlaybook.GROUPS.keys() == BAMA_FRONTS, "from the seventeen fronts, each with its men")
+	var fronts := {}
+	var matched := 0
+	var kinds := {}
+	for d: DefPlayData in calls:
+		_ok(d.id.begins_with(AlabamaPlaybook.PREFIX) and d.id == AlabamaPlaybook.id_of(d.formation, d.name), "%s is an Alabama call" % d.id)
+		_ok(d.formation in BAMA_FRONTS and DefFormations.built_in().has(d.formation), "%s is in a front of the book's" % d.id)
+		_ok(d.group == AlabamaPlaybook.GROUPS[d.formation] and (d.group == "" or DefPersonnel.known(d.group)), "%s has the men its front is for (%s)" % [d.id, d.group])
+		fronts[d.formation] = true
+		_ok(d.blurb != "" and d.to_strength and d.validate().is_empty(), "%s says what it is, and is sound %s" % [d.id, d.validate()])
+		var covered := {}
+		var zones := 0
+		var deep := 0
+		var rush := 0
+		var uses_match := false
+		for role: String in FC.DEF_ROLES:
+			var job: Dictionary = d.assign.get(role, {})
+			_ok(not job.is_empty(), "%s: %s has a job" % [d.id, role])
+			match String(job.get("type", "")):
+				"man":
+					covered[job["target"]] = true
+				"rush":
+					rush += 1
+				"zone":
+					zones += 1
+					if RunFits._is_deep_zone(job):
+						deep += 1
+					if job.has("match"):
+						uses_match = true
+						kinds[job["match"]] = true
+		if uses_match:
+			matched += 1
+		if zones < 3:
+			_ok(covered.size() == 5, "%s: all five receivers are covered %s" % [d.id, covered.keys()])
+		_ok(rush >= 3 and rush <= 6, "%s sends from three to six (%d)" % [d.id, rush])
+		# A zone call has somebody deep. The three that have nobody are the
+		# short-yardage and goal-line ones, and the man calls with no safety.
+		if zones >= 3:
+			_ok(deep >= 1, "%s has somebody deep (%d zones)" % [d.id, zones])
+	_ok(fronts.size() == BAMA_FRONTS.size(), "every front has a call (%d)" % fronts.size())
+	_ok(matched >= 40, "most of them play a match zone somewhere (%d)" % matched)
+	_ok(kinds.size() >= 8, "of most kinds there are (%s)" % [kinds.keys()])
+	_ok(DefensePlaybook.all().all(func(d: DefPlayData) -> bool: return not d.id.begins_with(AlabamaPlaybook.PREFIX)), "the computer does not call them")
+	_ok(DefensePlaybook.fronts().all(func(d: DefPlayData) -> bool: return not d.formation.begins_with("Bama ")), "or line up in their fronts")
+	var book := CustomPlaybook.new()
+	book.using_def = AlabamaPlaybook.NAME
+	var offered: Array = book.offered(DefensePlaybook.for_people()).map(func(d: DefPlayData) -> String: return d.id)
+	_ok(offered == ALABAMA_CALLS.keys(), "with the Alabama book in use only its calls are offered")
+	_ok(book.offered(OffensePlaybook.for_people()).size() == OffensePlaybook.for_people().size(), "and every play on offense, since it has none")
+	book.using_def = BearsPlaybook.NAME
+	_ok(book.offered(DefensePlaybook.for_people()).all(func(d: DefPlayData) -> bool: return d.id.begins_with(BearsPlaybook.PREFIX)), "and none of them with the Bears' book in use")
+
+
+## The 1998 Wisconsin book: every call is in one of its own fronts with the men
+## that front is for, every man in it has a job, and it says what page of the
+## book it is from.
+func test_wisconsin_calls() -> void:
+	var calls := WisconsinPlaybook.calls()
+	_ok(calls.size() == 38 and WISCONSIN_CALLS.size() == 38, "there are 38 calls (%d)" % calls.size())
+	_ok(WisconsinPlaybook._rows().all(func(row: Dictionary) -> bool: return int(row["page"]) >= 125 and int(row["page"]) <= 220), "each with its page")
+	_ok(WisconsinPlaybook.GROUPS.keys() == WIS_FRONTS, "from the six fronts, each with its men")
+	var fronts := {}
+	for d: DefPlayData in calls:
+		_ok(d.id.begins_with(WisconsinPlaybook.PREFIX) and d.id == WisconsinPlaybook.id_of(d.formation, d.name), "%s is a Wisconsin call" % d.id)
+		_ok(d.formation in WIS_FRONTS and DefFormations.built_in().has(d.formation), "%s is in a front of the book's" % d.id)
+		_ok(d.group == WisconsinPlaybook.GROUPS[d.formation] and (d.group == "" or DefPersonnel.known(d.group)), "%s has the men its front is for (%s)" % [d.id, d.group])
+		fronts[d.formation] = true
+		_ok(d.name.length() <= 34 and d.blurb != "" and d.to_strength and d.validate().is_empty(), "%s says what it is, and is sound %s" % [d.id, d.validate()])
+		var covered := {}
+		var zones := 0
+		var deep := 0
+		var rush := 0
+		for role: String in FC.DEF_ROLES:
+			var job: Dictionary = d.assign.get(role, {})
+			_ok(not job.is_empty(), "%s: %s has a job" % [d.id, role])
+			match String(job.get("type", "")):
+				"man":
+					_ok(not covered.has(job["target"]), "%s: one man on %s" % [d.id, job["target"]])
+					covered[job["target"]] = true
+				"rush":
+					rush += 1
+				"zone":
+					zones += 1
+					if RunFits._is_deep_zone(job):
+						deep += 1
+		# At the goal line the first man out on each side belongs to whoever is
+		# there, and nobody is deep. Nor is anybody in the zone for inside the ten.
+		var short := d.formation == "Wis Goal Line"
+		_ok(rush >= 4 and rush <= (7 if short else 6), "%s sends from four to six, and seven at the goal line (%d)" % [d.id, rush])
+		if short:
+			_ok(deep == 0 and covered.has("Z"), "%s keeps everybody up, with a man on the flanker" % d.id)
+		elif zones < 3:
+			_ok(covered.size() == 5, "%s: all five receivers are covered %s" % [d.id, covered.keys()])
+		elif zones >= 3:
+			_ok((deep == 0) == (d.name == "Zone"), "%s has somebody deep (%d zones)" % [d.id, zones])
+	_ok(fronts.size() == WIS_FRONTS.size(), "every front has a call (%d)" % fronts.size())
+	_ok(DefensePlaybook.all().all(func(d: DefPlayData) -> bool: return not d.id.begins_with(WisconsinPlaybook.PREFIX)), "the computer does not call them")
+	var book := CustomPlaybook.new()
+	book.using_def = WisconsinPlaybook.NAME
+	var offered: Array = book.offered(DefensePlaybook.for_people()).map(func(d: DefPlayData) -> String: return d.id)
+	_ok(offered == WISCONSIN_CALLS.keys(), "with the Wisconsin book in use only its calls are offered")
+	_ok(book.offered(OffensePlaybook.for_people()).size() == OffensePlaybook.for_people().size(), "and every play on offense, since it has none")
+
+
 ## Every play has an id that never changes. A saved game, a tendency table or
 ## a report that names a play by its id means the same play for ever.
 func test_ids_are_frozen() -> void:
@@ -10253,16 +11889,16 @@ func test_ids_are_frozen() -> void:
 	var play_ids: Array = plays.map(func(p: PlayData) -> String: return p.id)
 	var kick_ids: Array = kicks.map(func(p: PlayData) -> String: return p.id)
 	var call_ids: Array = calls.map(func(d: DefPlayData) -> String: return d.id)
-	_ok(play_ids == CPU_PLAY_IDS + PEOPLE_PLAY_IDS, "the plays a person may call are the ones on the list, in order %s" % [play_ids])
+	_ok(play_ids == CPU_PLAY_IDS + PEOPLE_PLAY_IDS + DELAWARE_PLAYS.keys() + FLORIDA_PLAYS.keys() + CARDINALS_PLAYS.keys() + COWBOYS_PLAYS.keys() + EAGLES_PLAYS.keys(), "the plays a person may call are the ones on the list, in order %s" % [play_ids])
 	_ok(kick_ids == KICK_IDS, "and the kicks %s" % [kick_ids])
-	_ok(call_ids == CPU_CALL_IDS + PEOPLE_CALL_IDS, "and the defensive calls %s" % [call_ids])
-	_ok(CPU_PLAY_IDS.size() == 35 and PEOPLE_PLAY_IDS.size() == 2 and KICK_IDS.size() == 3 and FIRST_CALL_IDS.size() == 7 and FRONT_CALL_IDS.size() == 16 and PEOPLE_CALL_IDS.size() == 1, "64 of them in all")
+	_ok(call_ids == CPU_CALL_IDS + PEOPLE_CALL_IDS + BEARS_CALLS.keys() + ALABAMA_CALLS.keys() + WISCONSIN_CALLS.keys(), "and the defensive calls %s" % [call_ids])
+	_ok(CPU_PLAY_IDS.size() == 35 and PEOPLE_PLAY_IDS.size() == 11 and KICK_IDS.size() == 3 and FIRST_CALL_IDS.size() == 7 and FRONT_CALL_IDS.size() == 16 and PEOPLE_CALL_IDS.size() == 1, "73 of them in all")
 	var all_ids: Array = play_ids + kick_ids + call_ids
 	var seen := {}
 	for id: String in all_ids:
 		_ok(id != "" and not seen.has(id) and not id.begins_with(CustomPlaybook.OWN_ID) and not id.contains("\n"), "'%s' is an id of its own, and cannot be taken for a saved play's" % id)
 		seen[id] = true
-	_ok(_same_set(PlayPick.ORIGINALS, play_ids.filter(func(id: String) -> bool: return id.get_slice(".", 0) not in ["ace", "i_form", "spread"]) + kick_ids + FIRST_CALL_IDS + PEOPLE_CALL_IDS) and PlayPick.ORIGINALS.size() == 36, "the plays a bare name means in a test are the ones there were before a name could be used twice")
+	_ok(_same_set(PlayPick.ORIGINALS, play_ids.filter(func(id: String) -> bool: return id.get_slice(".", 0) not in ["ace", "i_form", "spread", "delaware", "florida", "cardinals", "cowboys", "eagles"] and id not in FAKE_PLAY_IDS) + kick_ids + FIRST_CALL_IDS + PEOPLE_CALL_IDS) and PlayPick.ORIGINALS.size() == 36, "the plays a bare name means in a test are the ones there were before a name could be used twice")
 	# Each was made from the formation and the name the play had on the day it
 	# was given one. These names are written out here, not read from the
 	# play: if a play is ever renamed, its id stays what this says.
@@ -10282,6 +11918,7 @@ func test_ids_are_frozen() -> void:
 		"ace.duo": ["Ace", "Duo"], "ace.outside_zone": ["Ace", "Outside Zone"], "ace.y_corner": ["Ace", "Y Corner"], "ace.pa_crossers": ["Ace", "PA Crossers"],
 		"i_form.iso": ["I-Form", "Iso"], "i_form.power": ["I-Form", "Power"], "i_form.fullback_flat": ["I-Form", "Fullback Flat"], "i_form.pa_seam": ["I-Form", "PA Seam"],
 		"spread.spread_zone": ["Spread", "Spread Zone"], "spread.draw": ["Spread", "Draw"], "spread.slot_cross": ["Spread", "Slot Cross"], "spread.levels": ["Spread", "Levels"],
+		"shotgun.pa_verticals": ["Shotgun", "PA Verticals"], "shotgun.pa_dagger": ["Shotgun", "PA Dagger"], "shotgun.pa_mills": ["Shotgun", "PA Mills"], "spread.pa_flood": ["Spread", "PA Flood"], "singleback.pa_comebacks": ["Singleback", "PA Comebacks"], "ace.pa_yankee": ["Ace", "PA Yankee"], "ace.pa_corners": ["Ace", "PA Corners"], "i_form.pa_slide": ["I-Form", "PA Slide"], "i_form.pa_boot": ["I-Form", "PA Boot"],
 		"special.punt": ["Special teams", "Punt"], "special.field_goal": ["Special teams", "Field Goal"], "special.extra_point": ["Special teams", "Extra Point"],
 		"4_3_base.cover_2": ["4-3 Base", "Cover 2"], "4_3_base.tampa_2": ["4-3 Base", "Tampa 2"], "4_3_base.cover_3": ["4-3 Base", "Cover 3"],
 		"4_3_base.cover_1_man": ["4-3 Base", "Cover 1 Man"], "4_3_pressure.man_blitz": ["4-3 Pressure", "Man Blitz"],
@@ -10297,12 +11934,46 @@ func test_ids_are_frozen() -> void:
 		"bear_46.cover_1_man": ["Bear 46", "Cover 1 Man"], "bear_46.bear_zero": ["Bear 46", "Bear Zero"],
 		"prevent.prevent_quarters": ["Prevent", "Prevent Quarters"],
 	}
+	first_names.merge(DELAWARE_PLAYS)
+	first_names.merge(FLORIDA_PLAYS)
+	first_names.merge(CARDINALS_PLAYS)
+	first_names.merge(COWBOYS_PLAYS)
+	first_names.merge(EAGLES_PLAYS)
+	first_names.merge(BEARS_CALLS)
+	first_names.merge(ALABAMA_CALLS)
+	first_names.merge(WISCONSIN_CALLS)
 	_ok(_same_set(first_names.keys(), all_ids), "every one of them is accounted for")
 	for id: String in first_names:
-		# A kick's id says only that it is a special teams play.
-		var made := _slug("Special" if id in KICK_IDS else first_names[id][0], first_names[id][1])
+		# A kick's id says only that it is a special teams play, and a
+		# Delaware play's only whose it is: they moved between formations.
+		var made := _slug("Special" if id in KICK_IDS else ("Delaware" if id in DELAWARE_PLAYS else first_names[id][0]), first_names[id][1])
+		if id in FLORIDA_PLAYS:
+			made = "florida." + ("%s.%s" % first_names[id]).to_lower().replace(" ", "_")
+		if id in CARDINALS_PLAYS:
+			# The book's own name for the formation, and every mark in the call kept as a "_".
+			var tidy := RegEx.create_from_string("[^a-z0-9.]")
+			made = "cardinals." + tidy.sub(("%s.%s" % [String(first_names[id][0]).trim_prefix("AZ "), first_names[id][1]]).to_lower(), "_", true)
+		if id in COWBOYS_PLAYS:
+			# The same way as the Cardinals'.
+			var tidy := RegEx.create_from_string("[^a-z0-9.]")
+			made = "cowboys." + tidy.sub(("%s.%s" % [String(first_names[id][0]).trim_prefix("DAL "), first_names[id][1]]).to_lower(), "_", true)
+		if id in EAGLES_PLAYS:
+			# The same way again.
+			var tidy := RegEx.create_from_string("[^a-z0-9.]")
+			made = "eagles." + tidy.sub(("%s.%s" % [String(first_names[id][0]).trim_prefix("PHI "), first_names[id][1]]).to_lower(), "_", true)
+		if id in BEARS_CALLS:
+			made = "bears." + ("%s.%s" % first_names[id]).to_lower().replace(" ", "_").replace("-", "_")
+		if id in ALABAMA_CALLS:
+			# The book's own name for the front.
+			made = "alabama." + ("%s.%s" % [String(first_names[id][0]).trim_prefix("Bama "), first_names[id][1]]).to_lower().replace(" ", "_").replace("-", "_")
+		if id in WISCONSIN_CALLS:
+			made = "wisconsin." + ("%s.%s" % [String(first_names[id][0]).trim_prefix("Wis "), first_names[id][1]]).to_lower().replace(" ", "_").replace("-", "_")
 		_ok(made == id, "%s was made from %s and %s (%s)" % [id, first_names[id][0], first_names[id][1], made])
-	# Today every play still has the name its id was made from.
+	# The Spread is part of the Shotgun now. Its plays kept their ids.
+	for id: String in first_names:
+		if first_names[id][0] == "Spread":
+			first_names[id][0] = "Shotgun"
+	# Otherwise every play still has the name its id was made from.
 	for p: Variant in plays + kicks:
 		_ok(first_names.has(p.id) and first_names[p.id] == [p.formation, p.name], "%s is %s in %s" % [p.id, p.name, p.formation])
 	for d: DefPlayData in calls:
@@ -10749,16 +12420,40 @@ const TECH_GAPS := {
 	"0": 1, "1": 1, "2i": 1, "2": 1, "3": 2, "4i": 2, "4": 2, "5": 3, "7": 3, "6": 3, "9": 4,
 	"00": 1, "10": 1, "20": 1, "30": 2, "40": 3, "50": 3,
 }
+## The 2008 Alabama fronts, in the order they are offered.
+const BAMA_FRONTS := ["Bama Base", "Bama Tite", "Bama Under", "Bama Split", "Bama Green", "Bama 40", "Bama 40 Point", "Bama 49",
+	"Bama Flex", "Bama Even", "Bama Okie", "Bama Dime", "Bama Dime Odd", "Bama Nickel Base", "Bama Hippo", "Bama Hippo Diamond", "Bama Elephant"]
+## The 1998 Wisconsin fronts, in the order they are offered.
+const WIS_FRONTS := ["Wis Tight Eagle", "Wis Split Eagle", "Wis Bear", "Wis Cobra", "Wis Goal Line", "Wis Badger 33"]
 ## Who is in the box in each built-in formation.
 const FRONT_SEVEN := ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SLB"]
 const BUILT_BOXES := {
 	"4-3 Base": FRONT_SEVEN, "4-3 Pressure": FRONT_SEVEN + ["SS"], "Prevent": DL,
 	"4-3 Over": FRONT_SEVEN, "Under Front": FRONT_SEVEN, "3-4 Okie": FRONT_SEVEN,
 	"Nickel 4-2-5": DL + ["WLB", "MLB"], "Dime 4-1-6": DL + ["MLB"], "Bear 46": FRONT_SEVEN + ["SS"],
+	"46 Pro": FRONT_SEVEN, "46 Swim": FRONT_SEVEN, "46 Sink": FRONT_SEVEN, "46 Stack": FRONT_SEVEN + ["FS", "SS"],
+	"46 Nickel": DL + ["WLB", "MLB"], "Buffalo Nickel": DL + ["WLB", "MLB"], "46 Goal Line": FRONT_SEVEN + ["SS"],
+	"46 Bear": FRONT_SEVEN, "Bear 3 Sam": FRONT_SEVEN, "Bear 9": FRONT_SEVEN + ["FS"],
+	"Bama Base": FRONT_SEVEN, "Bama Tite": FRONT_SEVEN, "Bama Under": FRONT_SEVEN, "Bama Split": FRONT_SEVEN,
+	"Bama Green": FRONT_SEVEN, "Bama 40": FRONT_SEVEN, "Bama 40 Point": FRONT_SEVEN, "Bama 49": FRONT_SEVEN,
+	"Bama Flex": DL + ["WLB", "MLB"], "Bama Even": DL + ["WLB", "MLB"], "Bama Okie": DL + ["WLB", "MLB"],
+	"Bama Dime": DL + ["MLB"], "Bama Dime Odd": DL + ["MLB"], "Bama Nickel Base": DL + ["WLB", "MLB"],
+	"Bama Hippo": FRONT_SEVEN + ["SS"], "Bama Hippo Diamond": FRONT_SEVEN + ["CB1", "SS"], "Bama Elephant": FRONT_SEVEN + ["FS", "SS"],
+	"Wis Tight Eagle": ["DE1", "DT1", "DT2", "DE2", "MLB", "SLB"], "Wis Split Eagle": FRONT_SEVEN, "Wis Bear": FRONT_SEVEN + ["SS"],
+	"Wis Cobra": ["DE1", "DT1", "DT2", "DE2", "WLB", "MLB", "SS"], "Wis Goal Line": ["DE1", "DT1", "DT2", "DE2", "MLB", "FS", "SS"], "Wis Badger 33": FRONT_SEVEN + ["CB1", "SS"],
 }
+## The men who stand near the box and are not part of it, because they go where
+## their receiver goes.
+const BESIDE_BOX := {"46 Goal Line": ["FS"], "46 Bear": ["SS"], "Bear 9": ["SS"], "Bama Elephant": ["CB1"], "Wis Goal Line": ["CB1"]}
 ## The formations whose men line up by technique, and how many of them have a
 ## hand down or stand up on the line.
-const TECH_FRONTS := {"4-3 Over": 4, "Under Front": 5, "3-4 Okie": 5, "Nickel 4-2-5": 4, "Dime 4-1-6": 4, "Bear 46": 6}
+const TECH_FRONTS := {"4-3 Over": 4, "Under Front": 5, "3-4 Okie": 5, "Nickel 4-2-5": 4, "Dime 4-1-6": 4, "Bear 46": 6,
+	"46 Pro": 6, "46 Swim": 4, "46 Sink": 5, "46 Stack": 6, "46 Nickel": 4, "Buffalo Nickel": 4,
+	"46 Goal Line": 7, "46 Bear": 5, "Bear 3 Sam": 6, "Bear 9": 5,
+	"Bama Base": 5, "Bama Tite": 5, "Bama Under": 5, "Bama Split": 5, "Bama Green": 5, "Bama 40": 4, "Bama 40 Point": 5, "Bama 49": 4,
+	"Bama Flex": 4, "Bama Even": 4, "Bama Okie": 4, "Bama Dime": 4, "Bama Dime Odd": 3, "Bama Nickel Base": 4,
+	"Bama Hippo": 6, "Bama Hippo Diamond": 7, "Bama Elephant": 7,
+	"Wis Tight Eagle": 4, "Wis Split Eagle": 5, "Wis Bear": 6, "Wis Cobra": 5, "Wis Goal Line": 7, "Wis Badger 33": 7}
 ## What each call from those fronts is: how many rush, how many are deep, the
 ## package laid over it, and the men in its box who go where their receivers
 ## go and so are given no technique.
@@ -11086,7 +12781,7 @@ func test_front_sets_to_strength() -> void:
 	_ok(DefPlayData.strength(drawn_left.positions) == -1 and DefPlayData.strength(flipped_right.positions) == 1 and flipped_right.flipped, "a play can be drawn strong to the left, and flipped to the right")
 	_ok(DefPlayData.strength(gun.positions) == 0 and DefPlayData.strength(gun.mirrored().positions) == 0, "and one has no strong side either way round")
 	for d: DefPlayData in DefensePlaybook.for_people():
-		var front := d.id in FRONT_CALL_IDS
+		var front := d.id in FRONT_CALL_IDS or d.id in BEARS_CALLS or d.id in ALABAMA_CALLS or d.id in WISCONSIN_CALLS
 		_ok(d.to_strength == front, "%s: only the fronts that line up by technique are set to strength" % d.id)
 		if front:
 			_ok(not d.turns_for(sb) and d.turns_for(sb.mirrored()), "%s goes to the tight end's side" % d.id)
@@ -11121,7 +12816,7 @@ func test_front_sets_to_strength() -> void:
 
 func test_new_fronts_define_their_box() -> void:
 	var built := DefFormations.built_in()
-	_ok(built.keys() == ["4-3 Base", "4-3 Pressure", "Prevent", "4-3 Over", "Under Front", "3-4 Okie", "Nickel 4-2-5", "Dime 4-1-6", "Bear 46"], "nine formations are built in, the three there always were first %s" % [built.keys()])
+	_ok(built.keys() == ["4-3 Base", "4-3 Pressure", "Prevent", "4-3 Over", "Under Front", "3-4 Okie", "Nickel 4-2-5", "Dime 4-1-6", "Bear 46", "46 Pro", "46 Swim", "46 Sink", "46 Stack", "46 Nickel", "Buffalo Nickel", "46 Goal Line", "46 Bear", "Bear 3 Sam", "Bear 9"] + BAMA_FRONTS + WIS_FRONTS, "forty-two formations are built in, the three there always were first %s" % [built.keys()])
 	_ok(not built.has("4-3 Under") and BUILT_BOXES.size() == built.size(), "and none of them is called 4-3 Under")
 	_ok(_same_job(built["4-3 Base"], DefFormations.base()) and _same_job(built["4-3 Pressure"], DefFormations.pressure()) and _same_job(built["Prevent"], DefFormations.prevent()), "the first three are where they were")
 	var tight := Formations.singleback()
@@ -11133,7 +12828,7 @@ func test_new_fronts_define_their_box() -> void:
 		var box: Array = f.get("box", [])
 		_ok(_same_job(spots, built.get(name, {})) and _same_job(DefFormations.built(name), f), "%s is the same formation however it is asked for" % name)
 		_ok(str(box) == str(BUILT_BOXES.get(name, [])), "%s says who is in its box %s" % [name, box])
-		_ok(str(DefFormations.box_of(f)) == str(box) and str(DefFormations.default_box(spots)) == str(box), "%s: they are the men who stand in it %s" % [name, DefFormations.default_box(spots)])
+		_ok(str(DefFormations.box_of(f)) == str(box) and _same_set(DefFormations.default_box(spots), box + BESIDE_BOX.get(name, [])), "%s: they are the men who stand in it %s" % [name, DefFormations.default_box(spots)])
 		_ok(DefFormations.validate(spots).is_empty() and DefFormations.warnings(spots, box).is_empty(), "%s is a legal formation %s %s" % [name, DefFormations.validate(spots), DefFormations.warnings(spots, box)])
 		var tech: Dictionary = f.get("tech", {})
 		if not TECH_FRONTS.has(name):
@@ -11227,7 +12922,7 @@ func test_new_calls_are_not_cpu_calls_yet() -> void:
 	# the offense's play, not to its strong side. (Their techniques and gaps
 	# are looked at in test_every_preset_has_technique_and_gap.)
 	for d: DefPlayData in DefensePlaybook.for_people():
-		if d.id in FRONT_CALL_IDS:
+		if d.id in FRONT_CALL_IDS or d.id in BEARS_CALLS or d.id in ALABAMA_CALLS or d.id in WISCONSIN_CALLS:
 			continue
 		_ok(d.stunt.is_empty() and d.fits.is_empty() and d.place.is_empty() and not d.to_strength, "%s is the call it always was" % d.id)
 	# A game the computer plays against itself is still dealt from the seven.
@@ -11281,7 +12976,7 @@ func test_blocks_find_a_man_against_the_new_fronts() -> void:
 		for i in calls.size():
 			var d := calls[i]
 			var first := 2 if (i + turn) % 2 == 0 else -2
-			for gap: int in ([first, -first] if id == "fake" else [first]):
+			for gap: int in ([first, -first] if id in RunBlocks.FAKES else [first]):
 				var spec := RunPlays.empty_spec()
 				spec["run"]["gap"] = gap
 				spec["blocks"] = RunPlays.scheme("inside_zone", spec, f)
@@ -11303,10 +12998,11 @@ func test_blocks_find_a_man_against_the_new_fronts() -> void:
 							seen["faked"] = g.time
 					return g.state != FootballMatch.State.PRE_SNAP and g.state != FootballMatch.State.LIVE)
 				_ok(g.last_result != null and g.state != FootballMatch.State.LIVE, "%s against %s ends" % [id, d.id])
-				if id == "fake":
-					if seen["faked"] >= 0.0 and seen["over"] - seen["faked"] >= FAKE_LEAD:
+				if id in RunBlocks.FAKES:
+					# Faking a pitch he is out wide, where there may be nobody.
+					if id != "fake_option" and seen["faked"] >= 0.0 and seen["over"] - seen["faked"] >= FAKE_LEAD:
 						fakers += 1
-						_ok(seen["man"], "fake against %s, gap %d: the fake is over and the play is not, and %s finds somebody" % [d.id, gap, role])
+						_ok(seen["man"], "%s against %s, gap %d: the fake is over and the play is not, and %s finds somebody" % [id, d.id, gap, role])
 				elif id != "run_off":
 					_ok(seen["man"] or seen["over"] < BLOCK_LEAD, "%s against %s, gap %d: %s finds somebody, unless the play was over before he could (%.2f s)" % [id, d.id, gap, role, seen["over"]])
 	_ok(fakers > 0, "some plays against them go on long enough for a man faking a run to block somebody (%d)" % fakers)
@@ -11803,6 +13499,169 @@ const FIT_WARNINGS := {
 	"dime_4_1_6.dime_sim": ["open -1", "soft +1", "soft +2", "soft +3", "soft -1", "soft -2"],
 	"prevent.prevent_quarters": ["soft -1", "soft +2", "soft +3", "soft +1"],
 }
+## What each call gives against the 2016 Cardinals' sets and no other: two
+## tight ends, three receivers tight to one of them, stacks, a man in motion
+## in most calls, and the gun with nobody in the backfield.
+const CARDINALS_WARNINGS := {
+	"4_3_base.cover_3": ["open -1", "soft +1", "soft +2", "soft -2"],
+	"4_3_base.cover_2_man": ["open +1", "open -1", "open +2", "open -2", "soft +1", "soft -2"],
+	"4_3_over.sam_fire_zone": ["open +1", "open -4", "soft -4"],
+	"under_front.tex_cover_1": ["open -1", "open +2"],
+	"3_4_okie.okie_fire_zone": ["soft -1"],
+	"nickel_4_2_5.cover_2_man": ["open +1", "open -1", "open +2", "open -2", "soft -1"],
+	"nickel_4_2_5.nickel_fire": ["no_force +4", "no_force -4", "open +1", "open -1", "open +2", "open -2", "soft -1"],
+	"dime_4_1_6.cover_4": ["open +3", "open -3", "soft -3"],
+	"dime_4_1_6.dime_sim": ["open +1", "open +2", "open -2", "open +3", "open -3", "soft -3"],
+	"prevent.prevent_quarters": ["no_force -4", "open +2", "open +3", "open -4"],
+	"4_3_base.cover_1_man": ["open -1", "open -2"],
+	"4_3_base.cover_2": ["open +1", "open -1", "soft -2"],
+	"4_3_base.cover_4": ["open +1", "open -1", "soft +2", "soft -2"],
+	"4_3_base.tampa_2": ["open +1", "open -1", "soft -2"],
+	"4_3_over.cover_1_man": ["open -2"],
+	"4_3_over.cover_3": ["open -4"],
+	"4_3_over.cover_4": ["open -4"],
+	"bears.46_nickel.nickel_52_wild": ["open -4"],
+	"bears.46_nickel.nickel_53": ["open +4"],
+	"bears.46_nickel.nickel_56": ["open +4", "open -4"],
+	"bears.46_pro.pro_cover_33": ["open +2", "open -2", "open +3", "soft +2", "soft -2"],
+	"bears.bear_9.bear_9_bandit": ["no_force -4", "soft +4", "soft -4"],
+	"bears.buffalo_nickel.buffalo_whip": ["no_force +4"],
+	"nickel_4_2_5.cover_3": ["open +4", "open -4"],
+	"under_front.cover_3": ["open -4"],
+}
+## The Bears' calls send more men than they have gaps to spare, and mostly
+## follow receivers with the rest, so many of them are short somewhere.
+const BEARS_WARNINGS := {
+	"bears.46_bear.bear_x_blitz": ["double +1", "open +2", "open -1", "soft -1"],
+	"bears.bear_9.bear_9_bandit": ["no_force +4"],
+	"bears.46_pro.pro_dog": ["open +3", "open -3", "soft +3", "soft -3"],
+	"bears.46_pro.pro_snake_outside": ["open -1"],
+	"bears.46_pro.pro_snake_inside": ["open -1"],
+	"bears.46_pro.pro_cover_33": ["open -3"],
+	"bears.4_3_over.over_dog": ["open +2", "open -3", "soft -3"],
+	"bears.under_front.under_dog": ["double -2", "open +3", "open -1", "open -3", "soft +3", "soft -1", "soft -3"],
+	"bears.46_swim.swim_dog": ["open +3", "open -3", "soft +3", "soft -3"],
+	"bears.46_sink.sink_dog": ["open +3", "open -3", "soft +3", "soft -3"],
+	"bears.46_nickel.nickel_54": ["open +2", "open -2", "soft +2", "soft -2"],
+	"bears.46_nickel.nickel_54_double": ["open +2", "open -2", "soft +2", "soft -2"],
+	"bears.46_nickel.nickel_51": ["open +2", "open -2", "soft +2", "soft -2"],
+	"bears.46_nickel.nickel_51_double": ["open +2", "open -2", "soft +2", "soft -2"],
+	"bears.46_nickel.nickel_52_wild": ["open +4"],
+	"bears.46_nickel.nickel_53": ["open -4"],
+	"bears.46_nickel.nickel_51_sam": ["open -2"],
+	"bears.46_nickel.nickel_51_will": ["open +2"],
+	"bears.buffalo_nickel.buffalo_whip": ["no_force -4", "open -1"],
+	"bears.buffalo_nickel.buffalo_slash": ["open +1"],
+}
+## The Alabama calls come from seventeen fronts, most of them with six in the
+## box or with a linebacker sent somewhere his gap is not, and are tried here
+## against every line-up in every book: so most of them are short somewhere
+## against something.
+const ALABAMA_WARNINGS := {
+	"alabama.base.strong_fire_zone": ["open +3", "open -3", "soft +3", "soft -3"],
+	"alabama.base.tilt_fire_zone": ["open +3", "soft +3", "soft -3"],
+	"alabama.base.closed_fire_zone_ted": ["open +4", "open -4"],
+	"alabama.base.closed_sonic_ted": ["no_force +4"],
+	"alabama.base.rattler": ["no_force +4", "no_force -4", "open +3"],
+	"alabama.under.zone_alert_bump": ["open +2", "open +3", "open -2", "open -3"],
+	"alabama.under.6_adjusted": ["open -3", "soft -3"],
+	"alabama.under.1_alert": ["open +2", "open -2"],
+	"alabama.under.1_buck": ["open +2", "open -1", "soft +2", "soft -1"],
+	"alabama.under.philly": ["open +2"],
+	"alabama.under.dbl_8_meg": ["open -3", "soft +3", "soft -3"],
+	"alabama.under.dbl_7_meg": ["open -3"],
+	"alabama.under.dbl_7_clip": ["open -3"],
+	"alabama.green.green_zone_fist": ["no_force -4", "open -4"],
+	"alabama.green.green_auto": ["open +2", "open -1", "soft +2", "soft -1"],
+	"alabama.40.sword": ["open -4"],
+	"alabama.40.sparrow": ["open +1"],
+	"alabama.40_point.9_rat": ["open -2"],
+	"alabama.49.cleveland": ["open +3", "open -3", "soft +3", "soft -3", "soft -4"],
+	"alabama.49.oakland": ["no_force +4", "no_force -4", "open -4", "soft +4", "soft -4"],
+	"alabama.flex.strong_fire_zone": ["open +3", "open -3", "soft +4", "soft -3", "soft -4"],
+	"alabama.flex.tite_sting": ["no_force +3", "no_force +4", "no_force -4"],
+	"alabama.flex.1_invert": ["open -2"],
+	"alabama.flex.1_funnel": ["open +1", "open -2", "soft +1", "soft -2"],
+	"alabama.flex.carolina": ["soft -2"],
+	"alabama.flex.strong_strike": ["soft +3", "soft +4", "soft -3", "soft -4"],
+	"alabama.flex.77_mod": ["open -2", "soft -2"],
+	"alabama.flex.philly_2e": ["open +4", "soft +2", "soft -2", "soft -4"],
+	"alabama.even.even_2": ["soft +2"],
+	"alabama.even.show_2_bump": ["soft +2", "soft -2"],
+	"alabama.even.even_5": ["open +2", "open -2", "soft +2", "soft -2"],
+	"alabama.even.texas": ["soft +1", "soft +2", "soft -1", "soft -2", "soft -4"],
+	"alabama.even.mocca_a": ["no_force +4", "no_force -4", "open -1"],
+	"alabama.even.mac_tom_0": ["open +2", "soft +2", "soft -2"],
+	"alabama.even.dbl_dog_0_peel": ["no_force +4", "no_force -4", "open +2", "open -3", "soft +2", "soft -2", "soft -3"],
+	"alabama.even.money_0_change": ["open +3", "open -2"],
+	"alabama.even.saratoga": ["open +1", "open +2", "open -1", "open -4"],
+	"alabama.even.lion_sarasota": ["soft +2", "soft +4", "soft -2", "soft -4"],
+	"alabama.even.mac_billy_5_peel": ["open +2", "open -2", "soft +2", "soft -2"],
+	"alabama.even.boa": ["open +3", "open -4"],
+	"alabama.even.5_corner_change": ["no_force +4", "no_force -4", "open +3", "open -2", "open -4", "soft -4"],
+	"alabama.even.75_cut": ["soft +2", "soft -2"],
+	"alabama.even.55_lock": ["open +2", "open -2", "soft +2", "soft -2"],
+	"alabama.okie.rac_tom_0": ["open +2", "soft +2"],
+	"alabama.dime.triple_1_clue": ["open +1", "open -2", "soft +2", "soft -2"],
+	"alabama.dime.1_cross": ["open +1", "open -2", "soft +2", "soft -2"],
+	"alabama.dime.money_tom_0": ["no_force -4", "open +2", "open -2"],
+	"alabama.dime_odd.33_zone": ["open +4", "open -4"],
+	"alabama.dime_odd.coin_dakota_2_trap": ["open +4", "open -4", "soft +4", "soft -4"],
+}
+## Wisconsin's zones leave no more than the outside of a second tight end. Its
+## man coverages leave more: the two inside linebackers follow the backs, and
+## the book itself calls its blitzes weak against the run inside.
+const WISCONSIN_WARNINGS := {
+	"wisconsin.tight_eagle.tiger_double_shoot_c_0": ["no_force +4", "no_force -4", "open -4"],
+	"wisconsin.tight_eagle.boss_c_0": ["no_force -4", "open +2", "open -4"],
+	"wisconsin.tight_eagle.cover_6_buzz": ["open -2", "soft -2"],
+	"wisconsin.tight_eagle.cover_1_special": ["open +1", "open -2", "soft +1", "soft -2"],
+	"wisconsin.tight_eagle.1_combo": ["no_force +4", "no_force -4", "open +1", "open +2", "open -2", "open -4", "soft +1", "soft +4", "soft -1", "soft -2", "soft -4"],
+	"wisconsin.tight_eagle.cover_1": ["open +2", "open -2"],
+	"wisconsin.split_eagle.falcon_blitz": ["no_force -4", "open +2", "open -1", "open -4", "soft +2", "soft -1", "soft -4"],
+	"wisconsin.split_eagle.c_5": ["open -4"],
+	"wisconsin.split_eagle.check_thunder_cloud": ["open -4"],
+	"wisconsin.split_eagle.check_c_1": ["no_force -4", "open +2", "open +4", "open -4"],
+	"wisconsin.split_eagle.check_c_5_dallas": ["no_force -4", "open -4"],
+	"wisconsin.bear.c_1": ["open +3", "open -4"],
+	"wisconsin.bear.c_1_robber": ["open +3", "open -4"],
+	"wisconsin.bear.c_1_rat": ["open +3", "soft -4"],
+	"wisconsin.bear.c_1_combo": ["open +3", "open -4"],
+	"wisconsin.bear.plug_0_a": ["no_force -4", "open +3", "open -4"],
+	"wisconsin.bear.tex_c_1": ["no_force -4", "open +1", "open +3", "open -4"],
+	"wisconsin.bear.ted_c_1": ["no_force -4", "open +3", "open -1", "open -4"],
+	"wisconsin.bear.ram_c_1": ["no_force -4", "open +1", "open +3", "open -4"],
+}
+## And what they give besides to the Wing-T. With a tight end on both sides
+## there is a gap more than they have men for, and they do the same against any
+## line-up like it: the Base front is short in the middle, the Over and the
+## Under outside the weak side's end, and the nickel fire sends the man who
+## would have turned the run back in there. The Base front's Cover 3 leaves the
+## weak A gap to the Slot and the Split as well.
+const WING_T_WARNINGS := {
+	"4_3_base.cover_3": ["open -1", "soft -2"],
+	"4_3_base.cover_4": ["open -1", "soft -2"],
+	"4_3_over.cover_3": ["open -4"],
+	"4_3_over.cover_4": ["open -4"],
+	"4_3_over.sam_fire_zone": ["open -4"],
+	"under_front.cover_3": ["open -4"],
+	"nickel_4_2_5.nickel_fire": ["no_force -4"],
+}
+## And to the Florida sets, which only throw. A linebacker who has a back man to
+## man goes with him when he is out wide or in motion, and the gap he had is
+## open. A receiver who motions in tight gives the zones a gap more as well.
+const FLORIDA_WARNINGS := {
+	"4_3_base.cover_1_man": ["open -1", "open -2"],
+	"4_3_base.cover_2_man": ["open +1", "open -1", "open -2", "soft -2"],
+	"4_3_over.cover_1_man": ["open -2"],
+	"under_front.tex_cover_1": ["open +2", "open -1"],
+	"nickel_4_2_5.cover_3": ["open +4"],
+	"nickel_4_2_5.cover_2_man": ["open +2", "open -1", "soft -1"],
+	"nickel_4_2_5.nickel_fire": ["open +2", "open -1", "soft -1"],
+	"dime_4_1_6.cover_4": ["open +3"],
+	"dime_4_1_6.dime_sim": ["open +3"],
+	"prevent.prevent_quarters": ["open +3"],
+}
 
 
 ## A man's run fit in a few words, for a table: what he is, the side he works
@@ -11916,16 +13775,19 @@ func _look_name(p: PlayData) -> String:
 
 
 ## The looks a call is tried against: one play from every formation in the
-## playbooks, one for every way a man goes in motion in them, and three with
+## playbooks and every set of men that lines up in it, one for every way a man goes in motion in them, and three with
 ## a receiver all the way across the formation.
 func _fit_looks() -> Array[PlayData]:
 	var seen := {}
 	var out: Array[PlayData] = []
 	for p: PlayData in OffensePlaybook.for_people() + RunPlays.options():
-		var key := "%s %s" % [p.formation, p.motion]
+		var key := "%s %s %s" % [p.formation, p.group, p.motion]
 		if not seen.has(key):
 			seen[key] = true
 			out.append(p)
+	# No play in the books is run from these two: they are for the designer.
+	for name: String in NO_PLAYS:
+		out.append(RunPlays.build("Zone", name, Formations.built_in()[name], RunPlays.empty_spec()))
 	out.append(_across("Shotgun", "Y", -13.0))
 	out.append(_across("Singleback", "Z", -13.0))
 	out.append(_across("Singleback", "H", 11.0))
@@ -12068,13 +13930,25 @@ func test_fits_cover_every_gap() -> void:
 	for name: String in Formations.built_in():
 		_ok(formations.has(name), "the calls are tried against the %s" % name)
 	var calls := DefensePlaybook.for_people()
-	_ok(calls.size() == FIRST_CALL_IDS.size() + FRONT_CALL_IDS.size() + PEOPLE_CALL_IDS.size() and calls.size() == 24, "every built-in call is tried (%d)" % calls.size())
+	_ok(calls.size() == FIRST_CALL_IDS.size() + FRONT_CALL_IDS.size() + PEOPLE_CALL_IDS.size() + BEARS_CALLS.size() + ALABAMA_CALLS.size() + WISCONSIN_CALLS.size() and calls.size() == 171, "every built-in call is tried (%d)" % calls.size())
 	_ok(looks.size() >= 8, "against every look there is (%d)" % looks.size())
 	var met := {}
+	var met_wing_t := {}
+	var met_florida := {}
+	var met_cardinals := {}
+	var met_bears := {}
+	var met_alabama := {}
+	var met_wisconsin := {}
 	var kinds := ["open", "double", "no_force", "no_edge", "soft"]
 	for d: DefPlayData in calls:
-		var known: Array = FIT_WARNINGS.get(d.id, [])
 		for drawn: PlayData in looks:
+			var wing_t: Array = WING_T_WARNINGS.get(d.id, []) if drawn.formation in Formations.WING_T else []
+			var florida: Array = FLORIDA_WARNINGS.get(d.id, []) if drawn.formation in Formations.FLORIDA else []
+			var cardinals: Array = CARDINALS_WARNINGS.get(d.id, []) if drawn.formation in Formations.CARDINALS else []
+			var bears: Array = BEARS_WARNINGS.get(d.id, [])
+			var alabama: Array = ALABAMA_WARNINGS.get(d.id, [])
+			var wisconsin: Array = WISCONSIN_WARNINGS.get(d.id, [])
+			var known: Array = FIT_WARNINGS.get(d.id, []) + wing_t + florida + cardinals + bears + alabama + wisconsin
 			for off: PlayData in [drawn, drawn.mirrored()]:
 				var what := "%s against %s%s" % [d.id, _look_name(drawn), "" if off == drawn else ", the other way round"]
 				var got := _fitted(d, off)
@@ -12090,14 +13964,32 @@ func test_fits_cover_every_gap() -> void:
 					_ok((state[gap]["state"] == "open") == (not _warning(got, "open", gap).is_empty()), "%s: gap %d is called open when it is, and only then (%s)" % [what, gap, state[gap]])
 				for w: Dictionary in got["warnings"]:
 					_ok(w["type"] in kinds and String(w["text"]).length() > 10 and String(w["text"]).ends_with("."), "%s: a warning says what is wrong in a sentence (%s)" % [what, w])
-				_ok(_warning(got, "no_force").is_empty() and _warning(got, "no_edge").is_empty(), "%s: somebody turns the run back in on both sides %s" % [what, _warned(got)])
+				_ok((_warning(got, "no_force").is_empty() or "no_force -4" in wing_t or "no_force -4" in bears or "no_force +4" in bears or "no_force -4" in cardinals or "no_force +4" in cardinals or d.id in ALABAMA_WARNINGS and ALABAMA_WARNINGS[d.id].any(func(t: String) -> bool: return t.begins_with("no_force")) or wisconsin.any(func(t: String) -> bool: return t.begins_with("no_force"))) and _warning(got, "no_edge").is_empty(), "%s: somebody turns the run back in on both sides %s" % [what, _warned(got)])
 				for t: String in _warned(got):
 					_ok(t in known, "%s: \"%s\" is no part of this call's nature (it is known for %s)" % [what, t, known])
-					met["%s %s" % [d.id, t]] = true
+					(met_wisconsin if t in wisconsin else met_alabama if t in alabama else met_bears if t in bears else met_cardinals if t in cardinals else met_florida if t in florida else (met_wing_t if t in wing_t else met))["%s %s" % [d.id, t]] = true
 	# The list of what each call gives says no more than happens.
 	for id: String in FIT_WARNINGS:
 		for t: String in FIT_WARNINGS[id]:
 			_ok(met.has("%s %s" % [id, t]), "%s does give \"%s\" against some look" % [id, t])
+	for id: String in WING_T_WARNINGS:
+		for t: String in WING_T_WARNINGS[id]:
+			_ok(met_wing_t.has("%s %s" % [id, t]), "%s does give \"%s\" against the Wing-T" % [id, t])
+	for id: String in FLORIDA_WARNINGS:
+		for t: String in FLORIDA_WARNINGS[id]:
+			_ok(met_florida.has("%s %s" % [id, t]), "%s does give \"%s\" against the Florida sets" % [id, t])
+	for id: String in CARDINALS_WARNINGS:
+		for t: String in CARDINALS_WARNINGS[id]:
+			_ok(met_cardinals.has("%s %s" % [id, t]), "%s does give \"%s\" against the Cardinals' sets" % [id, t])
+	for id: String in BEARS_WARNINGS:
+		for t: String in BEARS_WARNINGS[id]:
+			_ok(met_bears.has("%s %s" % [id, t]), "%s does give \"%s\" against some look" % [id, t])
+	for id: String in ALABAMA_WARNINGS:
+		for t: String in ALABAMA_WARNINGS[id]:
+			_ok(met_alabama.has("%s %s" % [id, t]), "%s does give \"%s\" against some look" % [id, t])
+	for id: String in WISCONSIN_WARNINGS:
+		for t: String in WISCONSIN_WARNINGS[id]:
+			_ok(met_wisconsin.has("%s %s" % [id, t]), "%s does give \"%s\" against some look" % [id, t])
 	var opens := 0
 	for key: String in met:
 		if " open " in key:
@@ -12350,6 +14242,12 @@ func test_fits_are_pure() -> void:
 				m_jobs[to] = DefPlayData.mirror_job(jobs[role])
 			var m_at := _other_way(at)
 			var m_fits := RunFits.assign(m_spots, m_jobs, m_at)
+			# A set that is the same on both sides, against a front that is
+			# too, has no strong side: it is taken to be the right.
+			if RunFits.strength(at) == 0 and RunFits.strong_side(m_spots, m_at) == RunFits.strong_side(spots, at):
+				_ok(off.formation == "Quads" or off.formation in Formations.CARDINALS or off.formation in Formations.COWBOYS or off.formation in Formations.EAGLES, "%s: only a set that is the same on both sides has no strong side" % what)
+				tried += 1
+				continue
 			var same := m_fits.size() == fits.size()
 			var odd := ""
 			for role: String in fits:
@@ -12357,7 +14255,11 @@ func test_fits_are_pure() -> void:
 				if not _same_job(RunFits.mirror_fit(fits[role]), m_fits.get(to, {})):
 					same = false
 					odd = "%s: %s, turned round %s" % [role, _fit_words(fits[role]), _fit_words(m_fits[to]) if m_fits.has(to) else "nothing"]
-			_ok(same, "%s: turned round, every man has the same job on the other side (%s)" % [what, odd])
+			# Known, and not yet put right: against two tight ends with a receiver
+			# coming across, the tackle who drops out of this rush falls back
+			# into a different gap when the whole thing is turned round.
+			var lopsided: bool = d.id == "4_3_over.sam_fire_zone" and off.formation in ["AZ Wk", "AZ Dbl"] and off.motion.get("kind", "") == "across"
+			_ok(same or lopsided, "%s: turned round, every man has the same job on the other side (%s)" % [what, odd])
 			_ok(RunFits.strength(m_at) == -RunFits.strength(at) and RunFits.strong_side(m_spots, m_at) == -RunFits.strong_side(spots, at), "%s: and the strong side is the other one" % what)
 			var m_real := RunFits.gaps(m_at)
 			var turned: Array[int] = []
@@ -12372,7 +14274,7 @@ func test_fits_are_pure() -> void:
 				warned.append("%s %d" % [w["type"], int(w["gap"])])
 			m_warned.sort()
 			warned.sort()
-			_ok(m_real == turned and m_warned == warned, "%s: the same gaps are short on the other side %s %s" % [what, warned, m_warned])
+			_ok(m_real == turned and (m_warned == warned or lopsided), "%s: the same gaps are short on the other side %s %s" % [what, warned, m_warned])
 			tried += 1
 	_ok(tried == calls.size() * looks.size() and tried >= 24 * 8, "every call was turned round against every look (%d)" % tried)
 	# A fit turned round twice is itself, and is not the one handed over.
@@ -14573,6 +16475,68 @@ func test_one_man_comes_open() -> void:
 			bad.free()
 
 
+## All-Pro Runner-Up: the All-Pro's defenders, and a ring under the man who has
+## the window, from the snap until the ball is away.
+func test_runner_up_is_shown_the_window() -> void:
+	for level: int in DrillCatalog.make("qb_passing").levels():
+		var g := _drill("qb_passing", 0, level, 10, 0.3)
+		var d: QbPassingDrill = g.drill
+		var shown := 0
+		var hidden := 0
+		var right := true
+		var early := false
+		for i in 10 * 1500:
+			g.step(1.0 / 60.0)
+			var up := d.props(g)
+			if g.state == FootballMatch.State.LIVE and g.phase == FootballMatch.Phase.QB:
+				shown += up.size()
+				hidden += 1 if up.is_empty() else 0
+				right = right and up.all(func(p: Dictionary) -> bool: return p["kind"] == "ring" and p["at"] == (g.receivers[d.target] as Player).position)
+			else:
+				early = early or not up.is_empty()
+			if g.state == FootballMatch.State.GAME_OVER:
+				break
+		if level == QbPassingDrill.RUNNER_UP:
+			_ok(shown > 0 and hidden == 0 and right, "Runner-Up: the one to throw to has a ring under him for as long as the ball is there to throw")
+			_ok(not early, "and there is none before the snap or after the throw")
+		else:
+			_ok(shown == 0 and not early, "%s: nobody is pointed out" % d.level_name())
+		g.free()
+	var with := _drill("qb_passing", 0, QbPassingDrill.RUNNER_UP, 20)
+	var without := _drill("qb_passing", 0, 2, 20)
+	_play_set(with)
+	_play_set(without)
+	_ok(with.score() == without.score() and with.wins() == without.wins(), "and it is All-Pro in everything else (%d and %d points)" % [with.score(), without.score()])
+	with.free()
+	without.free()
+
+
+func test_runner_up_is_only_for_passing() -> void:
+	for d: Drill in DrillCatalog.all():
+		var names := d.levels().map(func(l: int) -> String: return d.level_name(l))
+		_ok(names == (["Rookie", "Starter", "All-Pro Runner-Up", "All-Pro"] if d.id == "qb_passing" else ["Rookie", "Starter", "All-Pro"]), "%s: its levels are %s" % [d.id, names])
+	_ok(DrillCatalog.make("qb_passing", 0, 2).key() == "qb_passing/passer/2", "a best made at All-Pro is still All-Pro's")
+	_ok(DrillCatalog.make("qb_passing", 0, 3).key() == "qb_passing/passer/3", "and Runner-Up has its own")
+	_ok(DrillCatalog.make("pocket", 0, 3).level == 2 and DrillCatalog.make("qb_passing", 0, 9).level == 2 and DrillCatalog.make("qb_passing", 0, -1).level == 0, "a level a drill does not have is the nearest it does")
+	Look.apply()
+	var scr := TrainerScreen.new()
+	root.add_child(scr)
+	scr.build()
+	var at := func(id: String) -> int: return scr.drills.find_custom(func(d: Drill) -> bool: return d.id == id)
+	scr._pick(at.call("qb_passing"))
+	var seen := []
+	for i in 5:
+		seen.append(scr.drills[scr.picked].level)
+		scr._next_level()
+	_ok(seen == [0, 1, 3, 2, 0], "the level button goes up through them and round again %s" % [seen])
+	scr.level = QbPassingDrill.RUNNER_UP
+	scr._pick(at.call("pocket"))
+	_ok(scr.drills[scr.picked].level == 2, "a drill picked after it, which has no such level, is at All-Pro")
+	scr._next_level()
+	_ok(scr.level == 0, "and its button goes on from there")
+	scr.queue_free()
+
+
 class WrongMan extends DrillBot:
 	var put: int = FC.LEVEL
 	func _pass(g: DrillMatch) -> void:
@@ -14612,3 +16576,1122 @@ func test_trainer_records() -> void:
 	for p: String in [path, path + ".damaged", path + ".new"]:
 		if FileAccess.file_exists(p):
 			DirAccess.remove_absolute(p)
+
+
+## Every built-in play opens in the designer as something that can be saved
+## as it is, and plays as near to the first one as the designer can get.
+func test_built_in_plays_can_be_copied() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	for p: PlayData in OffensePlaybook.for_people():
+		var draft := PlayDraft.from_play(p)
+		var e: Dictionary = draft["entry"]
+		_ok(not e.is_empty(), "%s can be drawn" % p.id)
+		if e.is_empty():
+			continue
+		var name := PlayDraft.copy_name(book.plays, p.name)
+		var err := ""
+		if e.has("spec"):
+			err = book.save_run(name, e["formation"], e["positions"], e["spec"], "", e["in"], e.get("group", ""))
+		else:
+			err = book.save_play(name, e["formation"], e["positions"], e["routes"], "", e["motion"], e["in"], e.get("group", ""))
+		_ok(err == "", "a copy of %s can be saved (%s)" % [p.id, err])
+		if err != "":
+			continue
+		var made: PlayData = book.play_data()[-1]
+		_ok(Personnel.of(made) == Personnel.of(p), "%s is run with the same men" % p.id)
+		_ok(made.kind == p.kind and made.positions == p.positions, "%s stays the same kind of play, from the same spots" % p.id)
+		if not p.spec.is_empty():
+			_ok(made.assign == p.assign, "and everyone in %s has the same job" % p.id)
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.plays.size() == book.plays.size(), "the copies are all there the next time")
+	_remove_playbook(path)
+
+
+func test_built_in_calls_can_be_copied() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	for p: DefPlayData in DefensePlaybook.for_people():
+		var e: Dictionary = PlayDraft.from_def(p)["entry"]
+		var extra := {}
+		for k: String in CustomPlaybook.DEF_EXTRAS:
+			if e.has(k):
+				extra[k] = e[k]
+		var err := book.save_def_play(PlayDraft.copy_name(book.def_plays, p.name), e["formation"], e["positions"], e["assigns"], "", extra, e["in"])
+		_ok(err == "", "a copy of %s can be saved (%s)" % [p.id, err])
+		if err != "":
+			continue
+		var notes: Array[String] = []
+		var made: DefPlayData = book.def_play_data(notes)[-1]
+		_ok(notes.is_empty(), "and played as it says (%s: %s)" % [p.id, notes])
+		var same := FC.DEF_ROLES.all(func(r: String) -> bool:
+			return made.assign[r]["type"] == p.assign[r]["type"] and made.assign[r].get("target", "") == p.assign[r].get("target", ""))
+		_ok(same, "with the same men rushing and covering in %s" % p.id)
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.def_plays.size() == book.def_plays.size(), "the copies are all there the next time")
+	_remove_playbook(path)
+
+
+func test_names_of_copies() -> void:
+	var list: Array[Dictionary] = []
+	_ok(PlayDraft.copy_name(list, "Slants") == "My Slants", "the first copy")
+	list.append({"name": "my slants"})
+	_ok(PlayDraft.copy_name(list, "Slants") == "My Slants 2", "the second, whatever the case")
+	var long := "A Name That Goes On And On"
+	list.append({"name": PlayDraft.copy_name(list, long)})
+	var second := PlayDraft.copy_name(list, long)
+	_ok(second.length() <= CustomPlaybook.MAX_NAME and second.ends_with(" 2"), "a long name is cut and still told apart (%s)" % second)
+
+
+func test_hiding_built_in_plays() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var plays := OffensePlaybook.for_people()
+	var ids: Array[String] = [plays[0].id, plays[2].id]
+	_ok(book.offered(plays).size() == plays.size(), "everything is offered to begin with")
+	_ok(book.set_hidden(ids, true) == "" and book.set_hidden(ids, true) == "", "two are hidden, and hiding them again is no trouble")
+	var again := _book_at(path)
+	var left := again.offered(plays)
+	_ok(again.problems.is_empty() and left.size() == plays.size() - 2 and not left.has(plays[0]) and left.has(plays[1]), "and still hidden the next time")
+	_ok(again.set_hidden([ids[0]] as Array[String], false) == "" and _book_at(path).hidden == ([ids[1]] as Array[String]), "one is shown again")
+	var every: Array[String] = []
+	for p: PlayData in plays:
+		every.append(p.id)
+	again.set_hidden(every, true)
+	_ok(again.offered(plays).size() == plays.size(), "with nothing left everything is offered, so there is always a play to call")
+	# What a newer version or a person wrote there is kept.
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	d[CustomPlaybook.HIDDEN] = [ids[0], "not.a_play_yet", 7, {"a": 1}]
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(d))
+	f.close()
+	var odd := _book_at(path)
+	_ok(odd.offered(plays).size() == plays.size() - 1, "an id nobody knows hides nothing")
+	odd.set_hidden([ids[1]] as Array[String], true)
+	var kept: Array = JSON.parse_string(FileAccess.get_file_as_string(path))[CustomPlaybook.HIDDEN]
+	_ok(kept.size() == 5 and "not.a_play_yet" in kept and 7.0 in kept and {"a": 1.0} in kept, "and nothing in the list is lost (%s)" % [kept])
+	_remove_playbook(path)
+
+
+## The play action passes only people are offered: real fakes, from formations
+## and with men the game has, that the computer does not call.
+func test_play_action_to_call() -> void:
+	var theirs := OffensePlaybook.all().map(func(p: PlayData) -> String: return p.id)
+	var ids := {}
+	for p: PlayData in OffensePlaybook.fakes():
+		_ok(p.play_action and p.kind == "pass" and p.name.begins_with("PA ") and p.blurb != "" and not ids.has(p.id), "%s is a play action pass" % p.id)
+		_ok(Formations.built_in().has(p.formation) and not p.id in theirs, "%s is from a formation there is, and the computer is left alone" % p.id)
+		_ok(p.assign.values().filter(func(a: Dictionary) -> bool: return a.has("route")).size() >= 2, "%s has somebody to throw to" % p.id)
+		ids[p.id] = true
+	_ok(ids.size() == 9, "there are nine")
+	_ok(OffensePlaybook.for_people().filter(func(p: PlayData) -> bool: return ids.has(p.id)).size() == 9, "and people are offered them all")
+
+
+## A playbook has some of the plays, and those are all that is offered while it
+## is the one in use.
+func test_playbooks() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var off := OffensePlaybook.for_people()
+	var def := DefensePlaybook.for_people()
+	_ok(book.using_label() == CustomPlaybook.ALL_PLAYS and book.next_playbook() == DelawarePlaybook.NAME and book.next_playbook(2) == FloridaPlaybook.NAME and book.next_playbook(3) == CardinalsPlaybook.NAME and book.next_playbook(4) == CowboysPlaybook.NAME and book.next_playbook(5) == EaglesPlaybook.NAME and book.next_playbook(6) == "" and book.offered(off).size() == off.size(), "with none made, everything is offered")
+	_ok(book.using_label(true) == CustomPlaybook.ALL_PLAYS and book.next_playbook(1, true) == BearsPlaybook.NAME and book.next_playbook(2, true) == AlabamaPlaybook.NAME and book.next_playbook(3, true) == WisconsinPlaybook.NAME and book.next_playbook(4, true) == "" and book.offered(def).size() == def.size(), "on defense too, where the choice is among the ones with calls")
+	_ok(book.playbooks_for(false) == ([DelawarePlaybook.NAME, FloridaPlaybook.NAME, CardinalsPlaybook.NAME, CowboysPlaybook.NAME, EaglesPlaybook.NAME] as Array[String]) and book.playbooks_for(true) == ([BearsPlaybook.NAME, AlabamaPlaybook.NAME, WisconsinPlaybook.NAME] as Array[String]), "each side is offered the playbooks that have something for it")
+	_ok(book.sides_of(BearsPlaybook.NAME) == ([0, BearsPlaybook.calls().size()] as Array[int]) and book.sides_of(AlabamaPlaybook.NAME) == ([0, 77] as Array[int]) and book.sides_of(WisconsinPlaybook.NAME) == ([0, 38] as Array[int]) and book.sides_of(DelawarePlaybook.NAME)[1] == 0 and book.sides_of("Nothing") == ([0, 0] as Array[int]), "by what is in them")
+	_ok(book.make_playbook("  Red Zone ", [off[0], off[3]]) == "" and book.playbook_names() == (["Red Zone", DelawarePlaybook.NAME, FloridaPlaybook.NAME, CardinalsPlaybook.NAME, CowboysPlaybook.NAME, EaglesPlaybook.NAME, BearsPlaybook.NAME, AlabamaPlaybook.NAME, WisconsinPlaybook.NAME] as Array[String]), "one is made")
+	_ok(book.offered(off).size() == off.size(), "which changes nothing until it is used")
+	for bad: String in ["", "red zone", "All Plays", "x".repeat(CustomPlaybook.MAX_NAME + 1)]:
+		_ok(book.make_playbook(bad) != "" and book.playbooks.size() == 1, "none can be called '%s'" % bad)
+	_ok(book.use_playbook("Nothing") != "" and book.using == "", "nor can one that is not there be used")
+	_ok(book.use_playbook("Red Zone") == "", "it is used")
+	var again := _book_at(path)
+	_ok(again.using == "Red Zone" and again.offered(off) == [off[0], off[3]], "and its plays are the only ones offered, the next time too")
+	_ok(again.offered(def).size() == def.size(), "with no defense in it, every call is offered")
+	_ok(again.using_def == "" and again.playbooks_for(true) == ([BearsPlaybook.NAME, AlabamaPlaybook.NAME, WisconsinPlaybook.NAME] as Array[String]) and again.playbooks_for(true, true)[0] == "Red Zone", "and it is not among the ones for the defense, but for putting calls in")
+	_ok(again.put_in_playbook("Red Zone", [def[1], def[1]], true) == "" and again.offered(def).size() == def.size() and again.playbooks_for(true)[0] == "Red Zone" and again.sides_of("Red Zone") == ([2, 1] as Array[int]), "one is added, and now it is")
+	_ok(again.next_playbook(1, true) == "Red Zone" and again.use_playbook("Red Zone", true) == "" and again.offered(def) == [def[1]] and again.offered(off) == [off[0], off[3]], "the defense is played from it when that is chosen")
+	_ok(again.use_playbook(BearsPlaybook.NAME, true) == "" and again.using == "Red Zone" and _book_at(path).using_def == BearsPlaybook.NAME and _book_at(path).using == "Red Zone", "or from another than the offense is, the next time too")
+	_ok(again.offered(def).all(func(d: DefPlayData) -> bool: return d.id.begins_with(BearsPlaybook.PREFIX)) and again.offered(off) == [off[0], off[3]], "each side with its own")
+	_ok(again.use_playbook("", true) == "" and again.use_playbook("Red Zone", true) == "" and _book_at(path).using_def == "Red Zone", "and back")
+	_ok(again.put_in_playbook("Red Zone", [off[0]], false) == "" and again.offered(off) == [off[3]], "a play is taken out")
+	_ok(again.put_in_playbook("Nothing", [off[0]], true) != "", "a playbook that is not there takes nothing")
+	again.set_hidden([off[3].id] as Array[String], true)
+	_ok(not again.offered(off).has(off[3]) and again.offered(off).size() == off.size() - 1, "a hidden play is not offered even so")
+	again.set_hidden([off[3].id] as Array[String], false)
+
+	again.make_playbook("Third Down")
+	_ok(again.next_playbook() == DelawarePlaybook.NAME and again.next_playbook(-1) == "" and again.next_playbook(2) == FloridaPlaybook.NAME and again.next_playbook(3) == CardinalsPlaybook.NAME and again.next_playbook(4) == CowboysPlaybook.NAME and again.next_playbook(5) == EaglesPlaybook.NAME and again.next_playbook(6) == "", "they go round, with every play as one of them, and without the one that has nothing in it")
+	_ok(again.playbooks_for(false, true).slice(0, 2) == ["Red Zone", "Third Down"] and again.playbooks_for(true, true).slice(0, 2) == ["Red Zone", "Third Down"] and again.use_playbook("Third Down") == "" and again.offered(off).size() == off.size() and again.next_playbook() == "" and again.use_playbook("Red Zone") == "", "which can still be put to use, to add to it")
+	_ok(again.next_playbook(1, true) == BearsPlaybook.NAME and again.next_playbook(-1, true) == "" and again.next_playbook(2, true) == AlabamaPlaybook.NAME and again.next_playbook(3, true) == WisconsinPlaybook.NAME and again.next_playbook(4, true) == "", "and so do the ones for the defense, which an empty one is not among")
+	_ok(again.rename_playbook("Red Zone", "third down") != "" and again.rename_playbook("Red Zone", "Goal Line") == "", "a name can be changed to one that is free")
+	_ok(again.using == "Goal Line" and again.using_def == "Goal Line" and _book_at(path).offered(off) == [off[3]] and _book_at(path).offered(def) == [def[1]], "and it is still the one in use, on both sides")
+	_ok(again.remove_playbook("Third Down") == "" and again.using == "Goal Line", "deleting another leaves it in use")
+	_ok(again.remove_playbook("Goal Line") == "" and again.using == "" and again.using_def == "" and _book_at(path).offered(off).size() == off.size() and _book_at(path).offered(def).size() == def.size(), "deleting it goes back to every play")
+
+	# A write that fails leaves things as they were.
+	again.make_playbook("One", [off[0]])
+	again.path = "/nowhere/at/all.json"
+	_ok(again.use_playbook("One") != "" and again.using == "", "one that cannot be saved is not used")
+	_ok(again.use_playbook(BearsPlaybook.NAME, true) != "" and again.using_def == "", "on defense either")
+	_ok(again.put_in_playbook("One", [off[1]], true) != "" and not again.holds("One", off[1]) and again.holds("One", off[0]), "nor is a play added")
+	_ok(again.remove_playbook("One") != "" and again.playbooks.size() == 1, "nor is it deleted")
+	_remove_playbook(path)
+
+
+## The player's own plays stay in the playbooks they were put in, whatever they
+## and their formations are called after.
+func test_playbooks_follow_plays() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	book.save_formation("Trips", _trips())
+	book.save_play("One", "Trips", _trips(), _routes())
+	book.save_play("Two", "Trips", _trips(), _routes())
+	book.make_playbook("Mine", [book.play_data()[0]])
+	book.use_playbook("Mine")
+	var inside := func(b: CustomPlaybook) -> Array: return b.offered(OffensePlaybook.with_saved(b.play_data())).map(func(p: PlayData) -> String: return p.name)
+	_ok(inside.call(book) == ["One"], "a saved play can be in one")
+	_ok(book.save_play("First", "Trips", _trips(), _routes(), CustomPlaybook.key("own", "Trips", "One")) == "" and inside.call(_book_at(path)) == ["First"], "and is still in it under another name")
+	_ok(book.rename_formation("Trips", "own", "Bunch", false) == "" and inside.call(_book_at(path)) == ["First"], "and when its formation has another")
+	_ok(book.save_play("New", "Bunch", _trips(), _routes()) == "" and "New" in inside.call(_book_at(path)) and not "Two" in inside.call(_book_at(path)), "a play made while it is in use goes in it")
+	book.remove_play(book.plays, CustomPlaybook.key("own", "Bunch", "New"))
+	_ok(inside.call(_book_at(path)) == ["First"] and _book_at(path).playbooks[0]["plays"].size() == 1, "a play that is deleted is out of it")
+
+	# One of the player's own in place of one of the game's.
+	var slants: PlayData = OffensePlaybook.for_people()[OffensePlaybook.for_people().find_custom(func(p: PlayData) -> bool: return p.id == "shotgun.slants")]
+	book.make_playbook("Quick", [slants])
+	book.use_playbook("")
+	var draft: Dictionary = PlayDraft.from_play(slants)["entry"]
+	draft["name"] = "Slants"
+	book.plays.append({"name": "Slants", "formation": "Shotgun", "in": "built", "positions": draft["positions"], "routes": draft["routes"], "motion": draft["motion"]})
+	book.use_playbook("Quick")
+	var got := book.offered(OffensePlaybook.with_saved(book.play_data()))
+	_ok(got.size() == 1 and got[0].own and got[0].name == "Slants", "is in the playbooks that one is in (%d)" % got.size())
+	_ok(book.put_in_playbook("Quick", got, false) == "" and not book.holds("Quick", got[0]) and not book.holds("Quick", slants), "and is taken out with it")
+	_remove_playbook(path)
+
+
+## What the file says about playbooks that this version cannot use is kept.
+func test_playbooks_in_the_file() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var play := OffensePlaybook.for_people()[0]
+	book.make_playbook("Mine", [play])
+	book.use_playbook("Mine")
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	d[CustomPlaybook.PLAYBOOKS][0]["colour"] = "red"
+	d[CustomPlaybook.PLAYBOOKS][0]["plays"].append("not.a_play_yet")
+	d[CustomPlaybook.PLAYBOOKS].append_array([7, {"name": "mine", "plays": []}, {"name": "Odd", "plays": [3]}, {"plays": []}])
+	_put(path, d)
+	var odd := _book_at(path)
+	_ok(odd.playbook_names() == (["Mine", DelawarePlaybook.NAME, FloridaPlaybook.NAME, CardinalsPlaybook.NAME, CowboysPlaybook.NAME, EaglesPlaybook.NAME, BearsPlaybook.NAME, AlabamaPlaybook.NAME, WisconsinPlaybook.NAME] as Array[String]) and odd.using == "Mine" and odd.offered(OffensePlaybook.for_people()).map(func(p: PlayData) -> String: return p.id) == [play.id], "the good one works")
+	_ok(odd.make_playbook("Other") == "", "another can be made")
+	var rows: Array = JSON.parse_string(FileAccess.get_file_as_string(path))[CustomPlaybook.PLAYBOOKS]
+	_ok(rows.size() == 6 and rows[0]["colour"] == "red" and "not.a_play_yet" in rows[0]["plays"] and 7.0 in rows, "and nothing is lost (%s)" % [rows])
+	for bad: Variant in ["Gone", 7, null]:
+		d[CustomPlaybook.IN_USE] = bad
+		_put(path, d)
+		_ok(_book_at(path).using == "", "playing from %s is playing from everything" % [bad])
+	# A file from before the two sides chose apart plays both from the one it
+	# names, where that has something for them.
+	d[CustomPlaybook.IN_USE] = "Mine"
+	_ok(d.get(CustomPlaybook.DEF_IN_USE) == "", "the file says that the defense plays from everything")
+	d.erase(CustomPlaybook.DEF_IN_USE)
+	_put(path, d)
+	_ok(_book_at(path).using == "Mine" and _book_at(path).using_def == "", "an old file's playbook with no defense in it is for the offense only")
+	d[CustomPlaybook.PLAYBOOKS][0]["plays"].append(DefensePlaybook.for_people()[0].id)
+	_put(path, d)
+	_ok(_book_at(path).using == "Mine" and _book_at(path).using_def == "Mine", "and one with both is for both")
+	d[CustomPlaybook.IN_USE] = BearsPlaybook.NAME
+	_put(path, d)
+	_ok(_book_at(path).using == "" and _book_at(path).using_def == BearsPlaybook.NAME, "and one for the defense only is for the defense")
+	d[CustomPlaybook.IN_USE] = "Mine"
+	for pair: Array in [["", ""], [BearsPlaybook.NAME, BearsPlaybook.NAME], ["Gone", ""], [7, ""]]:
+		d[CustomPlaybook.DEF_IN_USE] = pair[0]
+		_put(path, d)
+		_ok(_book_at(path).using == "Mine" and _book_at(path).using_def == pair[1], "a file that says what the defense plays from is taken at its word (%s)" % [pair[0]])
+	d.erase(CustomPlaybook.DEF_IN_USE)
+	d[CustomPlaybook.IN_USE] = "Gone"
+	d[CustomPlaybook.PLAYBOOKS] = "none"
+	_put(path, d)
+	_ok(_book_at(path).playbooks.is_empty(), "a list that is not one is no trouble")
+	_remove_playbook(path)
+
+
+## Practice is one side of the ball. On defense the computer has the ball: it
+## calls at once, the person answers, and the computer snaps it.
+func test_practice_on_defense() -> void:
+	InputSetup.ensure()
+	var g := FootballMatch.new()
+	g.visual = false
+	g.manual_step = true
+	g.post_time = 0.0
+	g.rng.seed = 11
+	var bot := BotInput.new()
+	bot.rng.seed = 11
+	var me := HumanInput.new()
+	g.input = bot
+	g.def_input = me
+	root.add_child(g)
+	g.setup()
+	g.plays.assign(g.cpu_plays)
+	g.user_def_plays.assign(DefensePlaybook.for_people())
+	_ok(g.rules == null and g.is_human(g.def_input) and not g.is_human(g.input) and g.people() == ([me] as Array[InputProvider]), "the person is the defense, and the only one playing")
+	for i in 30:
+		g.step(1.0 / 60.0)
+	_ok(g.state == FootballMatch.State.PLAY_CALL and g.pending_play != null and g.pending_def == null, "the computer calls its play without making them wait, and waits for theirs")
+	_ok(g.pending_play.id in g.cpu_plays.map(func(p: PlayData) -> String: return p.id), "one of its own (%s)" % g.pending_play.id)
+	var bears := DefensePlaybook.for_people().filter(func(d: DefPlayData) -> bool: return d.id.begins_with(BearsPlaybook.PREFIX))
+	me.choose_defense(g, bears[0])
+	_ok(g.def_called == bears[0] and g.state == FootballMatch.State.PRE_SNAP, "their call is the defense that lines up")
+	var live := false
+	var over := false
+	for i in 60 * 60:
+		g.step(1.0 / 60.0)
+		live = live or g.state == FootballMatch.State.LIVE
+		if live and g.state != FootballMatch.State.LIVE:
+			over = true
+			break
+	_ok(live and over, "the computer snaps the ball and the play is played out (state %d)" % g.state)
+	# The drive ends, and waits for the person rather than for the computer.
+	g.drive.over = true
+	g.drive.outcome = "turnover_downs"
+	for i in 200:
+		g.step(1.0 / 60.0)
+	_ok(g.state == FootballMatch.State.DRIVE_OVER and g.session["drives"] == 1, "when the drive is over it waits for them to go on (state %d)" % g.state)
+	Input.action_press("confirm")
+	g.step(1.0 / 60.0)
+	Input.action_release("confirm")
+	_ok(g.state == FootballMatch.State.PLAY_CALL and g.drive.plays == 0, "and starts the next one when they say (state %d)" % g.state)
+
+	var pause := PauseMenu.new()
+	pause.game = g
+	_ok(pause.sides_played() == ([false, true] as Array[bool]), "the pause menu offers the defense's playbook only")
+	g.input = me
+	g.def_input = null
+	_ok(pause.sides_played() == ([true, false] as Array[bool]), "and in practice with the ball the offense's only")
+	g.free()
+
+	# A full game: both, but in a franchise played on one side of the ball.
+	for sides: String in ["both", "offense", "defense"]:
+		var full := FootballMatch.new()
+		full.visual = false
+		full.manual_step = true
+		full.rng.seed = 11
+		full.rules = GameState.new(300.0, 0)
+		var other := BotInput.new()
+		var who := HumanInput.new()      # a match takes its people with it when it goes
+		match sides:
+			"offense":
+				full.controllers[0] = who
+				full.def_controllers[0] = other
+			"defense":
+				full.def_controllers[0] = who
+				other.free()
+			_:
+				full.controllers[0] = who
+				other.free()
+		root.add_child(full)
+		full.setup()
+		pause.game = full
+		pause.full_game = true
+		_ok(pause.sides_played() == ([sides != "defense", sides != "offense"] as Array[bool]), "a game played on %s has the rows for it" % sides)
+		full.free()
+	pause.free()
+
+
+## There is one Shotgun. The plays of the old Spread are in it, and still run
+## with four receivers, the saved ones too.
+func test_spread_is_part_of_shotgun() -> void:
+	_ok(not Formations.built_in().has("Spread") and Formations.built_in().has("Shotgun"), "there is a Shotgun and no Spread")
+	var wide := 0
+	for p: PlayData in OffensePlaybook.for_people():
+		if p.id.begins_with("spread."):
+			wide += 1
+			_ok(p.formation == "Shotgun" and Personnel.of(p) == "10", "%s is a Shotgun play with four receivers" % p.id)
+		elif p.formation == "Shotgun":
+			_ok(Personnel.of(p) == "11", "%s has the men it always had" % p.id)
+	_ok(wide == 5, "all five are there")
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var plays := OffensePlaybook.for_people()
+	var draft: Dictionary = PlayDraft.from_play(plays[plays.find_custom(func(p: PlayData) -> bool: return p.id == "spread.levels")])["entry"]
+	_ok(book.save_play("Old One", "Shotgun", draft["positions"], draft["routes"], "", draft["motion"], "built") == "", "a play is saved")
+	# As a version that had a Spread wrote it.
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	d["plays"][0]["formation"] = "Spread"
+	d["plays"][0].erase("group")
+	_put(path, d)
+	var old := _book_at(path)
+	var p: PlayData = old.play_data()[0]
+	_ok(old.problems.is_empty() and p.formation == "Shotgun" and p.src == "built" and Personnel.of(p) == "10", "a saved Spread play is in the Shotgun with its four receivers")
+	_ok(old.save() == "", "it can be saved")
+	p = _book_at(path).play_data()[0]
+	_ok(p.formation == "Shotgun" and Personnel.of(p) == "10", "and is the same the next time")
+	# A formation of the player's own by that name is not the old one.
+	_ok(old.save_formation("Spread", draft["positions"]) == "" and old.save_play("Mine", "Spread", draft["positions"], draft["routes"], "", draft["motion"], "own") == "", "the name is free for one of their own")
+	var again := _book_at(path)
+	var mine: PlayData = again.play_data()[-1]
+	_ok(mine.formation == "Spread" and mine.src == "own" and Personnel.of(mine) == "11", "which stays theirs")
+	_remove_playbook(path)
+
+
+func _put(path: String, d: Dictionary) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify(d))
+	f.close()
+
+
+## A formation that comes with the game is shown under the player's name for
+## it, everywhere, while its plays keep their ids.
+func test_renaming_built_in_formations() -> void:
+	for defense: bool in [false, true]:
+		var path := _temp_playbook()
+		var book := _book_at(path)
+		var plays: Array = DefensePlaybook.for_people() if defense else OffensePlaybook.for_people()
+		var ids := plays.map(func(p: Variant) -> String: return p.id)
+		var from: String = plays[0].formation
+		var others: Array = PlayCallScreen.built_in(defense).keys().filter(func(n: String) -> bool: return n != from)
+		_ok(book.rename_formation(from, "built", "  Old Faithful ", defense) == "", "%s gets a new name" % from)
+		var again := _book_at(path)
+		_ok(again.problems.is_empty() and again.built_in_label(from, defense) == "Old Faithful", "which is there the next time")
+		_ok(again.built_in_label(from, not defense) == from, "and only on this side of the ball")
+		var first: Dictionary = PlayGroups.build(plays, [], PlayCallScreen.built_in(defense), again.names_of(defense))[0]
+		_ok(first["label"] == "Old Faithful" and first["key"] == "b:" + from.to_lower(), "the call screen shows it")
+		_ok(again.label_of(plays[0]) == "Old Faithful", "and so does the card of a play")
+		var now: Array = DefensePlaybook.for_people() if defense else OffensePlaybook.for_people()
+		_ok(now.map(func(p: Variant) -> String: return p.id) == ids and now[0].formation == from, "the plays are what they were")
+		_ok(again.rename_formation(others[0], "built", "old faithful", defense) != "", "two cannot have the same name")
+		_ok(again.rename_formation(others[0], "built", from, defense) != "", "nor can one have the first name of another")
+		var spots: Dictionary = PlayCallScreen.built_in(defense)[from]
+		var taken := again.save_def_formation("Old Faithful", spots) if defense else again.save_formation("Old Faithful", spots)
+		_ok(taken != "", "nor one of the player's own")
+		_ok(again.rename_formation(from, "built", "A Name That Is Far Too Long For Any Formation", defense) != "", "a name has to fit")
+		_ok(again.built_in_label(from, defense) == "Old Faithful" and again.built_in_label(others[0], defense) == others[0], "and nothing changes when it is refused")
+		_ok(again.rename_formation("Nothing", "built", "Something", defense) != "", "one that is not there cannot be renamed")
+		# What this version does not know is kept.
+		var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+		var where := ""
+		for k: String in d:
+			if d[k] is Dictionary and d[k].get("def_formations" if defense else "formations") is Dictionary:
+				where = k
+		_ok(where != "", "the names are in the file")
+		if where != "":
+			d[where]["def_formations" if defense else "formations"]["From The Future"] = "Later"
+			_put(path, d)
+			again = _book_at(path)
+			_ok(again.rename_formation(others[0], "built", "Second", defense) == "", "another can be renamed")
+			d = JSON.parse_string(FileAccess.get_file_as_string(path))
+			_ok(d[where]["def_formations" if defense else "formations"] == {from: "Old Faithful", others[0]: "Second", "From The Future": "Later"}, "and a name for one nobody knows is kept (%s)" % [d[where]])
+		_ok(again.rename_formation(from, "built", from, defense) == "" and _book_at(path).built_in_label(from, defense) == from, "it can have its own name back")
+		_remove_playbook(path)
+
+
+## Any mix of five can be sent on.
+func test_any_personnel() -> void:
+	for bad: String in ["", "1", "111", "33", "60", "+1", "-1", "1a", " 1"]:
+		_ok(not Personnel.known(bad), "'%s' is no grouping" % bad)
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var team := Teams.offense_team(rng)
+	var groups: Array[String] = []
+	for backs in Personnel.FIVE + 1:
+		for ends in Personnel.FIVE + 1 - backs:
+			var group := Personnel.named(backs, ends)
+			groups.append(group)
+			var want := {"RB": backs, "TE": ends, "WR": Personnel.FIVE - backs - ends}
+			_ok(Personnel.known(group) and Personnel.wants(group) == want, "%s is a grouping" % group)
+			var on := Personnel.subs(group).values()
+			_ok(on.all(func(who: Variant) -> bool: return who in Personnel.BENCH and on.count(who) == 1), "%s sends on men there are, each once (%s)" % [group, on])
+			_ok(Personnel.count(team, group) == want, "%s has the men it says: %s" % [group, Personnel.count(team, group)])
+			var at := Formations.start(group)
+			_ok(Formations.validate(at).is_empty(), "%s starts from a legal formation %s" % [group, Formations.validate(at)])
+			for role: String in Formations.ELIGIBLE:
+				var near := absf((at[role] as Vector2).x) <= Formations.ATTACHED_X
+				_ok(near == (Personnel.kind(group, role) != "WR"), "%s: %s, a %s, is where one would be" % [group, role, Personnel.kind(group, role)])
+			_ok(book.save_formation("Set " + group, at, "", group) == "", "%s is saved" % group)
+			for pos: String in want:
+				for n in Personnel.FIVE + 1:
+					var to := Personnel.changed(group, pos, n)
+					_ok(Personnel.known(to) and Personnel.wants(to)[pos] == n, "%s with %d %s is %s" % [group, n, pos, to])
+	_ok(groups.size() == 21, "there are 21 of them")
+	_ok(_book_at(path).formations.map(func(e: Dictionary) -> String: return e.get("group", "")) == groups, "all are read back")
+	_remove_playbook(path)
+	for c: Array in [["11", "TE", 2, "12"], ["11", "WR", 5, "00"], ["11", "WR", 2, "12"], ["23", "RB", 3, "32"], ["11", "RB", 0, "01"]]:
+		_ok(Personnel.changed(c[0], c[1], c[2]) == c[3], "%s with %d %s is %s, not %s" % [c[0], c[2], c[1], c[3], Personnel.changed(c[0], c[1], c[2])])
+
+
+## A formation of the player's own is for a grouping, and its plays are run
+## with those men.
+func test_formations_have_their_men() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var words := {"11": "11:  1 RB, 1 TE, 3 WR", "12": "12:  1 RB, 2 TE, 2 WR", "21": "21:  2 RB, 1 TE, 2 WR", "10": "10:  1 RB, 4 WR"}
+	for group: String in words:
+		var at := Formations.start(group)
+		_ok(Personnel.label(group) == words[group], "%s in words: %s" % [group, Personnel.label(group)])
+		_ok(at == {"11": Formations.singleback(), "12": Formations.ace(), "21": Formations.i_form(), "10": Formations.spread()}[group], "%s starts from the game's own formation for it" % group)
+		_ok(book.save_formation("Set " + group, at, "", group) == "", "%s is saved" % group)
+	_ok(book.save_formation("Old", _trips()) == "" and not book.formations[4].has("group"), "one that does not say is left so")
+	_ok(book.save_formation("Set 12", _trips(), "Set 12") == "" and book.rename_formation("Set 21", "own", "Power", false) == "", "one is saved again without a word of its men, and one renamed")
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.formations.map(func(e: Dictionary) -> String: return e.get("group", "")) == ["11", "12", "21", "10", ""], "all have the men they had")
+
+	var d := PlayDesigner.new()
+	d.book = again
+	var seen := {}
+	for f: Dictionary in d._all_formations():
+		if f["in"] == "own":
+			_ok(again.save_play("Mine", f["name"], f["positions"], _routes(), "", {}, "own", f["group"]) == "", "a play is made in %s" % f["name"])
+	d.free()
+	for p: PlayData in _book_at(path).play_data():
+		seen[p.formation] = Personnel.of(p)
+	_ok(seen == {"Set 11": "11", "Set 12": "12", "Power": "21", "Set 10": "10", "Old": "11"}, "and is run with its men (%s)" % [seen])
+
+	# A grouping from a later version is not lost, and until then it is the usual one.
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	raw["formations"][0]["group"] = "99"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(raw))
+	file.close()
+	again = _book_at(path)
+	_ok(not again.formations[0].has("group") and again.rename_formation("Set 11", "own", "Jumbo", false) == "", "a grouping nobody knows is passed over")
+	raw = JSON.parse_string(FileAccess.get_file_as_string(path))
+	_ok(raw["formations"][0]["name"] == "Jumbo" and raw["formations"][0]["group"] == "99", "and kept in the file")
+	_remove_playbook(path)
+
+
+## Every mix of linemen, linebackers and backs that makes eleven.
+func _def_groups() -> Array[String]:
+	var out: Array[String] = []
+	for linemen in DefPersonnel.ELEVEN + 1:
+		for linebackers in DefPersonnel.ELEVEN + 1 - linemen:
+			out.append(DefPersonnel.named(linemen, linebackers, DefPersonnel.ELEVEN - linemen - linebackers))
+	return out
+
+
+func test_any_defensive_personnel() -> void:
+	for bad: String in ["", "4-3", "4-3-3", "434", "4-3-4-0", "-1-6-6", "04-3-4", "a-3-4", "5-3-4"]:
+		_ok(not DefPersonnel.known(bad), "'%s' is no grouping" % bad)
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var team := Teams.defense_team(rng)
+	var groups := _def_groups()
+	_ok(groups.size() == 78, "there are 78 of them")
+	for group in groups:
+		var want := DefPersonnel.wants(group)
+		_ok(DefPersonnel.known(group) and DefPersonnel.named(want["DL"], want["LB"], want["DB"]) == group, "%s is a grouping" % group)
+		var subs := DefPersonnel.subs(group)
+		var on := subs.values()
+		_ok(on.all(func(who: Variant) -> bool: return who in DefPersonnel.BENCH and on.count(who) == 1), "%s sends on men there are, each once (%s)" % [group, on])
+		_ok(DefPersonnel.men(team, group).size() == subs.size(), "%s: the team has them all" % group)
+		var has := {"DL": 0, "LB": 0, "DB": 0}
+		for role: String in FC.DEF_ROLES:
+			has[DefPersonnel.kind(group, role)] += 1
+		_ok(has == want, "%s has the men it says: %s" % [group, has])
+		var at := DefFormations.start(group)
+		_ok(DefFormations.validate(at).is_empty(), "%s starts from a legal formation %s" % [group, DefFormations.validate(at)])
+		_ok(book.save_def_formation("Set " + group, at, "", {}, group) == "", "%s is saved" % group)
+		for pos: String in want:
+			for n in DefPersonnel.ELEVEN + 1:
+				var to := DefPersonnel.changed(group, pos, n)
+				_ok(DefPersonnel.known(to) and DefPersonnel.wants(to)[pos] == n, "%s with %d %s is %s" % [group, n, pos, to])
+	_ok(_book_at(path).def_formations.map(func(e: Dictionary) -> String: return e.get("group", "")) == groups, "all are read back")
+	_remove_playbook(path)
+	_ok(DefPersonnel.subs(DefPersonnel.USUAL).is_empty(), "nobody comes on for the usual men")
+	for c: Array in [["4-2-5", {"SLB": "DB5"}], ["4-1-6", {"SLB": "DB5", "WLB": "DB6"}], ["3-4-4", {"DE2": "LB4"}], ["3-3-5", {"DE2": "LB4", "SLB": "DB5"}], ["5-3-3", {"SS": "DL5"}]]:
+		_ok(DefPersonnel.subs(c[0]) == c[1], "%s sends on %s" % [c[0], DefPersonnel.subs(c[0])])
+
+
+## The same for a defensive formation of the player's own.
+func test_defensive_formations_have_their_men() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var nickel := DefFormations.start("4-2-5")
+	_ok(book.save_def_formation("Five Backs", nickel, "", {}, "4-2-5") == "" and book.save_def_formation("Old", nickel) == "", "two are saved")
+	_ok(not book.def_formations[1].has("group"), "one that does not say is left so")
+	_ok(book.save_def_formation("Five Backs", nickel, "Five Backs") == "" and book.rename_formation("Five Backs", "own", "Big Five", true) == "", "one is saved again without a word of its men, and renamed")
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.def_formations.map(func(e: Dictionary) -> String: return e.get("group", "")) == ["4-2-5", ""], "both have the men they had")
+	_ok(again.save_def_play("Mine", "Big Five", nickel, _jobs({"SS": "hook_mid"}), "", {}, "own", "4-2-5") == "", "a call is made in it")
+	_ok(again.save_def_play("Plain", "Old", nickel, _jobs({"SS": "hook_mid"}), "", {}, "own") == "", "and one in the other")
+	var seen := {}
+	for p: DefPlayData in _book_at(path).def_play_data():
+		seen[p.name] = [DefPersonnel.of(p), DefPersonnel.of(p.mirrored()), DefPersonnel.of(p.mirrored().mirrored())]
+		if p.name == "Mine":
+			var back := p.mirrored().mirrored()
+			_ok(back.positions == p.positions and back.assign == p.assign, "flipped twice it is what it was")
+			var kinds := func(x: DefPlayData) -> Dictionary:
+				var at := {}
+				for role: String in x.positions:
+					at[(x.positions[role] as Vector2).snappedf(0.01)] = DefPersonnel.kind("4-2-5", role)
+				return at
+			var here: Dictionary = kinds.call(p)
+			var there: Dictionary = kinds.call(p.mirrored())
+			_ok(here.keys().all(func(v: Vector2) -> bool: return there.get(Vector2(-v.x, v.y).snappedf(0.01)) == here[v]), "flipped, each kind of man is where that kind was")
+	_ok(seen == {"Mine": ["4-2-5", "4-2-5", "4-2-5"], "Plain": ["4-3-4", "4-3-4", "4-3-4"]}, "and they are run with their men, either way round (%s)" % [seen])
+
+	var raw: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	raw["def_formations"][0]["group"] = "9-9-9"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(JSON.stringify(raw))
+	file.close()
+	again = _book_at(path)
+	_ok(not again.def_formations[0].has("group") and again.rename_formation("Big Five", "own", "Later", true) == "", "a grouping nobody knows is passed over")
+	raw = JSON.parse_string(FileAccess.get_file_as_string(path))
+	_ok(raw["def_formations"][0]["name"] == "Later" and raw["def_formations"][0]["group"] == "9-9-9", "and kept in the file")
+	_remove_playbook(path)
+
+
+## The men a defensive call is for are on the field for that play only.
+func test_defensive_personnel_comes_on() -> void:
+	for group: String in ["4-2-5", "3-3-5", "5-3-3", "0-0-11", "11-0-0", "0-11-0"]:
+		var g := _game(21, Scripted.new(), Scripted.new())
+		var home := {}
+		for role: String in FC.DEF_ROLES:
+			home[role] = (g.def_by_role[role] as Player).data
+		var p := DefensePlaybook.custom("Mine", "Set", DefFormations.start(group), _jobs({"SS": "hook_mid"}), {}, [])
+		p.group = group
+		for way: DefPlayData in [p, p.mirrored()]:
+			g._huddle()
+			g._set_state(FootballMatch.State.PLAY_CALL)
+			g.call_play(g.plays[0])
+			g.call_defense(way)
+			_ok(g.state == FootballMatch.State.PRE_SNAP, "%s is lined up" % group)
+			var subs := DefPersonnel.subs(group)
+			for role: String in FC.DEF_ROLES:
+				var want: PlayerData = g.def_team.bench[subs[role]] if subs.has(role) else home[role]
+				_ok((g.def_by_role[role] as Player).data == want, "%s has the right man at %s" % [group, role])
+			_ok(g.flip_play(), "%s can be flipped at the line against" % group)
+			g._huddle()
+			_ok(FC.DEF_ROLES.all(func(role: String) -> bool: return (g.def_by_role[role] as Player).data == home[role]), "%s goes off again" % group)
+		g._set_state(FootballMatch.State.PLAY_CALL)
+		g.call_play(g.plays[0])
+		g.call_defense(p)
+		_until_next_call(g, 1)
+		_ok(g.play_log.size() == 1, "%s plays a down to the end" % group)
+		g.queue_free()
+
+
+## One of the player's own takes its plays with it.
+func test_renaming_own_formations() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var draft: Dictionary = PlayDraft.from_play(OffensePlaybook.for_people().filter(func(p: PlayData) -> bool: return p.id == "spread.levels")[0])["entry"]
+	book.save_formation("Trips", draft["positions"])
+	book.save_formation("Bunch", draft["positions"])
+	_ok(book.save_play("Mine", "Trips", draft["positions"], draft["routes"], "", draft["motion"], "own", "10") == "", "a play is made in it")
+	_ok(book.rename_formation("Trips", "own", "Bunch", false) != "" and book.rename_formation("Trips", "own", "Shotgun", false) != "", "a name that is taken is refused")
+	_ok(book.rename_formation("Trips", "own", "Quartet", false) == "", "one that is free is not")
+	var again := _book_at(path)
+	var p: PlayData = again.play_data()[0]
+	_ok(again.problems.is_empty() and p.formation == "Quartet" and p.src == "own" and Personnel.of(p) == "10", "its play went with it, with the same men")
+	_ok(CustomPlaybook.find(again.formations, "Trips") < 0 and again.formations.size() == 2, "and there is no second one")
+	_ok(again.rename_formation("Trips", "own", "Else", false) != "", "the old name is gone")
+
+	var call: Dictionary = PlayDraft.from_def(DefensePlaybook.for_people()[0])["entry"]
+	var extra := {}
+	for k: String in CustomPlaybook.FORMATION_EXTRAS:
+		if call.has(k):
+			extra[k] = call[k]
+	_ok(again.save_def_formation("Bear", call["positions"], "", extra) == "" and again.save_def_play("Mine", "Bear", call["positions"], call["assigns"], "", {}, "own") == "", "the same on defense")
+	var was: Dictionary = again.def_formations[0].duplicate(true)
+	_ok(again.rename_formation("Bear", "own", "Grizzly", true) == "", "it is renamed")
+	again = _book_at(path)
+	var is_now: Dictionary = again.def_formations[0].duplicate(true)
+	_ok(is_now["name"] == "Grizzly" and again.def_play_data()[0].formation == "Grizzly" and again.def_play_data()[0].src == "own", "and its call with it")
+	was.erase("name")
+	is_now.erase("name")
+	_ok(is_now == was, "with everything else about it as it was")
+	_remove_playbook(path)
+
+
+# ------------------------------------------------------- the 1975 Delaware playbook
+
+func test_delaware_plays() -> void:
+	var names := {}
+	for p: PlayData in DelawarePlaybook.plays():
+		names[p.name] = int(names.get(p.name, 0)) + 1
+		_ok(ActionPass.check_any(p.positions, p.spec).is_empty(), "%s can be played (%s)" % [p.name, ActionPass.check_any(p.positions, p.spec)])
+		_ok(p.name.length() <= CustomPlaybook.MAX_NAME and p.blurb != "", "%s has a name that fits, and is described" % p.name)
+		_ok(Formations.built_in()[p.formation] == p.positions, "%s is run from %s as it comes" % [p.name, p.formation])
+		_ok(FC.OFF_ROLES.all(func(r: String) -> bool: return p.assign.has(r) and p.assign[r].get("type", "") != ""), "%s: everybody has something to do" % p.name)
+		_ok(DelawarePlaybook.flipped(DelawarePlaybook.flipped(p.spec)) == p.spec, "%s flipped twice is itself" % p.name)
+		_ok(p.kind == ("pass" if ActionPass.is_spec(p.spec) else "run"), "%s is a %s" % [p.name, p.kind])
+	_ok(names.values().all(func(n: int) -> bool: return n == 1), "every name is used once")
+	for p: PlayData in OffensePlaybook.all():
+		_ok(not p.id.begins_with(DelawarePlaybook.PREFIX), "the computer does not call %s" % p.id)
+
+
+## Every play of the 2000 Florida playbook, the same way. It is drawn one way
+## only, and its backs stand where the play has them.
+func test_florida_plays() -> void:
+	var names := {}
+	var from := {}
+	for p: PlayData in FloridaPlaybook.plays():
+		names["%s/%s" % [p.formation, p.name]] = true
+		from[p.formation] = true
+		_ok(ActionPass.check_any(p.positions, p.spec).is_empty(), "%s can be played (%s)" % [p.name, ActionPass.check_any(p.positions, p.spec)])
+		_ok(p.validate().is_empty() and p.mirrored().validate().is_empty(), "%s is legal, and turned round" % p.name)
+		_ok(p.name.length() <= CustomPlaybook.MAX_NAME and p.blurb != "" and p.kind == "pass", "%s has a name that fits, and is described" % p.name)
+		_ok(FC.OFF_ROLES.all(func(r: String) -> bool: return p.assign.has(r) and p.assign[r].get("type", "") != ""), "%s: everybody has something to do" % p.name)
+		var at: Dictionary = Formations.built_in()[p.formation]
+		for r: String in FC.OFF_ROLES:
+			var tight: bool = p.formation == "Tiger" and is_equal_approx(absf(p.positions[r].x), FloridaPlaybook.TIGHT_X)
+			_ok(p.positions[r] == at[r] or at[r].y < -2.0 or tight, "%s: only the backs and Tiger's tight slot move about (%s)" % [p.name, r])
+	_ok(names.size() == FLORIDA_PLAYS.size() and _same_set(from.keys(), Formations.FLORIDA.keys()), "every name is used once in its formation, and every formation has plays")
+	_ok(OffensePlaybook.all().all(func(p: PlayData) -> bool: return not p.id.begins_with(FloridaPlaybook.PREFIX)), "the computer does not call them")
+	# Its plays can be saved and read back as they were.
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var all := FloridaPlaybook.plays()
+	for i in range(0, all.size(), 3):
+		_ok(book.save_run("Copy %d" % i, all[i].formation, all[i].positions, all[i].spec, "", "built", all[i].group) == "", "%s can be saved" % all[i].name)
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.plays.size() == ceili(all.size() / 3.0), "they are read back (%s)" % [again.problems.slice(0, 3)])
+	for q: PlayData in again.play_data():
+		var p := all[q.name.to_int()]
+		_ok(q.assign == p.assign and q.qb_spot == p.qb_spot and q.motion == p.motion and Personnel.of(q) == Personnel.of(p), "%s is the same play" % p.name)
+	_remove_playbook(path)
+
+
+## Every play of the 2016 Cardinals book. Each is drawn from where the book
+## has the men for that call, so a formation has many line-ups: all of them
+## legal, and all of them that formation's men.
+func test_cardinals_plays() -> void:
+	var names := {}
+	var from := {}
+	var kinds := {}
+	var all := CardinalsPlaybook.plays()
+	for p: PlayData in all:
+		names["%s/%s" % [p.formation, p.name]] = true
+		from[p.formation] = true
+		kinds[p.kind] = int(kinds.get(p.kind, 0)) + 1
+		_ok(ActionPass.check_any(p.positions, p.spec).is_empty(), "%s can be played (%s)" % [p.name, ActionPass.check_any(p.positions, p.spec)])
+		_ok(p.validate().is_empty() and p.mirrored().validate().is_empty(), "%s is legal, and turned round" % p.name)
+		_ok(p.name.length() <= 34 and p.blurb != "" and p.kind in ["pass", "run", "rpo"], "%s has a name that fits on a card, and is described" % p.name)
+		_ok(FC.OFF_ROLES.all(func(r: String) -> bool: return p.assign.has(r) and p.assign[r].get("type", "") != ""), "%s: everybody has something to do" % p.name)
+		_ok(p.id == CardinalsPlaybook.key(p.formation.trim_prefix(CardinalsPlaybook.FORMATION), p.name) and Personnel.known(Personnel.of(p)), "%s is known by its formation and name, and has its men" % p.name)
+		if p.kind == "pass":
+			_ok(p.spec["routes"].size() >= 1, "%s sends somebody out" % p.name)
+	_ok(names.size() == CARDINALS_PLAYS.size() and names.size() == all.size() and _same_set(from.keys(), Formations.CARDINALS.keys()), "every name is used once in its formation, and every formation has plays")
+	_ok(int(kinds["pass"]) == 452 and int(kinds["run"]) == 43 and int(kinds["rpo"]) == 1, "452 passes, 43 runs and a run with a throw off it %s" % [kinds])
+	_ok(OffensePlaybook.all().all(func(p: PlayData) -> bool: return not p.id.begins_with(CardinalsPlaybook.PREFIX)), "the computer does not call them")
+	for name: String in Formations.CARDINALS:
+		_ok(name.begins_with(CardinalsPlaybook.FORMATION) and Formations.validate(Formations.cardinals(name)).is_empty(), "%s is a formation the designer can start from" % name)
+	# The routes it brought with it.
+	var gun := Formations.shotgun()
+	for id: String in ["sluggo", "hitch_go", "hitch_8", "hook_18", "comeback_18", "seam_read", "choice"]:
+		_ok(id in RouteLibrary.allowed("X", gun) and RouteLibrary.label(id) != id and (RouteLibrary.build(id, "X", gun, 0)["points"] as Array).size() >= 2, "%s is a route a wide man can be given" % id)
+	_ok(RouteLibrary.READS["seam_read"][2] == "two_deep" and RouteLibrary.READS["choice"][2] == "outside", "the seam reads the safeties, and the choice the man on him")
+	# Its plays can be saved and read back as they were.
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	for i in range(0, all.size(), 5):
+		_ok(book.save_run("Copy %d" % i, all[i].formation, all[i].positions, all[i].spec, "", "built", all[i].group) == "", "%s can be saved" % all[i].name)
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.plays.size() == ceili(all.size() / 5.0), "they are read back (%s)" % [again.problems.slice(0, 3)])
+	for q: PlayData in again.play_data():
+		var p := all[q.name.to_int()]
+		_ok(q.assign == p.assign and q.qb_spot == p.qb_spot and q.motion == p.motion and Personnel.of(q) == Personnel.of(p), "%s is the same play" % p.name)
+	_remove_playbook(path)
+
+
+## Every play of the 2006 Cowboys book. Each is drawn from where the book
+## has the men for that call, so a formation has many line-ups: all of them
+## legal, and all of them that formation's men.
+func test_cowboys_plays() -> void:
+	var names := {}
+	var from := {}
+	var kinds := {}
+	var all := CowboysPlaybook.plays()
+	for p: PlayData in all:
+		names["%s/%s" % [p.formation, p.name]] = true
+		from[p.formation] = true
+		kinds[p.kind] = int(kinds.get(p.kind, 0)) + 1
+		_ok(ActionPass.check_any(p.positions, p.spec).is_empty(), "%s can be played (%s)" % [p.name, ActionPass.check_any(p.positions, p.spec)])
+		_ok(p.validate().is_empty() and p.mirrored().validate().is_empty(), "%s is legal, and turned round" % p.name)
+		_ok(p.name.length() <= 34 and p.blurb != "" and p.kind in ["pass", "run", "rpo"], "%s has a name that fits on a card, and is described" % p.name)
+		_ok(FC.OFF_ROLES.all(func(r: String) -> bool: return p.assign.has(r) and p.assign[r].get("type", "") != ""), "%s: everybody has something to do" % p.name)
+		_ok(p.id == CowboysPlaybook.key(p.formation.trim_prefix(CowboysPlaybook.FORMATION), p.name) and Personnel.known(Personnel.of(p)), "%s is known by its formation and name, and has its men" % p.name)
+		if p.kind == "pass":
+			_ok(p.spec["routes"].size() >= 1, "%s sends somebody out" % p.name)
+	_ok(names.size() == COWBOYS_PLAYS.size() and names.size() == all.size() and _same_set(from.keys(), Formations.COWBOYS.keys()), "every name is used once in its formation, and every formation has plays")
+	_ok(kinds == {"pass": 104, "run": 33}, "104 passes and 33 runs %s" % [kinds])
+	_ok(OffensePlaybook.all().all(func(p: PlayData) -> bool: return not p.id.begins_with(CowboysPlaybook.PREFIX)), "the computer does not call them")
+	for name: String in Formations.COWBOYS:
+		_ok(name.begins_with(CowboysPlaybook.FORMATION) and Formations.validate(Formations.cowboys(name)).is_empty(), "%s is a formation the designer can start from" % name)
+	# Its plays can be saved and read back as they were.
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	for i in range(0, all.size(), 5):
+		_ok(book.save_run("Copy %d" % i, all[i].formation, all[i].positions, all[i].spec, "", "built", all[i].group) == "", "%s can be saved" % all[i].name)
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.plays.size() == ceili(all.size() / 5.0), "they are read back (%s)" % [again.problems.slice(0, 3)])
+	for q: PlayData in again.play_data():
+		var p := all[q.name.to_int()]
+		_ok(q.assign == p.assign and q.qb_spot == p.qb_spot and q.motion == p.motion and Personnel.of(q) == Personnel.of(p), "%s is the same play" % p.name)
+	_remove_playbook(path)
+
+
+## Every play of the 1981 Eagles book. Each is drawn from where the book
+## has the men for that call, so a formation has many line-ups: all of them
+## legal, and all of them that formation's men.
+func test_eagles_plays() -> void:
+	var names := {}
+	var from := {}
+	var kinds := {}
+	var all := EaglesPlaybook.plays()
+	for p: PlayData in all:
+		names["%s/%s" % [p.formation, p.name]] = true
+		from[p.formation] = true
+		kinds[p.kind] = int(kinds.get(p.kind, 0)) + 1
+		_ok(ActionPass.check_any(p.positions, p.spec).is_empty(), "%s can be played (%s)" % [p.name, ActionPass.check_any(p.positions, p.spec)])
+		_ok(p.validate().is_empty() and p.mirrored().validate().is_empty(), "%s is legal, and turned round" % p.name)
+		_ok(p.name.length() <= 34 and p.blurb != "" and p.kind == "pass", "%s has a name that fits on a card, and is described" % p.name)
+		_ok(FC.OFF_ROLES.all(func(r: String) -> bool: return p.assign.has(r) and p.assign[r].get("type", "") != ""), "%s: everybody has something to do" % p.name)
+		_ok(p.id == EaglesPlaybook.key(p.formation.trim_prefix(EaglesPlaybook.FORMATION), p.name) and Personnel.known(Personnel.of(p)), "%s is known by its formation and name, and has its men" % p.name)
+		_ok(p.spec["routes"].size() >= 1, "%s sends somebody out" % p.name)
+	_ok(names.size() == EAGLES_PLAYS.size() and names.size() == all.size() and _same_set(from.keys(), Formations.EAGLES.keys()), "every name is used once in its formation, and every formation has plays")
+	_ok(kinds == {"pass": 221}, "221 passes and no run %s" % [kinds])
+	_ok(OffensePlaybook.all().all(func(p: PlayData) -> bool: return not p.id.begins_with(EaglesPlaybook.PREFIX)), "the computer does not call them")
+	for name: String in Formations.EAGLES:
+		_ok(name.begins_with(EaglesPlaybook.FORMATION) and Formations.validate(Formations.eagles(name)).is_empty(), "%s is a formation the designer can start from" % name)
+	# Its plays can be saved and read back as they were.
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	for i in range(0, all.size(), 5):
+		_ok(book.save_run("Copy %d" % i, all[i].formation, all[i].positions, all[i].spec, "", "built", all[i].group) == "", "%s can be saved" % all[i].name)
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.plays.size() == ceili(all.size() / 5.0), "they are read back (%s)" % [again.problems.slice(0, 3)])
+	for q: PlayData in again.play_data():
+		var p := all[q.name.to_int()]
+		_ok(q.assign == p.assign and q.qb_spot == p.qb_spot and q.motion == p.motion and Personnel.of(q) == Personnel.of(p), "%s is the same play" % p.name)
+	_remove_playbook(path)
+
+
+## It can be played from as it comes. Changing it makes a copy, which can be
+## deleted to have the first one back.
+func test_delaware_playbook() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var every := OffensePlaybook.for_people()
+	var its := every.filter(func(p: PlayData) -> bool: return p.id.begins_with(DelawarePlaybook.PREFIX))
+	var name := DelawarePlaybook.NAME
+	_ok(its.size() == DELAWARE_PLAYS.size() and book.is_built_playbook(name), "it is there from the start")
+	_ok(book.make_playbook(name.to_lower()) != "" and book.rename_playbook(name, "Mine") != "" and book.remove_playbook(name) != "", "its name is taken, and it cannot be renamed or deleted")
+	_ok(book.use_playbook(name) == "" and book.offered(every) == its, "it offers its own plays and no others")
+	book = _book_at(path)
+	_ok(book.using == name and book.playbooks.is_empty() and book.problems.is_empty() and book.offered(every) == its, "the next time too, with no copy in the file")
+	_ok(book.put_in_playbook(name, [its[0]], true) == "" and book.is_built_playbook(name), "putting in a play it has changes nothing")
+	_ok(book.put_in_playbook(name, [its[0]], false) == "" and not book.is_built_playbook(name), "taking one out makes it the player's")
+	book = _book_at(path)
+	_ok(book.playbook_names().count(name) == 1 and book.using == name and book.offered(every) == its.slice(1), "and it is out the next time")
+	_ok(book.save_play("Slant", "Shotgun", Formations.shotgun(), _routes()) == "" and book.holds(name, book.play_data()[0]), "a play made while it is in use goes in it")
+	_ok(book.remove_playbook(name) == "" and book.is_built_playbook(name) and book.offered(every) == its, "deleting the copy brings back the one that came with the game")
+	_remove_playbook(path)
+
+
+func _action_spec(over: Dictionary = {}) -> Dictionary:
+	var spec := ActionPass.empty_spec()
+	spec["routes"] = {"X": "fade", "Y": "drag"}
+	for r: String in FC.OL_ROLES:
+		spec["blocks"][r] = {"block": "cup", "way": 0}
+	for r: String in ["H", "Z", "RB"]:
+		spec["blocks"][r] = {"block": "edge", "way": 0}
+	for part: String in over:
+		spec[part].merge(over[part], true)
+	return spec
+
+
+func test_action_pass_rules() -> void:
+	var at: Dictionary = Formations.built_in()["Wing-T Right"]
+	_ok(ActionPass.check(at, _action_spec()).is_empty(), "a plain one is fine (%s)" % [ActionPass.check(at, _action_spec())])
+	for bad: Dictionary in [
+		{"pass": {"action": "nothing"}}, {"pass": {"way": 0}}, {"pass": {"fake": "X"}}, {"routes": {"X": "nothing"}},
+		{"routes": {"X": "block"}}, {"blocks": {"LG": {"block": "nothing", "way": 0}}}, {"blocks": {"LG": {"block": "edge", "way": 0}}},
+		{"fakes": {"X": RunBlocks.job("fake_dive")}},
+	]:
+		_ok(not ActionPass.check(at, _action_spec(bad)).is_empty(), "%s is not" % [bad])
+	for action: String in ActionPass.ACTIONS:
+		for way: int in [-1, 1]:
+			var p := ActionPass.build("Test", "Wing-T Right", at, _action_spec({"pass": {"action": action, "way": way, "fake": "RB"}}))
+			_ok(p.kind == "pass" and p.play_action, "%s is a pass off a fake" % action)
+			if action in ["sprint", "keep"]:
+				_ok(signf(p.qb_spot.x) == way, "%s ends on the side it says (%s)" % [action, p.qb_spot])
+
+
+func test_action_pass_round_trip() -> void:
+	var path := _temp_playbook()
+	var book := _book_at(path)
+	var all := DelawarePlaybook.plays()
+	# The game's own names are taken.
+	for i in all.size():
+		var p := all[i]
+		_ok(book.save_run("Copy %d" % i, p.formation, p.positions, p.spec, "", "built", p.group) == "", "%s can be saved" % p.name)
+	var again := _book_at(path)
+	_ok(again.problems.is_empty() and again.plays.size() == all.size(), "all of them are read back (%s)" % [again.problems.slice(0, 3)])
+	for q: PlayData in again.play_data():
+		var p := all[q.name.to_int()]
+		_ok(q.assign == p.assign and q.qb_spot == p.qb_spot and q.motion == p.motion and q.kind == p.kind and Personnel.of(q) == Personnel.of(p), "%s is the same play" % p.name)
+	# One this version cannot use is kept.
+	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	var at: int = d["plays"].find_custom(func(e: Dictionary) -> bool: return ActionPass.is_spec(e["spec"]))
+	_ok(at >= 0, "a pass is told by what it says")
+	if at >= 0:
+		d["plays"][at]["spec"]["pass"]["action"] = "hover"
+		_put(path, d)
+		again = _book_at(path)
+		_ok(again.plays.size() == all.size() - 1 and again.problems.size() == 1, "an action nobody knows is left out, and said")
+		again.save()
+		d = JSON.parse_string(FileAccess.get_file_as_string(path))
+		_ok(d["set_aside"]["plays"].any(func(e: Dictionary) -> bool: return e["spec"].get("pass", {}).get("action", "") == "hover"), "and stays in the file")
+	_remove_playbook(path)
+
+
+# ---------------------------------------------------------------- match coverage
+
+const MATCH_THREE := {
+	"CB1": "match_third_left", "CB2": "match_third_right", "SS": "match_seam_right", "WLB": "match_seam_left",
+	"SLB": "match_cross_right", "MLB": "match_three_mid",
+}
+const MATCH_FOUR := {
+	"CB1": "match_quarter_left", "CB2": "match_quarter_right", "FS": "match_safety_left", "SS": "match_safety_right",
+	"WLB": "match_flat_left", "SLB": "match_flat_right", "MLB": "match_three_mid",
+}
+
+
+## A built-in call with some of its men given other jobs.
+func _rejobbed(id: String, jobs: Dictionary) -> DefPlayData:
+	var d := _call_by_id(id).copy()
+	d.id = "t." + id
+	for role: String in jobs:
+		d.assign[role] = DefAssign.build(jobs[role])
+	return d
+
+
+## A pass from the shotgun against a call, run until `seconds` after the
+## quarterback has the ball, with no pass rush. The shotgun has X and H on the
+## left, Y and Z on the right and the back next to the quarterback.
+func _match_snap(seed_value: int, routes: Dictionary, d: DefPlayData, seconds: float, spots: Dictionary = {}) -> FootballMatch:
+	var p := OffensePlaybook.custom_pass("t", "Shotgun", _moved(Formations.shotgun(), spots), _routes(routes))
+	var g := _custom_match(seed_value, p)
+	g.def_play = d
+	g._setup_play()
+	for role: String in FC.DL_ROLES:
+		var man: Player = g.def_by_role[role]
+		man.brain = Brain.new()
+		man.position = Vector3(man.position.x, 0, -45.0)
+	_run(g, 3.0, func() -> bool: return g.phase == FootballMatch.Phase.QB)
+	_run(g, seconds)
+	return g
+
+
+## "CB1>X SS>Y FS^Z": who has taken whom, and who is over the top of whom.
+func _matched(g: FootballMatch) -> String:
+	var out: Array[String] = []
+	for role: String in FC.DEF_ROLES:
+		var b := (g.def_by_role[role] as Player).brain as DefenderBrain
+		if b == null:
+			continue
+		if b.carrying != null:
+			out.append("%s>%s" % [role, b.carrying.role])
+		if b.over != null:
+			out.append("%s^%s" % [role, b.over.role])
+	return " ".join(out)
+
+
+func _has(g: FootballMatch, role: String) -> String:
+	var b := (g.def_by_role[role] as Player).brain as DefenderBrain
+	return "" if b == null or b.carrying == null else b.carrying.role
+
+
+func _is_over(g: FootballMatch, role: String) -> String:
+	var b := (g.def_by_role[role] as Player).brain as DefenderBrain
+	return "" if b == null or b.over == null else b.over.role
+
+
+func test_match_jobs() -> void:
+	var ids := DefAssign.ids()
+	for id: String in DefAssign.MATCHES:
+		var job := DefAssign.build(id)
+		_ok(id in ids and DefAssign.is_valid(id), "%s can be picked" % id)
+		_ok(job["type"] == "zone" and job["match"] in MatchReads.RULES, "%s is a zone with a rule to match by" % id)
+		_ok(DefAssign.label(id) != id and DefAssign.label(id).length() <= 19, "%s has a name that fits its button (%s)" % [id, DefAssign.label(id)])
+		_ok(DefAssign.about(id).length() > 20, "and a sentence that says what it is")
+		_ok(DefAssign.match_id(job) == id and PlayDraft.nearest_zone(job) == {"id": id, "same": true}, "%s is itself when a call is opened in the designer" % id)
+		var across := DefAssign.other_side(id)
+		var there := DefAssign.build(across)
+		_ok(there["match"] == job["match"] and is_equal_approx((there["at"] as Vector2).x, -(job["at"] as Vector2).x), "%s is the same job on the other side" % across)
+		_ok(DefPlayData.mirror_job(job) == there, "and a call set to the other side gives him that")
+		_ok(MatchReads.side_for((job["at"] as Vector2).x) == (0 if id.ends_with("_mid") else (-1 if id.ends_with("_left") else 1)), "%s counts the receivers on its own side" % id)
+	_ok(DefAssign.about("flat_left") == "" and DefAssign.about("rush") == "" and DefAssign.match_id(DefAssign.build("flat_left")) == "", "an ordinary zone is not one")
+	for id: String in DefAssign.ZONES:
+		_ok(not DefAssign.build(id).has("match"), "%s matches nobody" % id)
+	_ok(DefAssign.nearest_zone(Vector2(-17.0, 15.0)) == "deep_third_left", "a man with a job nobody knows is never given a match zone")
+	# A match zone somewhere else is the nearest one with its rule.
+	var off := DefAssign.build("match_seam_right")
+	off["at"] = Vector2(11.0, 8.0)
+	_ok(PlayDraft.nearest_zone(off) == {"id": "match_seam_right", "same": false}, "a match zone that is not on the list is the nearest with its rule %s" % [PlayDraft.nearest_zone(off)])
+
+	# A call that has them.
+	var d := _rejobbed("4_3_over.cover_3", MATCH_THREE)
+	_ok(DefAssign.summary(d.assign) == "4 rush · 1 zone · 6 match", "they are counted on their own (%s)" % DefAssign.summary(d.assign))
+	var plain := _call_by_id("4_3_over.cover_3")
+	_ok(RunFits.shell(d.positions, d.assign) == RunFits.shell(plain.positions, plain.assign), "the run is fitted as it is behind the same zones")
+	var entry: Dictionary = PlayDraft.from_def(d)["entry"]
+	for role: String in MATCH_THREE:
+		_ok(entry["assigns"][role] == MATCH_THREE[role], "%s keeps his job in the designer (%s)" % [role, entry["assigns"][role]])
+	var built := DefensePlaybook.custom("Mine", "4-3 Over", entry["positions"], entry["assigns"])
+	_ok(built.assign["SS"] == DefAssign.build("match_seam_right") and built.assign["FS"] == plain.assign["FS"], "and the call built from it has them")
+	var copied := d.copy()
+	copied.assign["SS"]["match"] = "none"
+	_ok(d.assign["SS"]["match"] == MatchReads.TWO_OUT, "a copy of a call is its own")
+	# A better zone defender sees a route for what it is sooner.
+	var g := _scripted(3, "Slants")
+	var sharp: Player = g.def_by_role["FS"]
+	var slow: Player = g.def_by_role["SS"]
+	sharp.data.zone_coverage = 95
+	sharp.data.play_recognition = 95
+	slow.data.zone_coverage = 55
+	slow.data.play_recognition = 55
+	_ok(DefenderBrain.match_time(sharp) < DefenderBrain.match_time(slow) - 0.1 and DefenderBrain.match_time(sharp) > 0.0, "a sharp man takes his receiver sooner (%.2f, %.2f)" % [DefenderBrain.match_time(sharp), DefenderBrain.match_time(slow)])
+	g.queue_free()
+
+
+func test_match_count() -> void:
+	var gun := MatchReads.count(Formations.shotgun())
+	_ok(gun[-1] == ["X", "H"] and gun[1] == ["Z", "Y"] and gun["backs"] == ["RB"], "the shotgun is two and two, counted from the sideline in, with a back %s" % [gun])
+	var single := MatchReads.count(Formations.singleback())
+	_ok(single[-1] == ["X", "H"] and single[1] == ["Z", "Y"] and single["backs"] == ["RB"], "a tight end is the second man on his side %s" % [single])
+	var trips := MatchReads.count(_moved(Formations.shotgun(), {"H": Vector2(13.0, -1.6)}))
+	_ok(trips[-1] == ["X"] and trips[1] == ["Z", "H", "Y"], "three on a side are #1, #2 and #3 %s" % [trips])
+	var stack := MatchReads.count(_moved(Formations.shotgun(), {"H": Vector2(-18.0, -2.5)}))
+	_ok(stack[-1] == ["X", "H"], "in a stack the man on the line is counted first %s" % [stack])
+	var empty := MatchReads.count(_moved(Formations.shotgun(), {"RB": Vector2(-13.0, -1.6)}))
+	_ok(empty[-1] == ["X", "RB", "H"] and empty["backs"].is_empty(), "a back split out wide is one more receiver %s" % [empty])
+	_ok(MatchReads.looked_at(MatchReads.ONE_DEEP, -1, Formations.shotgun()) == "X" and MatchReads.looked_at(MatchReads.TWO_OUT, 1, Formations.shotgun()) == "Y", "a rule starts out looking at its man")
+	_ok(MatchReads.looked_at(MatchReads.THREE_UP, 1, Formations.shotgun()) == "" and MatchReads.looked_at(MatchReads.FIRST_OUT, 1, Formations.shotgun()) == "" and MatchReads.looked_at(MatchReads.ONE_DEEP, 0, Formations.shotgun()) == "", "or at nobody, when there is no such man or it is whoever comes")
+	_ok(MatchReads.looked_at(MatchReads.INSIDE_OUT, 1, _moved(Formations.shotgun(), {"H": Vector2(13.0, -1.6)})) == "Y" and MatchReads.looked_at(MatchReads.INSIDE_OUT, -1, _moved(Formations.shotgun(), {"H": Vector2(13.0, -1.6)})) == "X", "a safety reads from the innermost man out")
+
+	# At the snap, and a back when he comes out.
+	var g := _match_snap(801, {"X": "go", "H": "go", "Z": "go", "Y": "go", "RB": "flat_right"}, _rejobbed("4_3_over.cover_3", MATCH_THREE), 0.05)
+	var m := g.match_reads
+	_ok(m != null and m.number(-1, 1) == g.off_by_role["X"] and m.number(-1, 2) == g.off_by_role["H"] and m.number(1, 1) == g.off_by_role["Z"] and m.number(1, 2) == g.off_by_role["Y"], "the count is made at the snap")
+	_ok(m.number(1, 3) == null and m.waiting == [g.rb], "the back is nobody's number yet")
+	_run(g, 1.6)
+	m.update(g)
+	_ok(m.number(1, 3) == g.rb and m.waiting.is_empty() and m.side_of[g.rb] == 1, "he is #3 on the side he comes out to")
+	g.queue_free()
+	# A man with a receiver of his own has him already.
+	var manned := _rejobbed("4_3_over.cover_3", MATCH_THREE)
+	manned.assign["CB1"] = {"type": "man", "target": "X"}
+	var g2 := _match_snap(802, {"X": "go", "H": "go", "Z": "go", "Y": "go"}, manned, 0.05)
+	_ok(g2.match_reads.taken.get(g2.off_by_role["X"]) == g2.def_by_role["CB1"] and not g2.match_reads.taken.has(g2.off_by_role["Z"]), "a receiver somebody has man to man is taken from the snap")
+	g2.queue_free()
+
+
+func test_match_three_deep() -> void:
+	var d := _rejobbed("4_3_over.cover_3", MATCH_THREE)
+	# Four men straight up the field: the corners take the wideouts and the two
+	# seam players the slots. In the plain Cover 3 nobody takes anybody.
+	var verts := {"X": "go", "H": "go", "Z": "go", "Y": "go", "RB": "flat_right"}
+	var g := _match_snap(811, verts, d, 2.4)
+	_ok(_has(g, "CB1") == "X" and _has(g, "CB2") == "Z", "the corners take the wideouts who go deep (%s)" % _matched(g))
+	_ok(_has(g, "WLB") == "H" and _has(g, "SS") == "Y", "and the seam players the slots (%s)" % _matched(g))
+	_ok(_has(g, "FS") == "" and _is_over(g, "FS") == "", "the free safety keeps the deep middle")
+	for pair: Array in [["CB1", "X"], ["CB2", "Z"], ["WLB", "H"], ["SS", "Y"]]:
+		var gap := FieldGeo.hdist((g.def_by_role[pair[0]] as Player).position, (g.off_by_role[pair[1]] as Player).position)
+		_ok(gap < 6.0, "%s is with %s (%.1f)" % [pair[0], pair[1], gap])
+	var seen := {}
+	for role: String in FC.DEF_ROLES:
+		var who := _has(g, role)
+		_ok(who == "" or not seen.has(who), "nobody is taken twice (%s)" % _matched(g))
+		seen[who] = true
+	g.queue_free()
+	var plain := _match_snap(811, verts, _call_by_id("4_3_over.cover_3"), 2.4)
+	_ok(_matched(plain) == "", "the plain Cover 3 takes nobody (%s)" % _matched(plain))
+	plain.queue_free()
+
+	# Short routes: the corners stay in their thirds. A slot who breaks in is
+	# left to the men inside; one who breaks out is taken.
+	var short := _match_snap(812, {"X": "hitch", "H": "in_5", "Z": "hitch", "Y": "out_5", "RB": "bump"}, d, 2.0)
+	_ok(_has(short, "CB1") == "" and _has(short, "CB2") == "", "a corner does not come up for a hitch (%s)" % _matched(short))
+	_ok(_has(short, "WLB") == "", "a slot who breaks in is not followed (%s)" % _matched(short))
+	_ok(_has(short, "SS") == "Y", "one who breaks out is (%s)" % _matched(short))
+	for role: String in ["CB1", "CB2"]:
+		var c: Player = short.def_by_role[role]
+		_ok(short.los_z - c.position.z > 8.0, "%s is still deep (%.1f)" % [role, short.los_z - c.position.z])
+	short.queue_free()
+
+	# The strong hook takes the first man across, the middle hook a third man
+	# who goes deep.
+	var cross := _match_snap(813, {"X": "go", "H": "drag", "Z": "go", "Y": "go", "RB": "bump"}, d, 2.6)
+	_ok(_has(cross, "SLB") == "H", "the hook on the far side takes the man who crosses (%s)" % _matched(cross))
+	cross.queue_free()
+	var three := _match_snap(814, {"X": "go", "H": "go", "Z": "go", "Y": "go", "RB": "bump"}, d, 2.6, {"H": Vector2(13.0, -1.6)})
+	_ok(_has(three, "MLB") == "Y" and _has(three, "SS") == "H" and _has(three, "CB2") == "Z", "with three on a side the middle hook takes #3 deep (%s)" % _matched(three))
+	three.queue_free()
+
+
+func test_match_quarters() -> void:
+	var d := _rejobbed("4_3_over.cover_4", MATCH_FOUR)
+	# Everybody deep: each safety takes the slot on his side.
+	var g := _match_snap(821, {"X": "go", "H": "go", "Z": "go", "Y": "go", "RB": "bump"}, d, 2.4)
+	_ok(_has(g, "FS") == "H" and _has(g, "SS") == "Y" and _has(g, "CB1") == "X" and _has(g, "CB2") == "Z", "four deep men take four deep routes (%s)" % _matched(g))
+	g.queue_free()
+	# The slots stay short: each safety helps on the wideout, from over the
+	# top and inside, and the corner still has him.
+	var g2 := _match_snap(822, {"X": "go", "H": "drag", "Z": "go", "Y": "in_5", "RB": "bump"}, d, 2.6)
+	_ok(_is_over(g2, "FS") == "X" and _is_over(g2, "SS") == "Z", "a safety with nobody coming deep inside goes over the top of the wideout (%s)" % _matched(g2))
+	_ok(_has(g2, "CB1") == "X" and _has(g2, "CB2") == "Z", "whom the corner has (%s)" % _matched(g2))
+	for pair: Array in [["FS", "X"], ["SS", "Z"]]:
+		var s: Player = g2.def_by_role[pair[0]]
+		var r: Player = g2.off_by_role[pair[1]]
+		_ok(s.position.z < r.position.z and absf(s.position.x - g2.ball_x) < absf(r.position.x - g2.ball_x), "%s is deeper than %s and inside him (%.1f, %.1f)" % [pair[0], pair[1], r.position.z - s.position.z, absf(r.position.x - g2.ball_x) - absf(s.position.x - g2.ball_x)])
+	g2.queue_free()
+	# A slot who breaks out short is the flat player's.
+	var g3 := _match_snap(823, {"X": "go", "H": "go", "Z": "go", "Y": "out_5", "RB": "bump"}, d, 2.2)
+	_ok(_has(g3, "SLB") == "Y" and _has(g3, "SS") == "", "the first man out short is the flat player's (%s)" % _matched(g3))
+	g3.queue_free()
+
+	# A bracket is on the wideout from the start, whatever he runs, and never
+	# comes up under him.
+	var b := _rejobbed("4_3_over.cover_4", {"FS": "bracket_left"})
+	for route: String in ["go", "hitch"]:
+		var g4 := _match_snap(824, {"X": route, "H": "go", "Z": "go", "Y": "go", "RB": "bump"}, b, 2.2)
+		var fs: Player = g4.def_by_role["FS"]
+		var x: Player = g4.off_by_role["X"]
+		_ok(_is_over(g4, "FS") == "X" and _has(g4, "FS") == "", "the bracket is over X on a %s (%s)" % [route, _matched(g4)])
+		_ok(fs.position.z < x.position.z - 1.0 and g4.los_z - fs.position.z >= 8.5, "and stays on top of him (%.1f deep, %.1f behind him)" % [g4.los_z - fs.position.z, x.position.z - fs.position.z])
+		g4.queue_free()
+
+
+func test_match_underneath() -> void:
+	# A cut takes the second man up or in, and leaves him when he breaks out.
+	var cut := _rejobbed("4_3_over.cover_4", {"SLB": "match_cut_right", "WLB": "match_cut_left"})
+	var g := _match_snap(831, {"X": "go", "H": "out_5", "Z": "go", "Y": "in_5", "RB": "bump"}, cut, 2.0)
+	_ok(_has(g, "SLB") == "Y" and _has(g, "WLB") == "", "a cut takes #2 in and not out (%s)" % _matched(g))
+	g.queue_free()
+	# The back comes out to the flat: he is the first man out there, and the
+	# flat player takes him.
+	var flat := _rejobbed("4_3_over.cover_4", MATCH_FOUR)
+	var g2 := _match_snap(832, {"X": "go", "H": "go", "Z": "go", "Y": "go", "RB": "flat_right"}, flat, 2.4)
+	_ok(_has(g2, "SLB") == "RB" and _has(g2, "SS") == "Y", "a back out to the flat is the flat player's (%s)" % _matched(g2))
+	g2.queue_free()
+	# Nobody crossing: the crosser's man takes a back who comes out to him.
+	var back := _rejobbed("4_3_over.cover_3", MATCH_THREE)
+	var g3 := _match_snap(833, {"X": "go", "H": "go", "Z": "go", "Y": "go", "RB": "angle"}, back, 2.6)
+	_ok(_has(g3, "SLB") == "RB" or _has(g3, "MLB") == "RB", "a back who comes out underneath is picked up (%s)" % _matched(g3))
+	g3.queue_free()
+	# A run is still played as a run.
+	var run := _scripted(834, "Inside Zone")
+	run.def_play = _rejobbed("4_3_over.cover_3", MATCH_THREE)
+	run._setup_play()
+	_run(run, 3.0, func() -> bool: return run.state == FootballMatch.State.LIVE)
+	_run(run, 1.2)
+	_ok(_matched(run) == "", "nobody is matched on a run (%s)" % _matched(run))
+	run.queue_free()

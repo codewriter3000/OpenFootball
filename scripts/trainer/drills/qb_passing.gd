@@ -3,9 +3,13 @@ extends Drill
 ## Throwing: two receivers against two defenders. One of the receivers is
 ## always the one to throw to, and nobody says which: wide open for a Rookie,
 ## poorly covered for a Starter, and well covered with a small window for an
-## All-Pro. What is scored is whether the ball went to him, how near him, which
+## All-Pro. An All-Pro Runner-Up has the All-Pro's defenders, and is shown who
+## it is. What is scored is whether the ball went to him, how near him, which
 ## pass was thrown, and whether it was put high, low or at his chest.
 
+## A level only this drill has. It comes just before All-Pro, and being past the
+## end of every list below it is played with the last of each, All-Pro's.
+const RUNNER_UP := 3
 const BANDS := ["SHORT", "MEDIUM", "DEEP"]       # how far down the field the open man's route goes
 const ROUTES := [["slant", "hitch", "out_5", "drag"], ["curl", "in_10", "out_10", "comeback"], ["go", "skinny_post", "fat_post", "corner"]]
 const TURNS_BACK := ["curl", "comeback"]  # nobody can stay on a man who runs one: not for the covered one
@@ -42,11 +46,19 @@ var _place := {}             # where a pass to the target ought to be put, as it
 func _init() -> void:
 	id = "qb_passing"
 	title = "QB passing"
-	about = "Two receivers against two defenders. One of the receivers is always the one to throw to, a different one from rep to rep: find him and hit him with the right pass, a bullet through a small window, a touch pass over a man, a lob to run under. Any of them can be put high or low. At Rookie he is wide open. At Starter he is covered, but poorly. At All-Pro he is covered well, and there is only a small window to put it in."
+	about = "Two receivers against two defenders. One of the receivers is always the one to throw to, a different one from rep to rep: find him and hit him with the right pass, a bullet through a small window, a touch pass over a man, a lob to run under. Any of them can be put high or low. At Rookie he is wide open. At Starter he is covered, but poorly. At All-Pro he is covered well, and there is only a small window to put it in. All-Pro Runner-Up is the same, with a ring on the grass under the receiver who has the window."
 	reps = 9
 	variants = [{"id": "passer", "name": "Quarterback", "defense": false,
 		"goal": "One of the two has the better of his man as he makes his break. Watch the defenders. If the man on him is in front, between you and him, throw it high, over his hands. If the man is behind him, throw it low, where only your receiver can get it.",
 		"controls": [["Before the snap: see the routes (hold)", "routes"], ["Snap", "snap"], ["Throw", "throw"], ["  tap", "tap"], ["  press", "press"], ["  hold", "hold"], ["High pass (hold as you throw)", "pass_high"], ["Low pass (hold as you throw)", "pass_low"], ["Step in the pocket", "pocket_step"], ["Move", "move"]]}]
+
+
+func levels() -> Array[int]:
+	return [0, 1, RUNNER_UP, 2]
+
+
+func level_name(of: int = level) -> String:
+	return "All-Pro Runner-Up" if of == RUNNER_UP else super(of)
 
 
 func has_routes() -> bool:
@@ -281,7 +293,15 @@ func averages() -> Array:
 
 
 func call_out(g: DrillMatch) -> String:
-	return by_level(["FIND THE OPEN MAN", "FIND THE OPEN MAN", "FIND THE WINDOW"]) if g.state == FootballMatch.State.PRE_SNAP else ""
+	return by_level(["FIND THE OPEN MAN", "FIND THE OPEN MAN", "FIND THE WINDOW", "HIT THE WINDOW"]) if g.state == FootballMatch.State.PRE_SNAP else ""
+
+
+## A Runner-Up is shown who has the window, from the snap until he throws. When
+## to throw it, and which pass, is still for him to see.
+func props(g: DrillMatch) -> Array[Dictionary]:
+	if level == RUNNER_UP and g.state == FootballMatch.State.LIVE and g.phase == FootballMatch.Phase.QB:
+		return [{"kind": "ring", "at": (g.receivers[target] as Player).position, "wide": 1.5, "thick": 0.4}]
+	return []
 
 
 func view(g: DrillMatch) -> Dictionary:

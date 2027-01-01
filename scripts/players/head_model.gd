@@ -7,6 +7,25 @@ extends Node3D
 ##
 ## The middle of the head is the origin and he faces -Z.
 
+const Haircuts := preload("res://scripts/players/haircuts.gd")
+
+## Loose hair that hangs. In cm: `round` is how far to each side it goes from
+## the back in radians, `low` and `high` where the tiers start, `drop` and
+## `grow` how far below the nape it reaches, `sides` how much of that the sides
+## have, `layers` how much shorter the top tier is, `stand` how far it stands
+## off the head, `flick` how far the ends turn out, `curl` how wavy it is.
+const HANGS := {
+	"long": {"tiers": 6, "count": 26, "round": 1.36, "low": -3.5, "high": 9.0, "drop": 11.0, "grow": 18.0, "sides": 0.92, "layers": 2.0, "stand": 0.9, "flick": 0.0,
+		"curl": 0.15},
+	"shoulder length": {"tiers": 6, "count": 26, "round": 1.36, "low": -3.5, "high": 9.0, "drop": 7.5, "grow": 8.0, "sides": 0.85, "layers": 1.5, "stand": 1.1,
+		"flick": 0.9, "curl": 0.15},
+	"mullet": {"tiers": 6, "count": 17, "round": 1.02, "low": -4.0, "high": 8.0, "drop": 7.5, "grow": 11.0, "sides": 0.65, "layers": 2.5, "stand": 1.1, "flick": 1.2,
+		"curl": 0.25},
+	"curly mullet": {"tiers": 6, "count": 18, "round": 1.0, "low": -4.0, "high": 5.0, "drop": 7.0, "grow": 9.0, "sides": 0.7, "layers": 2.5, "stand": 2.0, "flick": 0.8,
+		"curl": 0.95},
+	"shag": {"tiers": 6, "count": 22, "round": 1.36, "low": -4.0, "high": 8.5, "drop": 1.0, "grow": 6.0, "sides": 0.6, "layers": 4.0, "stand": 1.4, "flick": 1.6,
+		"curl": 0.2},
+}
 const CM := 1.0 / 91.44
 const JAW := 0.78           # JAW in head.gdshaderinc
 ## Out to where each version of the head is drawn, in yards.
@@ -93,6 +112,7 @@ func wear(p_look: PlayerLook, team_colour: Color = Color.WHITE, which: int = 0) 
 		dials.append(look.part(id))
 	for m: ShaderMaterial in [_skin, _hair, _beard, _tails]:
 		m.set_shader_parameter("dial", dials)
+		m.set_shader_parameter("cut", Haircuts.dials(look.choice("hair_style")))
 		m.set_shader_parameter("hair_style", look.pick("hair_style"))
 		m.set_shader_parameter("beard_style", look.pick("beard_style"))
 	for id: String in ["skin_colour", "eye_colour", "brow_colour", "lip_colour", "beard_colour", "hair_colour", "ink_colour"]:
@@ -127,7 +147,7 @@ func show_hair(bare: bool) -> void:
 		_hair_far.visible = hair
 		_beard_far.visible = beard
 	# A bun is under the helmet; the rest hangs out of the back of it.
-	_tail.visible = _tail.mesh != null and (bare or style != "bun")
+	_tail.visible = _tail.mesh != null and (bare or not style in ["bun", "man bun"])
 	_skin.set_shader_parameter("bare_headed", bare)
 	_skin.set_shader_parameter("band", bare and look.choice("headband") != "none")
 
@@ -277,7 +297,7 @@ static func shell_mesh(cols: int, rows: int, layers: int, beard: bool) -> ArrayM
 
 ## What hangs: locs, braids, long hair, a tail or a bun. In yards.
 static func tail_mesh(style: String, length: int) -> ArrayMesh:
-	if not style in ["locs", "braids", "long", "ponytail", "bun"]:
+	if not (HANGS.has(style) or style in ["locs", "braids", "ponytail", "bun", "man bun"]):
 		return null
 	var key := "tail %s %d" % [style, length / 10]
 	if _meshes.has(key):
@@ -287,26 +307,38 @@ static func tail_mesh(style: String, length: int) -> ArrayMesh:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 41
-	if style == "bun":
-		for k in 5:
+	if HANGS.has(style):
+		_hang(st, rng, HANGS[style], long)
+	elif style == "bun" or style == "man bun":
+		var small := 1.0 if style == "bun" else 0.78
+		var heart := Vector3(0, 3.0, -11.0) if style == "bun" else Vector3(0, 9.6, -8.6)
+		var back := Vector3(0, 0, -1) if style == "bun" else Vector3(0, 0.62, -0.78)
+		var up := Vector3(1, 0, 0).cross(back)
+		for k in 6:
+			# Wound round and round, each turn smaller and further out.
 			var path: Array[Vector3] = []
-			for i in 13:
-				var a := TAU * i / 12.0 + k * 1.3
-				path.append(Vector3(cos(a) * 2.1, 3.0 + sin(a) * 2.1 + k * 0.3, -11.6 - 0.35 * k + sin(a * 2.0) * 0.4))
-			_lock(st, path, 1.25, 1.25, 10, k * 0.17)
+			for i in 15:
+				var a := TAU * i / 14.0 + k * 1.3
+				var r := 2.2 * cos(k * 0.27) * small
+				path.append(heart + (Vector3(1, 0, 0) * cos(a) + up * sin(a)) * r + back * (2.1 * sin(k * 0.27) + sin(a * 2.0) * 0.2) * small)
+			_lock(st, path, 1.15 * small, 1.15 * small, 10, 0.09 + k * 0.15)
 	elif style == "ponytail":
-		for k in 16:
-			var a := TAU * k / 16.0
-			var off := Vector3(cos(a), sin(a) * 0.8, 0) * (1.1 if k % 2 == 0 else 0.6)
-			var path: Array[Vector3] = [Vector3(0, 3.6, -9.2), Vector3(0, 3.9, -11.0) + off * 0.5]
-			var drop := (9.0 + 20.0 * long) * rng.randf_range(0.88, 1.05)
+		var drop := 9.0 + 20.0 * long
+		# The band, then the hair falling away from it all round.
+		for k in 30:
+			var a := TAU * k / 30.0 + rng.randf_range(-0.1, 0.1)
+			var out := Vector3(cos(a), sin(a), 0)
+			var full := rng.randf_range(0.35, 1.0)
+			var fall := drop * rng.randf_range(0.72, 1.04)
+			var path: Array[Vector3] = [Vector3(0, 4.6, -8.2) + out * 0.5, Vector3(0, 5.0, -10.4) + out * 0.7]
 			for i in 7:
 				var t := (i + 1) / 7.0
-				path.append(Vector3(0, 3.6 - drop * t, -12.2 - 1.2 * sin(t * PI * 0.8)) + off * (1.3 - 0.7 * t))
-			_lock(st, path, 0.75, 0.2, 7, rng.randf())
+				var wide := full * (0.9 + 1.3 * sin(minf(t * 1.5, 1.0) * PI * 0.5) - 1.3 * t * t)
+				path.append(_draped(Vector3(0, 5.0 - fall * t, -11.2 - 1.6 * sin(minf(t * 2.2, 1.0) * PI * 0.5) + 1.8 * t) + Vector3(out.x, 0, out.y) * wide))
+			_ribbon(st, path, Vector3(out.x, 0, out.y), 1.5, 0.9, rng.randf(), 0.0)
 	else:
-		var count: int = {"locs": 34, "braids": 46, "long": 90}[style]
-		var thick: float = {"locs": 0.52, "braids": 0.36, "long": 0.62}[style]
+		var count: int = {"locs": 34, "braids": 46}[style]
+		var thick: float = {"locs": 0.52, "braids": 0.36}[style]
 		for k in count:
 			var t := (k + 0.5) / count * 2.0 - 1.0
 			# From behind one ear round the back to the other.
@@ -322,10 +354,82 @@ static func tail_mesh(style: String, length: int) -> ArrayMesh:
 				var low := y - drop * s
 				# In at the neck, then out over the shoulders.
 				var wide := lerpf(1.10, 0.92, smoothstep(0.0, 0.5, s)) + 0.30 * smoothstep(-10.0, -19.0, low)
-				path.append(Vector3(from.x * wide, low, from.z * wide - 0.8 * s) + sway * s)
-			_lock(st, path, thick * rng.randf_range(0.85, 1.15), thick * (0.75 if style != "long" else 0.3), 6, rng.randf())
+				path.append(_draped(Vector3(from.x * wide, low, from.z * wide - 0.8 * s) + sway * s))
+			_lock(st, path, thick * rng.randf_range(0.85, 1.15), thick * 0.75, 6, rng.randf())
 	_meshes[key] = st.commit()
 	return _meshes[key]
+
+
+## Hair below the collar lies on his back, which FigureMesh._torso shapes, and
+## not inside his shirt.
+static func _draped(p: Vector3) -> Vector3:
+	var down := clampf((-13.5 - p.y) / 11.5, 0.0, 1.0)
+	var back := lerpf(9.9, 17.8, 1.0 - (1.0 - down) * (1.0 - down))
+	return Vector3(p.x, p.y, lerpf(p.z, minf(p.z, -back + 0.12 * (p.z + 9.0)), smoothstep(-10.0, -15.0, p.y)))
+
+
+## Loose hair, in tiers of ribbons that lap over one another like tiles, the
+## lowest tier underneath.
+static func _hang(st: SurfaceTool, rng: RandomNumberGenerator, how: Dictionary, long: float) -> void:
+	var tiers: int = how["tiers"]
+	for tier in tiers:
+		var high := float(tier) / (tiers - 1)
+		var count: int = how["count"]
+		for k in count:
+			var t := (k + 0.5 + 0.5 * (tier % 2)) / count * 2.0 - 1.0
+			var a: float = PI + t * how["round"] + rng.randf_range(-0.05, 0.05)
+			var out := Vector3(sin(a), 0, cos(a))
+			var y: float = lerpf(how["low"], how["high"], high) + rng.randf_range(-1.8, 1.8)
+			# The ends all come to about one height, the sides shorter than the back.
+			var bottom: float = -5.0 - (how["drop"] + how["grow"] * long) * lerpf(1.0, how["sides"], absf(t)) * rng.randf_range(0.84, 1.06)
+			bottom += how["layers"] * high
+			var off := 0.35 + 0.55 * high + rng.randf_range(-0.15, 0.15)
+			var sway := rng.randf_range(-0.7, 0.7)
+			var turn := rng.randf_range(0.0, TAU)
+			var path: Array[Vector3] = []
+			for i in 11:
+				var s := i / 10.0
+				var at := lerpf(y, bottom, s)
+				# Down the back of the head, in at the neck, out over the shoulders.
+				var dome := sqrt(maxf(1.0 - pow(maxf(at - 3.0, 0.0) / 9.5, 2.7), 0.05))
+				var wide := lerpf(7.7, 6.5, smoothstep(0.5, -8.0, at)) * dome + 2.6 * smoothstep(-11.0, -19.0, at)
+				var deep := lerpf(9.4, 7.8, smoothstep(0.5, -8.0, at)) * dome + 2.4 * smoothstep(-11.0, -19.0, at)
+				var stand: float = lerpf(-0.6, off + how["stand"], smoothstep(0.0, 0.32, s)) + how["flick"] * s * s * s
+				var curl: float = how["curl"] * smoothstep(0.1, 0.4, s)
+				var p := Vector3(out.x * (wide + stand), at, out.z * (deep + stand) - 0.6)
+				p += out * cos(turn + at * 1.5) * curl * 0.6 + Vector3(out.z, 0, -out.x) * (sin(turn + at * 1.5) * curl + sway * s)
+				path.append(_draped(p))
+			_ribbon(st, path, out, 2.3, 1.5, rng.randf(), 0.35)
+
+
+## A flat lock of loose hair, bowed a little across; locks.gdshader cuts the
+## hairs out of it.
+static func _ribbon(st: SurfaceTool, path: Array[Vector3], out: Vector3, w0: float, w1: float, which: float, bow: float) -> void:
+	var base: int = st.get_meta("count", 0)
+	var gone := 0.0
+	for j in path.size():
+		var along := (path[mini(j + 1, path.size() - 1)] - path[maxi(j - 1, 0)]).normalized()
+		var side := along.cross(out).normalized()
+		var n := side.cross(along).normalized()
+		var t := float(j) / (path.size() - 1)
+		var w := lerpf(w0, w1, t)
+		if j > 0:
+			gone += path[j].distance_to(path[j - 1])
+		for i in 3:
+			var u := float(i - 1)
+			var p := path[j] + side * u * w * 0.5 - n * absf(u) * bow
+			var m := (n + side * u * 0.45).normalized()
+			st.set_color(Color(t, which, 1, i * 0.5))
+			st.set_normal(Vector3(m.x, m.y, -m.z))
+			st.set_uv(Vector2(u * w * 0.5, gone))
+			st.add_vertex(Vector3(p.x, p.y, -p.z) * CM)
+	for j in path.size() - 1:
+		for i in 2:
+			var a := base + j * 3 + i
+			var b := a + 3
+			for k: int in [a, b, a + 1, a + 1, b, b + 1]:
+				st.add_index(k)
+	st.set_meta("count", base + path.size() * 3)
 
 
 static func _lock(st: SurfaceTool, path: Array[Vector3], r0: float, r1: float, seg: int, which: float) -> void:

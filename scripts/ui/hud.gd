@@ -106,6 +106,7 @@ func _ready() -> void:
 
 	_pause = PauseMenu.new()
 	_pause.game = game
+	_pause.book = book
 	_pause.full_game = game.rules != null
 	_pause.franchise = not game.replay
 	_pause.online = online != null
@@ -259,7 +260,9 @@ func _build_scorebug(root: Control) -> void:
 	hb.add_child(_session)
 
 	if game.rules == null:
-		hb.add_child(_label("vs %s" % game.def_team.full_name(), 15, SOFT))
+		# In practice on defense the player is the other team.
+		var theirs := game.is_human(game.def_input) and not game.is_human(game.input)
+		hb.add_child(_label("Your defense: %s" % game.def_team.full_name() if theirs else "vs %s" % game.def_team.full_name(), 15, SOFT))
 
 
 func _build_banner(root: Control) -> void:
@@ -561,7 +564,8 @@ func _process(dt: float) -> void:
 		_session.text = ""
 	else:
 		_drive.text = "Drive: %d plays, %d yds" % [d.plays, int(floor(d.yards_gained() + 0.5))]
-		_session.text = "Touchdowns: %d of %d drives" % [game.session["touchdowns"], game.session["drives"]]
+		var given := game.is_human(game.def_input) and not game.is_human(game.input)
+		_session.text = "%s: %d of %d drives" % ["Touchdowns given up" if given else "Touchdowns", game.session["touchdowns"], game.session["drives"]]
 
 	_update_away()
 	_banner_t = maxf(0.0, _banner_t - dt)

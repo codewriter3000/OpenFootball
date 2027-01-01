@@ -346,7 +346,7 @@ func _grouped() -> Array[Dictionary]:
 		plays.append_array(game.allowed_calls(game.user_def_plays))
 	else:
 		plays.append_array(game.allowed_plays(game.plays))
-	var out := PlayGroups.build(plays, own, built_in(defense))
+	var out := PlayGroups.build(plays, own, built_in(defense), book.names_of(defense) if book != null else {})
 	var kicks := _offered()
 	if not kicks_first() and not kicks.is_empty():
 		out.append({"key": SPECIAL_KEY, "label": "Special teams", "positions": kicks[0].positions, "plays": kicks})
@@ -532,7 +532,7 @@ func _lay() -> void:
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cvb.add_child(row)
 		var name_l := Label.new()
-		name_l.text = String(it["label"]) if it is Dictionary else card_name(it, _items)
+		name_l.text = String(it["label"]) if it is Dictionary else card_name(it, _items, book)
 		name_l.add_theme_font_size_override("font_size", 18)
 		name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_l.clip_text = true
@@ -569,14 +569,15 @@ func _picture(grp: Dictionary) -> Variant:
 
 ## What a card calls its play: the name, marked as the player's own when the
 ## game has a play of that name too, and with the formation after it when
-## another card has the same name.
-static func card_name(it: Variant, among: Array) -> String:
+## another card has the same name. `from` is the playbook that says what the
+## player calls the formations.
+static func card_name(it: Variant, among: Array, from: CustomPlaybook = null) -> String:
 	var text: String = it.shown if it.shown != "" else it.name
 	for other: Variant in among:
 		if other is Dictionary:
 			continue
 		if other != it and String(other.name).to_lower() == String(it.name).to_lower():
-			return "%s · %s" % [text, CustomPlaybook.formation_shown(it)]
+			return "%s · %s" % [text, from.label_of(it) if from != null else CustomPlaybook.formation_shown(it)]
 	return text
 
 
@@ -611,6 +612,8 @@ func _tag(it: Variant) -> String:
 static func kind_label(p: PlayData) -> String:
 	if p.kind == "rpo":
 		return "RPO"
+	if p.play_action:
+		return "Play action"
 	return "Option" if not p.option.is_empty() else p.kind.capitalize()
 
 

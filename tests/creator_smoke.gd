@@ -7,10 +7,12 @@ extends SceneTree
 ## The players go to a temporary folder. A real controller plugged in while it
 ## runs is ignored.
 ##
-##   godot --headless -s tests/creator_smoke.gd
+##   godot --headless -s tests/creator_smoke.gd [-- keyboard | controller]
 ##
-## Takes about half a minute. Exits non-zero on failure.
+## Each of the two takes about a minute, and they can be run side by side. Exits
+## non-zero on failure.
 
+const StandIn := preload("res://tests/face_stand_in.gd")
 const PAD := 6
 const KEYS := {"confirm": KEY_ENTER, "down": KEY_DOWN, "up": KEY_UP, "left": KEY_LEFT, "right": KEY_RIGHT, "back": KEY_ESCAPE, "save": KEY_I, "reset": KEY_J, "next": KEY_E, "prev": KEY_Q}
 const PADS := {"confirm": JOY_BUTTON_A, "down": JOY_BUTTON_DPAD_DOWN, "up": JOY_BUTTON_DPAD_UP, "left": JOY_BUTTON_DPAD_LEFT, "right": JOY_BUTTON_DPAD_RIGHT, "back": JOY_BUTTON_B, "save": JOY_BUTTON_Y, "reset": JOY_BUTTON_X, "next": JOY_BUTTON_RIGHT_SHOULDER, "prev": JOY_BUTTON_LEFT_SHOULDER}
@@ -25,7 +27,7 @@ func _initialize() -> void:
 	InputSetup.listen_to_one_pad(PAD)
 	main = load("res://main.tscn").instantiate()
 	root.add_child(main)
-	create_timer(150.0).timeout.connect(func() -> void:
+	create_timer(300.0).timeout.connect(func() -> void:
 		print("FAIL  took too long, at: ", where)
 		quit(1))
 	_run()
@@ -34,14 +36,14 @@ func _initialize() -> void:
 func _run() -> void:
 	await _wait(0.4)
 	PlayerFile.dir = OS.get_cache_dir().path_join("open_football_creator_smoke_%d" % OS.get_process_id())
-	await _round()
-	by_pad = true
-	await _round()
-	_franchise()
+	var only := OS.get_cmdline_user_args()
+	for with: String in ["keyboard", "controller"]:
+		if only.is_empty() or with in only:
+			by_pad = with == "controller"
+			await _round()
+	await _franchise()
 	_wipe()
 	DirAccess.remove_absolute(PlayerFile.dir)
-	for f in failures:
-		print("FAIL  ", f)
 	print("creator smoke: ", "PASS" if failures.is_empty() else "FAIL")
 	quit(0 if failures.is_empty() else 1)
 
@@ -141,6 +143,8 @@ func _round() -> void:
 	await _press("back")
 	_expect(page._ask == null, "Back should close it")
 
+	await _faces(page)
+
 	_at("the way out")
 	page._go_in("eyes")
 	await _wait(0.2)
@@ -150,6 +154,141 @@ func _round() -> void:
 	_expect(menu.is_visible_in_tree() and not page.visible, "Back should lead to the creation center")
 	menu.show_page(MainMenu.Page.MODES)
 	await _wait(0.2)
+
+
+## Makes his face from a camera and from a picture, with stand-ins for both the
+## camera and the face detector.
+func _faces(page: PlayerCreator) -> void:
+	FaceScan.make_finder = func() -> FaceFinder: return StandIn.Finder.new()
+	FaceScan.make_camera = func() -> FaceCamera: return StandIn.Camera.new()
+	FaceScan.make_voice = func() -> FaceVoice: return StandIn.Voice.new()
+	StandIn.Camera.shot = StandIn.picture()
+	var picture := PlayerFile.dir + "_face.png"
+	StandIn.Camera.shot.save_png(picture)
+	var p := page.entry.player
+	page._save()
+
+	if FaceScan.can_scan():
+		_at("a scan called off")
+		var before := PlayerFile.to_yaml(page.entry)
+		await _to_faces(page)
+		await _choose("Scan a face", "left")
+		await _until(page, "scan")
+		await _press("back")
+		await _wait(0.3)
+		_expect(page._face == null and PlayerFile.to_yaml(page.entry) == before, "Back should leave him as he was")
+		_expect(StandIn.Camera.running == 0, "and the camera off")
+		var on := root.gui_get_focus_owner() as Button
+		_expect(on != null and on.text == "Scan a face", "with the cursor back on the button")
+
+		_at("a scan")
+		p.look.put("jaw_width", 0)
+		page._touched()
+		var body := [p.full_name, p.number, p.look.dial("height"), p.look.dial("weight"), p.look.dial("muscle"), p.look.dial("ear_size")]
+		StandIn.Voice.said.clear()
+		await _press("confirm")
+		await _until(page, "scan")
+		var since := Time.get_ticks_msec()
+		while page._face != null and page._face.stage == "scan" and Time.get_ticks_msec() - since < 15000:
+			StandIn.Finder.step = mini(page._face._step, 4)
+			await process_frame
+		StandIn.Finder.step = 0
+		await _until(page, "result")
+		_expect(StandIn.Camera.running == 0, "the camera should be off once it has what it wants")
+		var asked := StandIn.Voice.said.filter(func(what: String) -> bool: return FaceScan.STEPS.any(func(s: Dictionary) -> bool: return s.says == what))
+		_expect(asked == FaceScan.STEPS.map(func(s: Dictionary) -> String: return s.says), "the voice should ask for every step in turn, not %s" % [StandIn.Voice.said])
+		_expect(StandIn.Voice.said[-1] == FaceVoice.DONE, "and say when it is over")
+		_expect(p.look.dial("jaw_width") == 0, "nothing should change until it is used")
+		await _choose("Use this face", "down")
+		await _wait(0.2)
+		_expect(page._face == null and p.look.dial("jaw_width") > 5, "his jaw should be wide now (%d)" % p.look.dial("jaw_width"))
+		_expect(body == [p.full_name, p.number, p.look.dial("height"), p.look.dial("weight"), p.look.dial("muscle"), p.look.dial("ear_size")], "and nothing but his face should be new")
+		_expect(page.changed(), "and not saved yet")
+		page._save()
+		var kept := PlayerFile.to_yaml(page.entry)
+		_expect(PlayerFile.files().any(func(f: String) -> bool: return FileAccess.get_file_as_string(PlayerFile.path_of(f)) == kept), "his face should be on file")
+
+		_at("a camera that stops")
+		await _to_faces(page)
+		await _choose("Scan a face", "left")
+		await _until(page, "scan")
+		StandIn.Camera.silent = true
+		await _until(page, "trouble")
+		_expect(StandIn.Camera.running == 0, "it should be let go of")
+		StandIn.Camera.silent = false
+		await _press("back")
+		await _wait(0.2)
+		_expect(page._face == null, "Back should close it")
+
+		_at("the voice off")
+		StandIn.Voice.said.clear()
+		await _choose("Scan a face", "left")
+		await _until(page, "scan")
+		await _choose("Voice: on", "right")
+		StandIn.Voice.said.clear()
+		await _wait(0.8)
+		var switch := root.gui_get_focus_owner() as Button
+		_expect(switch != null and switch.text == "Voice: off", "the button should say it is off")
+		_expect(StandIn.Voice.said.is_empty(), "and it should say nothing")
+		await _press("confirm")
+		_expect(StandIn.Voice.said.has(FaceScan.STEPS[page._face._step].says), "switched on again, it should say what to do, not %s" % [StandIn.Voice.said])
+		_expect(GameSettings.scan_voice, "and stay on")
+		await _press("back")
+		await _wait(0.2)
+
+		_at("no camera")
+		StandIn.Camera.names = []
+		await _choose("Scan a face", "left")
+		await _until(page, "trouble")
+		StandIn.Camera.names = ["Stand-in"]
+		await _press("back")
+		await _wait(0.2)
+
+	_at("a face from a picture")
+	var was := PlayerFile.to_yaml(page.entry)
+	await _to_faces(page)
+	await _choose("Face from a picture", "right")
+	await _until(page, "pick")
+	page._dropped(PackedStringArray([picture]))
+	await _until(page, "result")
+	await _press("back")
+	await _wait(0.3)
+	_expect(page._face == null and PlayerFile.to_yaml(page.entry) == was, "Back should leave him as he was")
+	page._dropped(PackedStringArray([picture]))
+	await _until(page, "result")
+	await _choose("Use this face", "down")
+	await _wait(0.2)
+	_expect(page._face == null and PlayerFile.to_yaml(page.entry) != was, "a dropped picture should give him a face")
+
+	_at("nobody in the picture")
+	StandIn.Finder.faces = 0
+	page._dropped(PackedStringArray([picture]))
+	await _until(page, "trouble")
+	StandIn.Finder.faces = 1
+	await _press("back")
+	await _wait(0.2)
+	_expect(page._face == null, "Back should close it")
+	DirAccess.remove_absolute(picture)
+	page._save()
+
+
+## From wherever the cursor is, to the face buttons above the settings.
+func _to_faces(page: PlayerCreator) -> void:
+	page._go_in("eyes")
+	await _wait(0.1)
+	await _press("up")
+	var on := root.gui_get_focus_owner()
+	_expect(on != null and on.get_parent() == page._from_life, "up from the first setting should get to the face buttons, not %s" % on)
+
+
+func _until(page: PlayerCreator, stage: String) -> void:
+	var since := Time.get_ticks_msec()
+	while page._face == null or page._face.stage != stage:
+		if Time.get_ticks_msec() - since > 8000:
+			_expect(false, "it should get to '%s', not '%s'" % [stage, page._face.stage if page._face != null else "nothing"])
+			return
+		await process_frame
+	await _wait(0.1)
 
 
 func _franchise() -> void:
@@ -169,7 +308,18 @@ func _franchise() -> void:
 	page.entry.player.number = 12
 	_expect(not page._save() and p.full_name == before, "a teammate's number should not be taken")
 	page.entry.player.number = 13
+	if FaceScan.can_read():
+		page.entry.player.look.put("jaw_width", 0)
+		StandIn.picture().save_png(PlayerFile.dir + "_face.png")
+		page._dropped(PackedStringArray([PlayerFile.dir + "_face.png"]))
+		await _until(page, "result")
+		await _choose("Use this face", "down")
+		await _wait(0.2)
+		DirAccess.remove_absolute(PlayerFile.dir + "_face.png")
+		_expect(page.entry.player.look.dial("jaw_width") > 5 and p.look == null, "his new face should wait to be kept")
+		page.entry.player.look.put("nose_width", 60)
 	_expect(page._save(), "he should be kept")
+	_expect(not FaceScan.can_read() or p.look.dial("jaw_width") > 5, "with his new face")
 	_expect(p.full_name == "Changed Man" and p.id == 77 and p.number == 13 and p.look.dial("nose_width") == 60, "as the same man, changed")
 	_expect((main.get("franchise") as Control).visible and not page.visible, "and it should go back to the franchise")
 
@@ -183,11 +333,13 @@ func _bar(page: PlayerCreator, text: String) -> void:
 
 func _at(what: String) -> void:
 	where = "%s (%s)" % [what, "controller" if by_pad else "keyboard"]
+	print("%4d s  %s" % [Time.get_ticks_msec() / 1000, where])
 
 
 func _expect(cond: bool, what: String) -> void:
 	if not cond:
 		failures.append("%s: %s" % [where, what])
+		print("FAIL  ", failures[-1])
 
 
 func _wait(s: float) -> void:

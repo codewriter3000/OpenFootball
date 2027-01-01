@@ -23,8 +23,9 @@ const YOURS := " (yours)"     # added to a designer formation that shares a buil
 ## left out; the plays in a group keep the order they came in.
 ##
 ## `own_formations` is a list of {"name", "positions"}. `built_in` is the
-## same, or a dictionary of name -> positions.
-static func build(plays: Array, own_formations: Array, built_in: Variant) -> Array[Dictionary]:
+## same, or a dictionary of name -> positions. `names` is what the player calls
+## the built-in ones they have renamed: the game's name -> theirs.
+static func build(plays: Array, own_formations: Array, built_in: Variant, names: Dictionary = {}) -> Array[Dictionary]:
 	var by_key := {}
 	var order: Array[String] = []
 	var built := {}
@@ -32,7 +33,7 @@ static func build(plays: Array, own_formations: Array, built_in: Variant) -> Arr
 		var key := BUILT + String(f["name"]).to_lower()
 		built[key] = true
 		if not by_key.has(key):
-			by_key[key] = _group(key, f["name"], f.get("positions", {}))
+			by_key[key] = _group(key, names.get(f["name"], f["name"]), f.get("positions", {}))
 			order.append(key)
 	var mine := {}
 	var own_order: Array[String] = []

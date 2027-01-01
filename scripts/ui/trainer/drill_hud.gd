@@ -105,7 +105,7 @@ func _build_top() -> void:
 	row.add_theme_constant_override("separation", 22)
 	bar.add_child(row)
 	TrainerUi.head(row, d.title.to_upper(), 20)
-	TrainerUi.label(row, "%s   %s" % [d.side()["name"], Drill.LEVELS[d.level]], 16, TrainerUi.SOFT).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	TrainerUi.label(row, "%s   %s" % [d.side()["name"], d.level_name()], 16, TrainerUi.SOFT).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(gap)
@@ -261,7 +261,7 @@ func _on_set() -> void:
 	_over = made[0]
 	var box: VBoxContainer = made[1]
 	box.custom_minimum_size.x = 520.0
-	TrainerUi.label(box, "%s   %s" % [d.title, Drill.LEVELS[d.level]], 18, TrainerUi.SOFT)
+	TrainerUi.label(box, "%s   %s" % [d.title, d.level_name()], 18, TrainerUi.SOFT)
 	TrainerUi.label(box, "%d of %d won" % [game.wins(), game.reps.size()] + (", %d for half" % game.halves() if game.halves() > 0 else ""), 36).add_theme_font_override("font", Look.display)
 	TrainerUi.label(box, "%d points out of %d" % [game.score(), game.reps.size() * 100], 21)
 	if new_best:
@@ -276,8 +276,9 @@ func _on_set() -> void:
 	TrainerUi.label(box, " ", 4)
 	var again := TrainerUi.button(box, "Again", game.restart)
 	var all: Array[Button] = [again]
-	if d.level < Drill.LEVELS.size() - 1:
-		all.append(TrainerUi.button(box, "Next level: %s" % Drill.LEVELS[d.level + 1], func() -> void: level_requested.emit(d.level + 1)))
+	var harder := d.harder()
+	if harder >= 0:
+		all.append(TrainerUi.button(box, "Next level: %s" % d.level_name(harder), func() -> void: level_requested.emit(harder)))
 	all.append(TrainerUi.button(box, "Back to the drills", func() -> void: list_requested.emit()))
 	for b: Button in all:
 		b.disabled = true

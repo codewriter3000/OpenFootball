@@ -66,6 +66,95 @@ static func fade() -> Array:
 static func wheel() -> Array:
 	return [Vector2(-4, 1.2), Vector2(-7, 4), Vector2(-8, 10), Vector2(-8, 45)]
 
+## Outside the man over him, then sits down behind him.
+static func weave() -> Array:
+	return [Vector2(-2.5, 4), Vector2(-3.0, 14.8), Vector2(-1.8, 13.5)]
+
+static func deep_cross() -> Array:
+	return [Vector2(0.5, 6), Vector2(9, 13), Vector2(26, 18)]
+
+## Breaks for the post as soon as he is past the linebackers.
+static func deep_post() -> Array:
+	return [Vector2(0, 5), Vector2(7, 20), Vector2(12, 38)]
+
+## In as if to cross, then out to the corner.
+static func angle_flag() -> Array:
+	return [Vector2(3, 5), Vector2(3.5, 9), Vector2(-6, 20)]
+
+## The end who goes with a waggle: up, then a long way out.
+static func waggle() -> Array:
+	return [Vector2(0.5, 7), Vector2(-5, 14), Vector2(-13, 22)]
+
+## Inside the man over him, straight up to 15 yards, and one of three cuts from
+## there: the defense sees the same thing until he makes it.
+static func inside_release(last: Array) -> Array:
+	return [Vector2(4, 5), Vector2(4, 15)] + last
+
+static func ins_post() -> Array:
+	return inside_release([Vector2(9, 27), Vector2(11, 40)])
+
+static func ins_corner() -> Array:
+	return inside_release([Vector2(-4, 27)])
+
+static func middle() -> Array:
+	return inside_release([Vector2(14, 17.5)])
+
+## Straight up to 15 yards, then the post.
+static func mills() -> Array:
+	return [Vector2(0, 15), Vector2(8, 30)]
+
+## Up the hash, then across the face of a lone safety.
+static func cov2_post() -> Array:
+	return [Vector2(0, 13), Vector2(6, 22), Vector2(9, 34)]
+
+## In at an angle, sticks at 10 yards as if to turn out, then all the way over.
+static func kresser() -> Array:
+	return [Vector2(4, 5.5), Vector2(8, 11), Vector2(26, 20)]
+
+## Stops as if to curl, then in behind the man who jumps it.
+static func shake() -> Array:
+	return [Vector2(0, 12), Vector2(7, 16)]
+
+## Hitches, then comes in under everybody.
+static func under() -> Array:
+	return [Vector2(0, 6.5), Vector2(0.8, 5.2), Vector2(14, 5.5)]
+
+## In or out at six yards, and back the other way.
+static func zig(way: float) -> Array:
+	return [Vector2(0, 5), Vector2(way * 3.0, 6), Vector2(-way * 7.0, 6.3)]
+
+## The 12-yard out, and up behind the man who drives on it.
+static func out_up() -> Array:
+	return [Vector2(0, 12), Vector2(-4, 13), Vector2(-6, 18), Vector2(-6, 45)]
+
+## One jab upfield and he turns round for the ball.
+static func stay() -> Array:
+	return [Vector2(0, 1.8), Vector2(0.4, 0.8)]
+
+## Two steps and back behind the line, for the others to block for him.
+static func margie() -> Array:
+	return [Vector2(0, 1.5), Vector2(1.5, -1.2)]
+
+## Shows a block, then slips up behind the linebackers who have gone.
+static func delay() -> Array:
+	return [Vector2(-1.5, 1), Vector2(-1, 6.5)]
+
+## Three steps of a slant, and up the field behind the man who jumps it.
+static func sluggo() -> Array:
+	return [Vector2(0, 2.5), Vector2(3.5, 5.5), Vector2(4.0, 10), Vector2(4.0, 45)]
+
+## Stops as if for the hitch, and goes.
+static func hitch_go() -> Array:
+	return [Vector2(0, 6.0), Vector2(0.6, 5.2), Vector2(-0.5, 9), Vector2(-0.5, 45)]
+
+## A hitch run deeper, to the sticks on second and eight.
+static func hitch_8() -> Array:
+	return [Vector2(0, 9.2), Vector2(0.8, 8)]
+
+## The comeback, run three yards deeper.
+static func comeback_18() -> Array:
+	return [Vector2(0, 19.5), Vector2(-3, 16.5)]
+
 
 ## Turns a route shape into an assignment for a receiver lined up at `pos`.
 static func assign(pos: Vector2, shape: Array, settle: bool, button: int) -> Dictionary:

@@ -36,6 +36,7 @@ var scheme: int = Scheme.MAN
 var side := 0.0                  # slides: the way they go, -1 left, 1 right
 var roll := 0.0                  # naked and boot: the way the quarterback goes
 var puller: Player = null        # boot: the guard out in front of him
+var pull_way := 0.0              # a play that pulls a lineman without a boot: the side he goes to
 var scan := false                # the back checks both sides, inside out
 var mike: Player = null          # the linebacker the quarterback has pointed out
 
@@ -145,6 +146,14 @@ func update(g: FootballMatch) -> void:
 		if puller != null:
 			blockers.erase(puller)
 
+	elif puller != null and pull_way != 0.0 and blockers.has(puller):
+		var end := edge(g, pull_way)
+		if end != null:
+			if puller.engaged_with == null:
+				puller.block_target = end
+			rushers.erase(end)
+			blockers.erase(puller)
+
 	# Too many of them: the furthest are the ones nobody takes.
 	rushers.sort_custom(func(a: Player, b: Player) -> bool: return width(a, g) < width(b, g))
 	while rushers.size() > blockers.size():
@@ -205,7 +214,7 @@ func match_up(blockers: Array[Player], rushers: Array[Player], g: FootballMatch)
 			back = o
 		else:
 			line.append(o)
-	line.sort_custom(func(a: Player, b: Player) -> bool: return a.start_pos.x < b.start_pos.x)
+	line.sort_custom(func(a: Player, b: Player) -> bool: return _line_x(a) < _line_x(b))
 	var men := rushers.duplicate()
 	men.sort_custom(func(a: Player, b: Player) -> bool: return _read_x(a, g) < _read_x(b, g))
 	var best := _line_up(line, men, g)
@@ -219,6 +228,14 @@ func match_up(blockers: Array[Player], rushers: Array[Player], g: FootballMatch)
 				best = trial
 				best["pairs"][back] = d
 	return best["pairs"]
+
+
+## Where a blocker stands in the order along the line: a lineman where he lined
+## up, a back or an end where the play sets him.
+static func _line_x(o: Player) -> float:
+	if o.role in FC.OL_ROLES or not o.brain is Blocker:
+		return o.start_pos.x
+	return (o.brain as Blocker).set_point.x
 
 
 ## In-order matching of linemen and rushers, both sorted left to right.

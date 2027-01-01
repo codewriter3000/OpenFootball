@@ -28,6 +28,29 @@ func side() -> Dictionary:
 	return variants[variant]
 
 
+## The levels it can be played at, the easiest first. The numbers are what the
+## bests are saved under, so a level that is added takes a new one, wherever it
+## comes in the order.
+func levels() -> Array[int]:
+	return [0, 1, 2]
+
+
+func level_name(of: int = level) -> String:
+	return LEVELS[of]
+
+
+## `wanted` if it can be played at that level, and otherwise the nearest number.
+func fit_level(wanted: int) -> int:
+	return wanted if wanted in levels() else clampi(wanted, 0, LEVELS.size() - 1)
+
+
+## The level after this one, or -1 at the hardest.
+func harder() -> int:
+	var all := levels()
+	var i := all.find(level) + 1
+	return all[i] if i < all.size() else -1
+
+
 ## True when the person is on defense.
 func on_defense() -> bool:
 	return side()["defense"]

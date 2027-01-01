@@ -80,6 +80,27 @@ const BUILT_IN := {
 		"MLB": {"job": "blitz", "gap": 1},
 		"DT2": {"job": "drop", "to": "hook_mid_short"},
 	}],
+	"pro_dog": ["Pro Dog", 1, {
+		"WLB": {"job": "blitz", "gap": -4}, "SLB": {"job": "blitz", "gap": 4},
+		"DE1": {"job": "slant", "gap": -2}, "DE2": {"job": "slant", "gap": 2},
+		"DT1": {"job": "penetrate", "gap": 1},
+		"DT2": {"job": "loop", "gap": -1, "delay": 0.3, "behind": "DT1", "path": "loop"},
+	}],
+	"pro_snake": ["Pro Snake", 1, {
+		"SS": {"job": "blitz", "gap": 4}, "SLB": {"job": "blitz", "gap": 3},
+		"DE2": {"job": "slant", "gap": 2}, "DT2": {"job": "slant", "gap": 1},
+		"FS": {"job": "cover", "target": "Y"},
+	}],
+	"pro_fox": ["Pro Fox", 1, {
+		"MLB": {"job": "blitz", "gap": 1}, "FS": {"job": "blitz", "gap": -1},
+		"DT1": {"job": "slant", "gap": -2}, "DT2": {"job": "slant", "gap": 2},
+	}],
+	"nickel_slash": ["Nickel Slash", 1, {
+		"SS": {"job": "blitz", "gap": 4}, "MLB": {"job": "blitz", "gap": 3},
+		"DE2": {"job": "slant", "gap": 2},
+		"DT2": {"job": "slant", "gap": -1}, "DT1": {"job": "slant", "gap": -2},
+		"FS": {"job": "cover", "target": "Y"},
+	}],
 }
 
 
@@ -225,9 +246,9 @@ static func mirror(pkg: Dictionary) -> Dictionary:
 
 ## The package as it stands in a call that has been set to the other side (see
 ## DefPlayData.mirrored): there only the down linemen trade jobs, because
-## everybody behind them has crossed the field himself.
-static func flipped(pkg: Dictionary) -> Dictionary:
-	return _turned(pkg, DefPlayData.SWAP)
+## everybody behind them has crossed the field himself. `swap` says which do.
+static func flipped(pkg: Dictionary, swap: Dictionary = DefPlayData.SWAP) -> Dictionary:
+	return _turned(pkg, swap)
 
 
 static func _turned(pkg: Dictionary, swap: Dictionary) -> Dictionary:

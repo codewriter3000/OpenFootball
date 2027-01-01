@@ -26,14 +26,14 @@ func _process(_dt: float) -> void:
 			n.queue_free()
 		_nodes.clear()
 		for p: Dictionary in list:
-			var n := _make(p["kind"], float(p.get("wide", 1.0)), String(p.get("says", "")))
+			var n := _make(p["kind"], float(p.get("wide", 1.0)), String(p.get("says", "")), float(p.get("thick", 0.12)))
 			add_child(n)
 			_nodes.append(n)
 	for i in list.size():
 		_nodes[i].transform = Transform3D(list[i].get("turn", Basis.IDENTITY), list[i]["at"])
 
 
-func _make(kind: String, wide: float, says: String) -> Node3D:
+func _make(kind: String, wide: float, says: String, thick: float) -> Node3D:
 	var n := Node3D.new()
 	match kind:
 		"bag":           # a long bag lying along the lane
@@ -73,7 +73,7 @@ func _make(kind: String, wide: float, says: String) -> Node3D:
 		"ring":
 			var ring := TorusMesh.new()
 			ring.outer_radius = wide
-			ring.inner_radius = wide - 0.12
+			ring.inner_radius = wide - thick
 			ring.rings = 48
 			var m := _part(n, ring, Vector3(0.0, 0.04, 0.0), MARK)
 			m.scale.y = 0.2

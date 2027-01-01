@@ -51,11 +51,13 @@ var _hint: Label
 var _who: Label
 var _what: Label
 var _tools: HBoxContainer
+var _from_life: HBoxContainer    # the two ways of taking a face from somebody
 var _prompts: PromptBar
 var _ask: Control
 var _ask_back := Callable()
 var _return_to: Control
 var _files: FileDialog
+var _face: FaceScan              # making a face from a camera or a picture
 
 
 func build() -> void:
@@ -115,6 +117,24 @@ func build() -> void:
 	var mid := _panel(body, 10)
 	(mid.get_parent() as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	(mid.get_parent() as Control).size_flags_stretch_ratio = 1.25
+	_from_life = HBoxContainer.new()
+	_from_life.add_theme_constant_override("separation", 8)
+	mid.add_child(_from_life)
+	var says := Look.label("Make him look like somebody", 16, Look.WHITE)
+	says.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_from_life.add_child(says)
+	if FaceScan.can_scan():
+		_life_button("Scan a face", "Scan somebody's face with a camera", true)
+	if FaceScan.can_read():
+		_life_button("Face from a picture", "Choose a picture of somebody, or drop one on the window", false)
+	_from_life.visible = _from_life.get_child_count() > 1
+	# Left and right stay between the two: the rows below are wide enough that
+	# the cursor would otherwise drop into them.
+	for i in range(1, _from_life.get_child_count()):
+		var b := _from_life.get_child(i) as Control
+		var other := b.get_path_to(_from_life.get_child(-i))
+		b.focus_neighbor_left = other
+		b.focus_neighbor_right = other
 	_list = _scroller(mid)
 	_scroll = _list.get_parent()
 	_hint = Look.label("", 14, Look.SOFT)
@@ -705,8 +725,45 @@ func send_out(at: String) -> void:
 
 
 func _dropped(all: PackedStringArray) -> void:
-	if is_visible_in_tree() and _ask == null and entry != null:
+	if not is_visible_in_tree() or _ask != null or entry == null:
+		return
+	var pictures := Array(all).filter(FaceScan.is_picture)
+	if _face != null:
+		if not pictures.is_empty():
+			_face.take_picture(pictures[0])
+	elif all.size() == pictures.size() and not pictures.is_empty() and FaceScan.can_read():
+		make_face(false, pictures[0])
+	else:
 		_unless_unsaved(bring_in.bind(all))
+
+
+# ------------------------------------------------------- a face from life ---
+
+## Makes his face from somebody's, with the camera or from a picture.
+func make_face(scan: bool, picture: String = "") -> void:
+	if _face != null or _ask != null:
+		return
+	var before := get_viewport().gui_get_focus_owner()
+	if before != null and _main.is_ancestor_of(before):
+		_return_to = before
+	_main.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+	_face = FaceScan.new()
+	add_child(_face)
+	_face.used.connect(_take_face)
+	_face.shut.connect(func() -> void:
+		_face = null
+		_main.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+		_focus_back.call_deferred())
+	_face.begin(entry, _team(), scan, picture)
+
+
+## Only his face: his body, his name and what he wears stay as they are.
+func _take_face(from: PlayerLook) -> void:
+	for g: String in PlayerPreview.FACE:
+		_take_group(g, from)
+	_touched()
+	_look_at("face")
+	_said("%s has a new face. Everything about it can still be changed." % entry.player.full_name)
 
 
 func _open_folder() -> void:
@@ -764,7 +821,7 @@ func _step_section(way: int) -> void:
 
 
 func _input(e: InputEvent) -> void:
-	if not is_visible_in_tree() or not InputSetup.hears(e) or (_files != null and _files.visible):
+	if not is_visible_in_tree() or _face != null or not InputSetup.hears(e) or (_files != null and _files.visible):
 		return
 	var row := _on_row()
 	if e.is_action_pressed("ui_cancel"):
@@ -773,7 +830,7 @@ func _input(e: InputEvent) -> void:
 			_ask_back.call()
 		elif row != null and row.typing():
 			row.finish(false)
-		elif row != null or get_viewport().gui_get_focus_owner() in _tools.get_children():
+		elif row != null or get_viewport().gui_get_focus_owner() in _tools.get_children() + _from_life.get_children():
 			(_sections[page] as Control).grab_focus()
 		elif _on_section():
 			(_bar.get_child(0) as Control).grab_focus()
@@ -854,7 +911,7 @@ func _close() -> void:
 
 ## Unless another question has followed that one.
 func _focus_back() -> void:
-	if _ask != null or not is_visible_in_tree() or not is_instance_valid(_return_to):
+	if _ask != null or _face != null or not is_visible_in_tree() or not is_instance_valid(_return_to):
 		return
 	var now := get_viewport().gui_get_focus_owner()
 	if now == null or not _main.is_ancestor_of(now):
@@ -882,6 +939,15 @@ func _scroller(on: Control) -> VBoxContainer:
 	v.add_theme_constant_override("separation", 4)
 	s.add_child(v)
 	return v
+
+
+## They stand out from the rest: they do what would take a hundred of the rows.
+func _life_button(text: String, says: String, scan: bool) -> void:
+	var b := _button(_from_life, text, make_face.bind(scan))
+	b.custom_minimum_size = Vector2(124, 36)
+	b.tooltip_text = says
+	b.focus_entered.connect(func() -> void: _hint.text = says)
+	b.add_theme_stylebox_override("normal", Look.button_box(Look.CRIMSON_DEEP, Look.CRIMSON_EDGE))
 
 
 func _button(on: Control, text: String, action: Callable) -> Button:

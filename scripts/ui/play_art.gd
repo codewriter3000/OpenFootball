@@ -38,6 +38,7 @@ const READ_SPOTS := {
 	"backer_left": Vector2(-5.0, 4.7), "backer_right": Vector2(5.0, 4.7),
 }
 const BLOCK_COL := Color(0.80, 0.86, 0.92)
+const MATCH_DASHES := 14     # how many pieces the edge of a match zone is drawn in
 
 static var _reference: PlayData = null
 
@@ -51,18 +52,54 @@ static func trace(p: PlayData, role: String) -> Array[Vector2]:
 	match a.get("type", ""):
 		"route":
 			pts.append_array(a["points"])
-		"run", "fake", "qb_run", "qb_option":
+		"run", "fake", "via", "qb_run", "qb_option":
 			pts.append_array(a["path"])
 		"pitch":
 			var s := signf(a["side"])
 			pts.append(Vector2(start.x + s * 3.0, start.y - 0.1))
 			pts.append(Vector2(s * 9.5, minf(start.y + 2.0, -2.0)))
 			pts.append(Vector2(s * 10.5, 4.0))
+		"pass_block":
+			pts.append_array(_protects(a, start))
+		"qb_handoff", "qb_toss", "qb_pa", "qb_pass":
+			pts.append_array(_quarterback(p, a))
 		"block":
 			return RunBlocks.sketch(a, start, p.aim_x)
 		_:
 			pts.clear()
 	return pts
+
+
+## Where a man goes to protect: nowhere, unless he pulls, leads a screen or has
+## a spot of his own to get to.
+static func _protects(a: Dictionary, from: Vector2) -> Array[Vector2]:
+	var w := float(a.get("way", 0.0))
+	match a.get("set", ""):
+		"pull":
+			return [Vector2(w * 1.5, -3.6), Vector2(w * 6.0, -3.8)]
+		"screen":
+			return [Vector2(from.x, -2.6), Vector2(w * float(a.get("wide", 6.5)), -0.4)]
+		"middle", "edge":
+			return [a["spot"]]
+	return []
+
+
+## Where the quarterback goes when that is part of the play: to his own spot
+## in a moving pocket, all the way round on a bootleg, or off to fake one.
+static func _quarterback(p: PlayData, a: Dictionary) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if a.has("after"):
+		if a.has("mesh"):
+			out.append(a["mesh"])
+		out.append_array(a["after"])
+	elif p.qb_spot != Vector2.ZERO:
+		if a.has("mesh"):
+			out.append(a["mesh"])
+		out.append(p.qb_spot)
+	elif p.protection in ["naked", "boot"] and a.has("mesh"):
+		var s := -signf(float(a.get("fake", 1.0)))
+		out = [a["mesh"], Vector2(s * 3.5, -6.2), Vector2(s * 9.0, -6.0)]
+	return out
 
 
 ## The offense a defensive diagram is drawn against.
@@ -123,6 +160,11 @@ func _draw_offense() -> void:
 				for v: Vector2 in a["points"]:
 					pts.append(_to_px(v))
 				_path(pts, col, 2.5, not a["settle"])
+				if a.has("alt"):
+					# The other way he may finish, when the defense decides it.
+					var way: Array[Vector2] = [start]
+					way.append_array(a["alt"])
+					_dashes(_px(way), col, 2.0)
 			"run", "qb_run":
 				_path(_px(trace(play, role)), white, 3.5, true)
 			"qb_option":
@@ -134,7 +176,11 @@ func _draw_offense() -> void:
 				_dashes(_px(trace(play, role)), white, 2.5)
 			"fake":
 				_dashes(_px(trace(play, role)), white, 1.5)
+			"via":
+				_dashes(_px(trace(play, role)), white, 2.5)
 			"block":
+				_block(_px(trace(play, role)))
+			"pass_block" when a.get("set", "") in ["pull", "screen", "middle", "edge"]:
 				_block(_px(trace(play, role)))
 			"pass_block":
 				_tee(_to_px(start), _to_px(start + Vector2(0, -1.6)), white)
@@ -142,7 +188,13 @@ func _draw_offense() -> void:
 				_tee(_to_px(start), _to_px(start + Vector2(0, 2.0)), white)
 			"qb_handoff", "qb_pa":
 				var mesh: Vector2 = a["mesh"]
-				draw_dashed_line(_to_px(start), _to_px(mesh), white, 1.5, 4.0)
+				var goes := trace(play, role)
+				if goes.size() > 1:
+					_dashes(_px(goes), Color(1.0, 0.86, 0.3), 1.5)
+				else:
+					draw_dashed_line(_to_px(start), _to_px(mesh), white, 1.5, 4.0)
+			"qb_pass":
+				_dashes(_px(trace(play, role)), Color(1.0, 0.86, 0.3), 1.5)
 			"qb_toss":
 				var rb_pos: Vector2 = spots[play.carrier]
 				var out := -3.0 if play.aim_x < 0.0 else 3.0
@@ -229,7 +281,13 @@ func _draw_defense() -> void:
 			var at: Vector2 = a["at"]
 			var zr := maxf(float(a["radius"]) * s * 0.55, 6.0)
 			draw_circle(_to_px(at), zr, Color(col.r, col.g, col.b, 0.20))
-			draw_arc(_to_px(at), zr, 0.0, TAU, 28, Color(col.r, col.g, col.b, 0.55), 1.0)
+			if String(a.get("match", "")) != "":
+				# A match zone has a broken edge: he only plays it until he takes a man.
+				for i in MATCH_DASHES:
+					var from_a := TAU * float(i) / MATCH_DASHES
+					draw_arc(_to_px(at), zr, from_a, from_a + TAU * 0.55 / MATCH_DASHES, 4, Color(col.r, col.g, col.b, 0.85), 1.5)
+			else:
+				draw_arc(_to_px(at), zr, 0.0, TAU, 28, Color(col.r, col.g, col.b, 0.55), 1.0)
 	for role: String in spots:
 		var a: Dictionary = def_play.assign.get(role, {})
 		var from := _to_px(spots[role])
@@ -243,6 +301,11 @@ func _draw_defense() -> void:
 					draw_dashed_line(from, _to_px(ghost[a["target"]]), col, 1.5, 4.0)
 			"zone":
 				draw_line(from, _to_px(a["at"]), Color(col.r, col.g, col.b, 0.7), 1.5)
+				# The receiver a match zone starts out reading.
+				var rule := String(a.get("match", ""))
+				var reads := "" if rule == "" else MatchReads.looked_at(rule, MatchReads.side_for((a["at"] as Vector2).x), ghost)
+				if reads != "":
+					draw_dashed_line(from, _to_px(ghost[reads]), Color(col.r, col.g, col.b, 0.6), 1.0, 2.5)
 	for role: String in spots:
 		var p := _to_px(spots[role])
 		var col := job_color(def_play.assign.get(role, {}))

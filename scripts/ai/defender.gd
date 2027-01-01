@@ -20,6 +20,21 @@ static var ZONE_PAR := 78.0      # an ordinary zone coverage rating
 static var CARRY_FROM := 4.0
 static var CARRY_KEEP := 12.0
 static var LET_GO := 0.35        # seconds to see that he has broken his route off
+## A match zone (see MatchReads): how far past the line a receiver is when a
+## deep defender takes his route for a vertical one, and an underneath defender.
+static var MATCH_DEEP := 9.0
+static var MATCH_UNDER := 6.0
+## Seconds a route has to look that way before the best there is takes it, and
+## how much longer for each point his zone coverage and play recognition are
+## short of 99.
+static var MATCH_SEE := 0.08
+static var MATCH_SEE_STEP := 0.004
+static var ROB_AFTER := 1.1      # seconds after which a safety stops waiting for an inside receiver who is not coming
+## Over the top of a receiver: how far inside him, the most he stays behind
+## him, and how deep he sits while that receiver is still short of him.
+static var OVER_IN := 2.0
+static var OVER_DEEP := 3.5
+static var OVER_FLOOR := 9.0
 
 ## A cut holds a man-to-man defender up for a moment: this long when his man
 ## coverage equals the receiver's route running, and this much more or less for
@@ -116,6 +131,11 @@ var max_depth := 0.0         # deep zone only: how far downfield he will go (0 =
 var carry := false           # short zone only: a vertical hook (see _pick_up)
 var carrying: Player = null  # the receiver he has turned and run with
 var off_t := 0.0             # how long that receiver has not been going upfield
+var reads := ""              # zone only: the match rule he plays it by (MatchReads), or none
+var side := 0                # and the side of the ball he counts receivers on: 0 = either
+var over: Player = null      # the receiver he is playing over the top of
+var eyeing: Player = null    # the receiver whose route looks like his to take,
+var eyed_t := 0.0            # and for how long it has
 var gap := 0                 # rush only: the gap he is responsible for (RushFront)
 var tech := ""               # rush only: where he lines up on the line
 var rush: int = Rush.BULL    # rush only: the move he is using
@@ -244,7 +264,7 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 				p.face_dir = Steering.flat(ball.position - p.position)
 				_show_break(p)
 				return
-			var mine := (kind == Kind.MAN and man == ball.target) or (carrying != null and carrying == ball.target)
+			var mine := (kind == Kind.MAN and man == ball.target) or (carrying != null and carrying == ball.target) or (over != null and over == ball.target)
 			var reach := 3.0 + p.top_speed() * ball.time_left()
 			var deep_zone := kind == Kind.ZONE and deep
 			if deep_zone:
@@ -295,9 +315,14 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 		Kind.ZONE:
 			if carry:
 				_pick_up(g, dt)
+			if reads != "" and carrying == null and over == null:
+				_match(p, g, dt)
 			if carrying != null:
 				zone_empty = false
 				_run_with(p, g, dt, carrying)
+			elif over != null:
+				zone_empty = false
+				_over_top(p, g, over)
 			else:
 				_zone(p, g)
 	_gather(p, g)
@@ -645,6 +670,122 @@ func _pick_up(g: FootballMatch, dt: float) -> void:
 			off_t = 0.0
 			seen_vel = r.vel        # he has been watching him come
 			return
+
+
+## A match zone: he watches the receiver his rule is about, and once that
+## man's route has looked like his to take for long enough he takes him, man to
+## man for the rest of the play. A better zone defender sees it sooner.
+func _match(p: Player, g: FootballMatch, dt: float) -> void:
+	var m := g.match_reads
+	if m == null:
+		return
+	m.update(g)
+	var pick := _match_pick(p, g, m)
+	var r: Player = null if pick.is_empty() else pick[0]
+	if r != eyeing:
+		eyeing = r
+		eyed_t = 0.0
+	if r == null:
+		return
+	eyed_t += dt
+	if eyed_t < match_time(p):
+		return
+	if pick[1]:
+		over = r
+		g._note("%s plays over the top of %s" % [p.role, r.role])
+		return
+	carrying = r
+	off_t = 0.0
+	seen_vel = r.vel            # he has been watching him come
+	cuts_seen = r.cuts
+	m.take(r, p)
+	g._note("%s matches %s" % [p.role, r.role])
+
+
+## Seconds a route has to look like his before he takes it.
+static func match_time(p: Player) -> float:
+	return MATCH_SEE + (99.0 - (p.data.zone_coverage + p.data.play_recognition) * 0.5) * MATCH_SEE_STEP
+
+
+## [the receiver whose route is his to take right now, whether he plays over
+## the top of him rather than man to man], or nothing.
+func _match_pick(p: Player, g: FootballMatch, m: MatchReads) -> Array:
+	var where: Array[int] = [side]
+	if side == 0:
+		where = [-1, 1]
+	match reads:
+		MatchReads.ONE_DEEP:
+			for s: int in where:
+				var r := m.number(s, 1)
+				if r != null and m.open_to(r, p) and m.vertical(r, MATCH_DEEP):
+					return [r, false]
+		MatchReads.TWO_OUT, MatchReads.TWO_IN:
+			for s: int in where:
+				var r := m.number(s, 2)
+				if r == null or not m.open_to(r, p):
+					continue
+				var broke_my_way := m.out(r) if reads == MatchReads.TWO_OUT else m.inward(r)
+				if broke_my_way or m.vertical(r, MATCH_UNDER):
+					return [r, false]
+		MatchReads.FIRST_OUT:
+			for s: int in where:
+				for r: Player in m.sides[s]:
+					if m.open_to(r, p) and m.out(r):
+						return [r, false]
+		MatchReads.THREE_UP:
+			for s: int in where:
+				var r := m.number(s, 3)
+				if r != null and m.open_to(r, p) and m.vertical(r, MATCH_UNDER):
+					return [r, false]
+		MatchReads.CROSSER:
+			for s: int in where:
+				for r: Player in g.eligible:
+					if m.open_to(r, p) and m.crossed(r, s):
+						return [r, false]
+			# Nobody has crossed: a back who has come out to him and has nobody on him.
+			for s: int in where:
+				for r: Player in m.sides[s]:
+					if m.backs.has(r) and m.open_to(r, p) and m.depth(r) > 1.0:
+						return [r, false]
+		MatchReads.INSIDE_OUT:
+			for s: int in where:
+				var waits := false
+				for n in range(m.how_many(s), 1, -1):
+					var r := m.number(s, n)
+					if not m.open_to(r, p):
+						continue
+					if m.vertical(r, MATCH_DEEP):
+						return [r, false]
+					# He waits for a man who is still on his way up, and for one
+					# who has not shown anything yet, but not for long.
+					if m.coming(r, MATCH_DEEP) or (g.time < ROB_AFTER and not m.stayed_short(r, MATCH_DEEP)):
+						waits = true
+				# Nobody inside is coming deep: he helps on the widest man.
+				var wide := m.number(s, 1)
+				if wide != null and not waits:
+					return [wide, true]
+		MatchReads.BRACKET:
+			for s: int in where:
+				var r := m.number(s, 1)
+				if r != null:
+					return [r, true]
+	return []
+
+
+## Over the top of a receiver and inside him: he never lets him get behind,
+## and sits at his own depth while the receiver is still short of it. He keeps
+## his eyes on the passer, so it is his zone coverage that counts.
+func _over_top(p: Player, g: FootballMatch, r: Player) -> void:
+	var skill := float(p.data.zone_coverage)
+	var ahead := clampf(0.5 + (skill - ZONE_PAR) * 0.012, 0.1, 0.8)
+	var inside := signf(g.ball_x - r.position.x)
+	var cushion := clampf(maxf(0.0, -r.vel.z) * 0.55, 1.5, OVER_DEEP)
+	var tgt := r.position + r.vel * ahead * 0.6 + Vector3(inside * OVER_IN, 0.0, -cushion)
+	var floor_z := maxf(landmark.z, g.los_z - OVER_FLOOR)
+	tgt.z = minf(tgt.z, floor_z)
+	tgt = FieldGeo.clamp_to_field(tgt, 1.0)
+	p.want_vel = Steering.arrive(p.position, tgt, p.top_speed(), 3.0)
+	p.face_dir = Steering.flat(g.qb.position - p.position)
 
 
 ## True for a short-zone defender with nobody in his zone: he is free to come

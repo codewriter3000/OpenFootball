@@ -71,25 +71,42 @@ func lineup() -> Dictionary:
 	return out
 
 
-## Who comes on for another grouping of players: the next man on the depth
-## chart at running back, tight end and receiver, or the best there is who
-## does not start. A place nobody can fill is left out.
+## Who comes on for another grouping of players: the next men on the depth
+## chart at the position that is wanted, and after them the best there are who do
+## not start. An extra tackle will do for an end and an extra corner for a
+## safety, and the other way about. A place nobody is left for is left out.
 func bench() -> Dictionary:
 	var starting := lineup().values()
+	var next := {"RB": _reserves("RB", ["RB"], starting), "TE": _reserves("TE", ["Y"], starting),
+		"WR": _reserves("WR", ["X", "Z", "H"], starting)}
 	var out := {}
-	for want: Array in [["RB2", "RB", ["RB"]], ["TE2", "TE", ["Y"]], ["WR4", "WR", ["X", "Z", "H"]]]:
-		var best: PlayerData = null
-		for role: String in want[2]:
-			for id: int in depth.slots.get(role, []):
-				var p := find(id)
-				if best == null and p != null and p.pos == want[1] and p not in starting:
-					best = p
-		if best == null:
-			for p: PlayerData in players:
-				if p.pos == want[1] and p not in starting and (best == null or p.ovr > best.ovr):
-					best = p
-		if best != null:
-			out[want[0]] = best
+	for place: String in Personnel.BENCH:
+		var men: Array[PlayerData] = next[place.left(2)]
+		if not men.is_empty():
+			out[place] = men.pop_front()
+	for pos: String in ["DE", "DT", "LB", "CB", "S"]:
+		next[pos] = _reserves(pos, FC.DEF_ROLES.filter(func(r: String) -> bool: return Ratings.ROLE_POS[r] == pos), starting)
+	for place: String in DefPersonnel.BENCH:
+		var pos: String = Ratings.ROLE_POS[place]
+		var men: Array[PlayerData] = next[pos]
+		if men.is_empty():
+			men = next[{"DE": "DT", "DT": "DE", "CB": "S", "S": "CB"}.get(pos, pos)]
+		if not men.is_empty():
+			out[place] = men.pop_front()
+	return out
+
+
+## The men at a position who do not start, the first to come on first.
+func _reserves(pos: String, places: Array, starting: Array) -> Array[PlayerData]:
+	var out: Array[PlayerData] = []
+	for role: String in places:
+		for id: int in depth.slots.get(role, []):
+			var p := find(id)
+			if p != null and p.pos == pos and p not in starting and p not in out:
+				out.append(p)
+	var rest := players.filter(func(p: PlayerData) -> bool: return p.pos == pos and p not in starting and p not in out)
+	rest.sort_custom(func(a: PlayerData, b: PlayerData) -> bool: return a.ovr > b.ovr if a.ovr != b.ovr else a.id < b.id)
+	out.append_array(rest)
 	return out
 
 

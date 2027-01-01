@@ -15,12 +15,13 @@ static var BOX_X := 9.5
 static var BOX_DEPTH := 9.0
 const LOW := ["cut"]
 const JOINS := ["double", "combo"]
-const PULLS := ["trap", "kick", "log", "sift"]
-const UPFIELD := ["climb", "leave", "pull", "lead", "fold", "arc", "crack"]
+const PULLS := ["trap", "kick", "log", "sift", "cross", "wham"]
+const UPFIELD := ["climb", "leave", "pull", "lead", "fold", "arc", "crack", "gut", "wall", "cutoff", "influence"]
 ## How far to the side a man looks for the one he is to block, in yards.
 static var AIM := {
 	"drive": 0.0, "zone": 0.6, "reach": 1.3, "down": 1.3, "out": 1.4,
 	"scoop": 1.5, "hinge": 1.2, "cut": 0.7, "draw": 0.0,
+	"wedge": 0.6, "fan": 1.2,
 }
 ## Zone rules, for a run that was not drawn up man by man. A lineman is
 ## covered by a defender on the line who is this close to head up on him, or
@@ -59,6 +60,9 @@ static func assign(g: FootballMatch) -> void:
 		if id == "draw":
 			b.hold_until = 0.6
 			b.set_point = o.position + Vector3(0.0, 0.0, 1.2)
+		elif id == "fan":
+			b.hold_until = 0.5
+			b.set_point = o.position + Vector3(b.toward * 0.7, 0.0, 1.1)
 		elif id == "hinge":
 			b.hold_until = 0.2
 			b.set_point = o.position + Vector3(-b.toward * 0.5, 0.0, 1.0)
@@ -82,6 +86,10 @@ static func assign(g: FootballMatch) -> void:
 			d = _to_trap(o, b.toward, men, loose, taken, g)
 			if d != null:
 				_run_inside(d, b.toward, g)
+		elif b.job["block"] == "cross":
+			d = _to_trap(o, b.toward, men, loose, taken, g)
+		elif b.job["block"] == "wham":
+			d = _to_wham(men, loose, taken, g)
 		else:
 			d = edge(g, b.toward, men, taken)
 		if d != null:
@@ -258,6 +266,21 @@ static func _to_trap(o: Player, way: float, men: Array[Player], loose: Dictionar
 	return null
 
 
+## The lineman nearest the hole, for somebody who comes at him out of the
+## backfield: one who has been left for him if there is one.
+static func _to_wham(men: Array[Player], loose: Dictionary, taken: Dictionary, g: FootballMatch) -> Player:
+	var best: Player = null
+	var bd := INF
+	for d: Player in men:
+		if not on_line(d, g) or (taken.has(d) and not loose.has(d)):
+			continue
+		var off := absf(d.position.x - g.ball_x - g.run_aim_x) - (2.0 if loose.has(d) else 0.0)
+		if off < bd:
+			bd = off
+			best = d
+	return best
+
+
 ## The men on the line first, from one end to the other so nobody crosses a
 ## teammate and as few of them as possible are let go; then best fits first for
 ## whoever is left.
@@ -370,8 +393,14 @@ static func _cost(o: Player, b: Blocker, d: Player, g: FootballMatch) -> float:
 	var up := id in UPFIELD
 	if up:
 		aim = ox
-		if id in ["pull", "lead"]:
+		if id in ["pull", "lead", "gut"]:
 			aim = g.run_aim_x
+		elif id == "wall":
+			aim = g.run_aim_x - b.toward * 1.2
+		elif id == "cutoff":
+			aim = ox + b.toward * 4.0
+		elif id == "influence":
+			aim = ox + b.toward * 1.5
 		elif id == "fold":
 			aim = ox + b.toward * 1.6
 		elif id == "arc":
@@ -386,7 +415,9 @@ static func _cost(o: Player, b: Blocker, d: Player, g: FootballMatch) -> float:
 	if who == "auto":
 		if up and line:
 			return INF            # he is not there for the linemen
-		if up and db and id not in ["crack", "arc"] and (depth > 7.5 or absf(x) > BOX_X):
+		if id == "cutoff" and not db:
+			return INF
+		if up and db and id not in ["crack", "arc", "cutoff"] and (depth > 7.5 or absf(x) > BOX_X):
 			return INF
 		if not up and db and depth > 6.0:
 			return INF
@@ -397,7 +428,7 @@ static func _cost(o: Player, b: Blocker, d: Player, g: FootballMatch) -> float:
 		if id in ["down", "out"] and (x - ox) * b.toward < -0.1:
 			return INF
 		return off if off < (2.7 if id in ["zone", "drive", "hinge"] else 1.8) else INF
-	if off > 6.5 or depth > 16.0:
+	if off > (12.0 if id == "cutoff" else 6.5) or depth > 16.0:
 		return INF
 	return off + 1.0 + depth * 0.25
 
@@ -414,6 +445,24 @@ static func _draw_path(o: Player, b: Blocker, d: Player, g: FootballMatch) -> vo
 	match b.job["block"]:
 		"trap":
 			pts.append(Vector3(x + w * 0.9, 0.0, los + 1.8))
+		"cross":
+			pts.append(Vector3(x + w * 0.9, 0.0, los + 1.6))
+		"wham":
+			pts.append(Vector3(tx + signf(x - tx) * 0.4, 0.0, los + 1.6))
+		"gut":
+			pts.append(Vector3(x + w * 0.9, 0.0, los + 1.4))
+			pts.append(Vector3(hole - w * 0.4, 0.0, los + 1.0))
+			pts.append(Vector3(hole, 0.0, los - 0.6))
+		"wall":
+			if not deep:
+				pts.append(Vector3(x + w * 0.8, 0.0, los + 2.0))
+			pts.append(Vector3(hole - w * 0.3, 0.0, los + 1.5))
+			pts.append(Vector3(hole, 0.0, los - 1.0))
+			b.seal = w
+		"influence":
+			pts.append(Vector3(x - w * 0.9, 0.0, minf(o.position.z, los + 1.4)))
+			pts.append(Vector3(x + w * 0.3, 0.0, los - 1.2))
+			b.seal = -w
 		"kick", "sift":
 			if not deep:
 				pts.append(Vector3(x + w * 0.8, 0.0, los + 1.9))

@@ -1,7 +1,8 @@
 class_name GameSettings
 extends RefCounted
 ## How the game is shown on this computer: the window, how smooth the edges
-## are, and how far back the camera stands. Kept between sessions.
+## are, how far back the camera stands, and whether a face scan talks. Kept
+## between sessions.
 
 const PATH := "user://settings.cfg"
 const EDGES := [["Off", Viewport.MSAA_DISABLED], ["2x", Viewport.MSAA_2X], ["4x", Viewport.MSAA_4X], ["8x", Viewport.MSAA_8X]]
@@ -12,6 +13,7 @@ static var fullscreen := false
 static var vsync := true
 static var edges := 2
 static var camera := 1
+static var scan_voice := true    # says out loud what to do in a face scan
 
 
 ## How many times its usual distance the camera is from the play.
@@ -27,6 +29,7 @@ static func load_saved() -> void:
 	vsync = bool(f.get_value("display", "vsync", vsync))
 	edges = clampi(int(f.get_value("display", "edges", edges)), 0, EDGES.size() - 1)
 	camera = clampi(int(f.get_value("game", "camera", camera)), 0, CAMERAS.size() - 1)
+	scan_voice = bool(f.get_value("game", "scan_voice", scan_voice))
 
 
 static func save() -> void:
@@ -37,6 +40,7 @@ static func save() -> void:
 	f.set_value("display", "vsync", vsync)
 	f.set_value("display", "edges", edges)
 	f.set_value("game", "camera", camera)
+	f.set_value("game", "scan_voice", scan_voice)
 	f.save(path)
 
 

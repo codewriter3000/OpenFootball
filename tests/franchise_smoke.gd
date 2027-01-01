@@ -37,6 +37,7 @@ func _initialize() -> void:
 	main.set("franchise_dir", dir)
 	main.set("book_path", book_path)
 	main.set("_seed", 5)
+	main.set("with_entrance", true)
 	root.add_child(main)
 	Engine.time_scale = 6.0
 
@@ -267,6 +268,19 @@ func _process(dt: float) -> bool:
 				_expect(not screen.is_visible_in_tree(), "the franchise screen is still showing over the game")
 				_expect(game.teams[0].nickname != "" and game.teams[0].roster.size() == 23, "the game does not have the league's teams")
 				_expect(not game.replay, "a franchise game offers to be replayed")
+				var run_in := main.get("entrance") as TeamEntrance
+				if run_in == null:
+					if stage_t > 5.0:
+						failures.append("the team did not run in before the franchise game")
+						return _finish()
+					return false
+				var sound := main.get("sound") as StadiumSound
+				_expect(sound != null and sound.is_inside_tree(), "a franchise game has no stadium sound")
+				if sound != null:
+					_expect(sound.song_playing(), "the song is not on for the run-in")
+					_expect(sound.roars >= 1, "the crowd does not greet the team")
+					_expect((sound._murmur[0].playing or sound._murmur[1].playing), "the crowd is silent in a franchise game")
+				run_in.skip()
 				_next()
 			elif stage_t > 5.0:
 				failures.append("Play did not start a game")

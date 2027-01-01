@@ -334,6 +334,63 @@ float scalp(float A, float y) {
 	return y - line;
 }
 
+// How he has it cut, from haircuts.gd, in the order of FIELDS there.
+uniform float cut[18];
+const int C_TOP = 0; const int C_TOP_GROW = 1; const int C_SIDE = 2; const int C_SIDE_GROW = 3; const int C_SEAM = 4; const int C_SOFT = 5;
+const int C_FADE = 6; const int C_FADE_LOW = 7; const int C_FADE_HIGH = 8; const int C_COMB = 9; const int C_FRONT = 10; const int C_SLIDE = 11;
+const int C_SIDE_SLIDE = 12; const int C_CURL = 13; const int C_CLUMP = 14; const int C_SHINE = 15; const int C_CREST = 16; const int C_BACK = 17;
+
+// How far in from the nearest edge of the hair below the hat line, in cm.
+float rim(float A, float y) {
+	float d = scalp(A, y);
+	if (A > 1.46) {
+		d = min(d, max((A - 1.88) * 8.5, y - 2.3));
+	}
+	return d;
+}
+
+// How far up a fade a place is, on the scale of its low and high.
+float up_fade(float A, float y) {
+	float at = y + 3.2 * smoothstep(1.7, 2.7, A);
+	if (cut[C_FADE] > 2.5) {
+		at = length(vec2((A - 1.52) * 8.0, y - 0.5));
+	} else if (cut[C_FADE] > 1.5) {
+		at = scalp(A, y);
+		if (A > 1.46) {
+			// The same edges as the rim, but clippers go round the ear in a curve and not a corner.
+			vec2 off = vec2((A - 1.88) * 8.5, y - 2.3);
+			float ear = length(max(off, vec2(0.0))) + min(max(off.x, off.y), 0.0);
+			float near = max(2.5 - abs(at - ear), 0.0) / 2.5;
+			at = min(at, ear) - near * near * 0.625;
+		}
+	}
+	return at;
+}
+
+// 0 where the clippers went to the skin, 1 where the hair is left alone.
+float faded(float A, float y) {
+	if (cut[C_FADE] < 0.5) {
+		return 1.0;
+	}
+	// Never up into the front.
+	return max(smoothstep(cut[C_FADE_LOW], cut[C_FADE_HIGH], up_fade(A, y)), smoothstep(1.02, 0.80, A));
+}
+
+// The same for the shadow the stubble leaves, which starts lower than hair one can see.
+float shadowed(float A, float y) {
+	if (cut[C_FADE] < 0.5) {
+		return 1.0;
+	}
+	float low = cut[C_FADE_LOW];
+	float high = cut[C_FADE_HIGH];
+	return max(clamp((up_fade(A, y) - low + 3.0) / (mix(low, high, 0.5) - low + 3.0), 0.0, 1.0), smoothstep(1.02, 0.80, A));
+}
+
+// 1 on top of the head, 0 round the sides.
+float on_top(float A, float y) {
+	return smoothstep(cut[C_SEAM] - cut[C_SOFT], cut[C_SEAM] + cut[C_SOFT], y + 5.0 * smoothstep(1.12, 0.75, A));
+}
+
 const int NO_BEARD = 0; const int STUBBLE = 1; const int MOUSTACHE = 2; const int HANDLEBAR = 3; const int SOUL_PATCH = 4;
 const int GOATEE = 5; const int CIRCLE = 6; const int CHIN_STRAP = 7; const int SIDEBURNS = 8; const int SHORT_BEARD = 9;
 const int FULL_BEARD = 10; const int LONG_BEARD = 11;

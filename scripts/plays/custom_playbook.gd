@@ -49,6 +49,12 @@ const TITLES := {
 	"formations": "formations", "plays": "plays", "def_formations": "defensive formations",
 	"def_plays": "defensive plays", "schemes": "blocking schemes", "stunts": "stunts",
 }
+const HIDDEN := "hidden_built_ins"        # what the list of them is called in the file
+const RENAMED := "formation_names"         # what the new names of built-in formations are called in the file
+const PLAYBOOKS := "playbooks"             # what the player's named playbooks are called in the file
+const IN_USE := "playbook_in_use"          # and the name of the one they are playing offense from
+const DEF_IN_USE := "def_playbook_in_use"  # and defense: a file without it plays both sides from the one
+const ALL_PLAYS := "All plays"             # what playing from none of them is called on screen
 const REST := "_rest"            # where an entry keeps the parts of itself that were not understood
 const KEPT := " It stays in the file as it is."
 
@@ -58,25 +64,52 @@ const FIT_KINDS := RunFits.KIND_NAMES
 const FIT_TAKES := RunFits.TAKE_NAMES
 
 var path := DEFAULT_PATH
-var formations: Array[Dictionary] = []    # {name, positions}
+var formations: Array[Dictionary] = []    # {name, positions} and perhaps group: the men it is for (see Personnel)
 ## A pass is {name, formation, in, positions, routes, motion}. A run or an
 ## option play is {name, formation, in, positions, spec}: see RunPlays for the
-## spec. "in" is one of SRCS: whose formation the label means.
+## spec. "in" is one of SRCS: whose formation the label means. Either may have
+## a "group", the men it is run with (see Personnel), when they are not the
+## ones its formation comes with.
 var plays: Array[Dictionary] = []
 var schemes: Array[Dictionary] = []       # {name, blocks, toward}: which way it was drawn up
-var def_formations: Array[Dictionary] = []    # {name, positions} and perhaps box, tech
-## {name, formation, in, positions, assigns} and perhaps any of DEF_EXTRAS.
+var def_formations: Array[Dictionary] = []    # {name, positions} and perhaps box, tech and group (see DefPersonnel)
+## {name, formation, in, positions, assigns} and perhaps any of DEF_EXTRAS
+## and a "group", the men it is run with when not the usual (see DefPersonnel).
 ## "unknown" lists the men whose saved job is not one this version knows.
 var def_plays: Array[Dictionary] = []
 var stunts: Array[Dictionary] = []        # {name, toward, men}: see StuntPackage
 ## list name -> the entries of that list that could not be used, exactly as
 ## they were in the file. They are tried again every time the file is loaded.
 var set_aside := {}
+## The ids of the built-in plays the player has taken out of their playbook.
+## One this version does not have is kept: another version may.
+var hidden: Array[String] = []
+var _hidden_rest: Array = []              # anything in that list that is not an id
+## What the player calls the formations that come with the game: list name ->
+## {the game's name -> theirs}. Everything else goes on knowing a formation by
+## the game's name; this one is only ever shown.
+var formation_names := {"formations": {}, "def_formations": {}}
+var _names_rest := {}                     # anything there that is not such a name
+## The playbooks the player has made out of the plays there are:
+## {name, plays: the ids in it}. An id there is no play for is kept. One with
+## the name of a playbook that comes with the game is their version of it, and
+## is there in its place.
+var playbooks: Array[Dictionary] = []
+var _playbooks_rest: Array = []           # anything in that list that is not a playbook
+## The name of the playbook being played from with the ball, or "" for every
+## play there is, and the same for the one played from without it. They are
+## chosen apart: one that has nothing for a side is not on offer for it.
+var using := ""
+var using_def := ""
 var kept := {}                            # anything else in the file this version does not read, as it was
 var problems: Array[String] = []          # anything that could not be loaded
 ## The names that come with the game: formations, schemes and stunts by name,
 ## plays by key.
 var built := shipped()
+static var _built_ids := {}               # the key of every play that comes with the game -> its id
+static var _built_sides := {}             # the id of every play that comes with the game -> whether it is a defensive call
+## The playbooks that come with the game -> how the ids in each begin.
+const BUILT_PLAYBOOKS := {DelawarePlaybook.NAME: DelawarePlaybook.PREFIX, FloridaPlaybook.NAME: FloridaPlaybook.PREFIX, CardinalsPlaybook.NAME: CardinalsPlaybook.PREFIX, CowboysPlaybook.NAME: CowboysPlaybook.PREFIX, EaglesPlaybook.NAME: EaglesPlaybook.PREFIX, BearsPlaybook.NAME: BearsPlaybook.PREFIX, AlabamaPlaybook.NAME: AlabamaPlaybook.PREFIX, WisconsinPlaybook.NAME: WisconsinPlaybook.PREFIX}
 var _keep_old := false                    # back the file up before replacing it
 
 
@@ -154,6 +187,36 @@ static func formation_label(formation: String, src: String, defense: bool) -> St
 	return formation + YOURS if src == SRC_OWN and _named(names, formation) else formation
 
 
+## formation_label, with a built-in formation called what this player calls it.
+func label(formation: String, src: String, defense: bool) -> String:
+	if src == SRC_BUILT:
+		return built_in_label(formation, defense)
+	return formation_label(formation, src, defense)
+
+
+## The formation a play is in, as this player knows it.
+func label_of(play: Variant) -> String:
+	return label(play.formation, play.src, play is DefPlayData)
+
+
+## What this player calls a formation that comes with the game.
+func built_in_label(formation: String, defense: bool) -> String:
+	var names: Dictionary = formation_names[_formations_key(defense)]
+	for n: String in names:
+		if n.to_lower() == formation.to_lower():
+			return names[n]
+	return formation
+
+
+## The new names of the game's formations: its own name -> the player's.
+func names_of(defense: bool) -> Dictionary:
+	return formation_names[_formations_key(defense)]
+
+
+static func _formations_key(defense: bool) -> String:
+	return "def_formations" if defense else "formations"
+
+
 static func _named(names: Array, name: String) -> bool:
 	for n: String in names:
 		if n.to_lower() == name.to_lower():
@@ -168,12 +231,13 @@ func play_data() -> Array[PlayData]:
 	for e: Dictionary in plays:
 		var p: PlayData
 		if e.has("spec"):
-			p = RunPlays.build(e["name"], e["formation"], e["positions"], e["spec"])
+			p = ActionPass.build_any(e["name"], e["formation"], e["positions"], e["spec"])
 		else:
 			p = OffensePlaybook.custom_pass(e["name"], e["formation"], e["positions"], e["routes"], e["motion"])
 		p.id = id_of(e)
 		p.src = e["in"]
 		p.own = true
+		p.group = e.get("group", "")
 		p.shown = _shown(e, built["plays"])
 		out.append(p)
 	return out
@@ -188,6 +252,7 @@ func def_play_data(notes: Array[String] = []) -> Array[DefPlayData]:
 		p.id = id_of(e)
 		p.src = e["in"]
 		p.own = true
+		p.group = e.get("group", "")
 		p.shown = _shown(e, built["def_plays"])
 		out.append(p)
 	return out
@@ -291,22 +356,75 @@ func will_back_up() -> bool:
 ## The plays made in a formation follow it when it is renamed, and plays
 ## whose formation had gone are taken in by a new one of that name. Neither
 ## may put two plays of one name in the same formation.
-func save_formation(name: String, positions: Dictionary, replacing: String = "") -> String:
+##
+## `group` is the men it is for. Without one it keeps those it had.
+func save_formation(name: String, positions: Dictionary, replacing: String = "", group: String = "") -> String:
 	name = name.strip_edges()
-	var err := _name_error(formations, name, replacing, built["formations"])
+	var err := _name_error(formations, name, replacing, _taken_names(false))
 	if err == "":
 		err = _first(Formations.validate(positions))
 	if err != "":
 		return err
-	return _commit_formation(formations, plays, {"name": name, "positions": positions.duplicate()}, replacing)
+	var entry := {"name": name, "positions": positions.duplicate()}
+	var at := find(formations, replacing) if replacing != "" else -1
+	if group == "" and at >= 0:
+		group = formations[at].get("group", "")
+	if Personnel.known(group):
+		entry["group"] = group
+	return _commit_formation(formations, plays, entry, replacing)
+
+
+## Calls a formation something else. `src` says whose it is. The plays in one
+## of the player's own go with it. One that comes with the game is only shown
+## under the new name, and "" or its first name gives it that one back.
+## Returns an error message, or "" when it worked.
+func rename_formation(formation: String, src: String, to: String, defense: bool) -> String:
+	to = to.strip_edges()
+	var list := def_formations if defense else formations
+	if src == SRC_OWN:
+		var i := find(list, formation)
+		if i < 0:
+			return "That formation is not there any more."
+		var e := list[i]
+		return save_def_formation(to, e["positions"], e["name"]) if defense else save_formation(to, e["positions"], e["name"])
+	var k := _formations_key(defense)
+	if src != SRC_BUILT or not formation in built[k]:
+		return "%s has no formation to rename." % formation
+	if to == built_in_label(formation, defense) or (to == "" and not formation_names[k].has(formation)):
+		return ""
+	if to != "" and to != formation:
+		var others := _taken_names(defense)
+		others.erase(formation)
+		others.erase(built_in_label(formation, defense))
+		var err := _name_error(list, to, "", others)
+		if err != "":
+			return err
+	var before := _snapshot()
+	if to == "" or to == formation:
+		formation_names[k].erase(formation)
+	else:
+		formation_names[k][formation] = to
+	return _write_or_undo(before)
+
+
+## The names a formation of the player's own cannot have: the game's, and what
+## the player calls the game's.
+func _taken_names(defense: bool) -> Array:
+	var k := _formations_key(defense)
+	var out: Array = (built[k] as Array).duplicate()
+	for n: String in formation_names[k]:
+		out.append(formation_names[k][n])
+	return out
 
 
 ## Saves a pass. `replacing` is the key of the play being edited, or "" for a
 ## new one; a bare name means the play of that name in `formation`, or failing
 ## that the only play of that name. `src` says whose formation `formation` is
 ## (one of SRCS); left out, it is the player's own if they have one of that
-## name, else the built-in one.
-func save_play(name: String, formation: String, positions: Dictionary, routes: Dictionary, replacing: String = "", motion: Dictionary = {}, src: String = "") -> String:
+## name, else the built-in one. `group` is the men it is run with, when they
+## are not the usual ones; left out, a play that stays in its formation keeps
+## the men it had.
+func save_play(name: String, formation: String, positions: Dictionary, routes: Dictionary, replacing: String = "", motion: Dictionary = {}, src: String = "", group: String = "") -> String:
 	name = name.strip_edges()
 	var slot := _slot(plays, formations, "formations", "plays", name, formation, replacing, src)
 	var err: String = slot["err"]
@@ -317,20 +435,33 @@ func save_play(name: String, formation: String, positions: Dictionary, routes: D
 	var entry := {"name": name, "formation": formation, "in": slot["in"], "positions": positions.duplicate(), "routes": {}, "motion": motion.duplicate()}
 	for role: String in Formations.ELIGIBLE:
 		entry["routes"][role] = routes[role]
+	_give_group(plays, entry, slot["at"], group)
 	return _commit(plays, entry, slot["at"])
 
 
-## Saves a run or an option play, described the way RunPlays does it.
-## `replacing` and `src` are as for save_play.
-func save_run(name: String, formation: String, positions: Dictionary, spec: Dictionary, replacing: String = "", src: String = "") -> String:
+## Saves a run or an option play, described the way RunPlays does it, or a
+## pass off a fake as ActionPass does.
+## `replacing`, `src` and `group` are as for save_play.
+func save_run(name: String, formation: String, positions: Dictionary, spec: Dictionary, replacing: String = "", src: String = "", group: String = "") -> String:
 	name = name.strip_edges()
 	var slot := _slot(plays, formations, "formations", "plays", name, formation, replacing, src)
 	var err: String = slot["err"]
 	if err == "":
-		err = _first(RunPlays.check(positions, spec))
+		err = _first(ActionPass.check_any(positions, spec))
 	if err != "":
 		return err
-	return _commit(plays, {"name": name, "formation": formation, "in": slot["in"], "positions": positions.duplicate(), "spec": _trim(spec)}, slot["at"])
+	var entry := {"name": name, "formation": formation, "in": slot["in"], "positions": positions.duplicate(), "spec": _trim(spec)}
+	_give_group(plays, entry, slot["at"], group)
+	return _commit(plays, entry, slot["at"])
+
+
+## The men a play being saved is run with: `group`, or what the play it
+## replaces had if that was in the same formation.
+func _give_group(list: Array[Dictionary], entry: Dictionary, at: int, group: String) -> void:
+	if group == "" and at >= 0 and list[at]["in"] == entry["in"] and String(list[at]["formation"]).to_lower() == String(entry["formation"]).to_lower():
+		group = list[at].get("group", "")
+	if DefPersonnel.known(group) if is_same(list, def_plays) else Personnel.known(group):
+		entry["group"] = group
 
 
 ## Saves everybody's blocks to use again on other runs. `toward` is the side the
@@ -381,6 +512,16 @@ func save_stunt(name: String, men: Dictionary, toward: int) -> String:
 ## say, is not kept.
 static func _trim(spec: Dictionary) -> Dictionary:
 	var out := spec.duplicate(true)
+	if ActionPass.is_spec(spec):
+		for role: String in spec["routes"]:
+			if spec["routes"][role] == "":
+				out["routes"].erase(role)
+			else:
+				out["blocks"].erase(role)
+		for role: String in spec["fakes"]:
+			if String(spec["fakes"][role].get("block", "")) == "":
+				out["fakes"].erase(role)
+		return out
 	for role: String in spec["blocks"]:
 		if RunPlays.duty(role, spec) != "":
 			out["blocks"].erase(role)
@@ -394,9 +535,9 @@ static func _trim(spec: Dictionary) -> Dictionary:
 ## the line) and "tech" (role -> technique); one that is left out stays as it
 ## was in the formation being replaced. Its plays follow it as in
 ## save_formation.
-func save_def_formation(name: String, positions: Dictionary, replacing: String = "", extra: Dictionary = {}) -> String:
+func save_def_formation(name: String, positions: Dictionary, replacing: String = "", extra: Dictionary = {}, group: String = "") -> String:
 	name = name.strip_edges()
-	var err := _name_error(def_formations, name, replacing, built["def_formations"])
+	var err := _name_error(def_formations, name, replacing, _taken_names(true))
 	if err == "":
 		err = _first(DefFormations.validate(positions))
 	if err != "":
@@ -404,6 +545,10 @@ func save_def_formation(name: String, positions: Dictionary, replacing: String =
 	var entry := {"name": name, "positions": positions.duplicate()}
 	var at := find(def_formations, replacing) if replacing != "" else -1
 	_give_extras(FORMATION_EXTRAS, extra, entry, def_formations[at] if at >= 0 else {})
+	if group == "" and at >= 0:
+		group = def_formations[at].get("group", "")
+	if DefPersonnel.known(group):
+		entry["group"] = group
 	return _commit_formation(def_formations, def_plays, entry, replacing)
 
 
@@ -411,7 +556,7 @@ func save_def_formation(name: String, positions: Dictionary, replacing: String =
 ## `extra` holds whatever else was chosen for it (see DEF_EXTRAS); a part
 ## that is left out stays as it was in the call being replaced, and an empty
 ## one clears it.
-func save_def_play(name: String, formation: String, positions: Dictionary, assigns: Dictionary, replacing: String = "", extra: Dictionary = {}, src: String = "") -> String:
+func save_def_play(name: String, formation: String, positions: Dictionary, assigns: Dictionary, replacing: String = "", extra: Dictionary = {}, src: String = "", group: String = "") -> String:
 	name = name.strip_edges()
 	var slot := _slot(def_plays, def_formations, "def_formations", "def_plays", name, formation, replacing, src)
 	var err: String = slot["err"]
@@ -424,6 +569,7 @@ func save_def_play(name: String, formation: String, positions: Dictionary, assig
 		entry["assigns"][role] = assigns[role]
 	var at: int = slot["at"]
 	_give_extras(DEF_EXTRAS, extra, entry, def_plays[at] if at >= 0 else {})
+	_give_group(def_plays, entry, at, group)
 	return _commit(def_plays, entry, at)
 
 
@@ -460,6 +606,277 @@ func remove_play(list: Array[Dictionary], k: String) -> String:
 	var before := _snapshot()
 	list.remove_at(i)
 	return _write_or_undo(before)
+
+
+# ------------------------------------------------------------ built-in plays
+
+## Takes these built-in plays out of the player's playbook, or puts them back.
+func set_hidden(ids: Array[String], on: bool) -> String:
+	var before := _snapshot()
+	for id: String in ids:
+		if not on:
+			hidden.erase(id)
+		elif not id in hidden:
+			hidden.append(id)
+	if hidden == before[HIDDEN]:
+		return ""
+	return _write_or_undo(before)
+
+
+## `list` (offensive plays or defensive calls) less the built-in ones the
+## player has taken out. Nobody can call a play from an empty list, so when
+## that would leave nothing they are all there.
+##
+## When they are playing from one of their playbooks it is only what is in
+## that, unless it has nothing for this side of the ball: then it is the same
+## as with none.
+##
+## This is only for what is put in front of the player: an online opponent may
+## still have a play this playbook hides, so ids are looked up in all of them.
+func offered(list: Array) -> Array:
+	var out := list.filter(func(p: Variant) -> bool: return not p.id in hidden)
+	if out.is_empty():
+		out = list
+	var from := used(not out.is_empty() and out[0] is DefPlayData)
+	if from != "":
+		var ours := out.filter(func(p: Variant) -> bool: return holds(from, p))
+		if not ours.is_empty():
+			return ours
+	return out
+
+
+# --------------------------------------------------------------- playbooks
+
+## The names of the playbooks there are: the player's own in the order they
+## were made, then the ones that come with the game.
+func playbook_names() -> Array[String]:
+	var out: Array[String] = []
+	for b: Dictionary in playbooks:
+		out.append(b["name"])
+	for name: String in BUILT_PLAYBOOKS:
+		if is_built_playbook(name):
+			out.append(name)
+	return out
+
+
+## Whether `name` is a playbook as it came with the game. Once the player has
+## put a play in one or taken one out it is theirs, and this is false until
+## they delete it.
+func is_built_playbook(name: String) -> bool:
+	return BUILT_PLAYBOOKS.has(name) and find(playbooks, name) < 0
+
+
+## The playbook called `name` as one that can be changed: one that comes with
+## the game is copied into the player's own first. -1 when there is none.
+func _own_playbook(name: String) -> int:
+	if is_built_playbook(name):
+		var ids: Array = []
+		for p: PlayData in OffensePlaybook.for_people():
+			if p.id.begins_with(BUILT_PLAYBOOKS[name]):
+				ids.append(p.id)
+		for p: DefPlayData in DefensePlaybook.for_people():
+			if p.id.begins_with(BUILT_PLAYBOOKS[name]):
+				ids.append(p.id)
+		playbooks.append({"name": name, "plays": ids})
+	return find(playbooks, name)
+
+
+## The playbook one side of the ball is played from, or "" for every play.
+func used(defense: bool) -> String:
+	return using_def if defense else using
+
+
+## What the playbook being played from is called on screen.
+func using_label(defense: bool = false) -> String:
+	return ALL_PLAYS if used(defense) == "" else used(defense)
+
+
+## Whether a built-in play's id is a defensive call's: true, false, or null
+## for an id the game has no play for.
+static func _built_side(id: String) -> Variant:
+	if _built_sides.is_empty():
+		for q: PlayData in OffensePlaybook.for_people():
+			_built_sides[q.id] = false
+		for q: DefPlayData in DefensePlaybook.for_people():
+			_built_sides[q.id] = true
+	return _built_sides.get(id)
+
+
+## What the playbook called `name` has: [plays on offense, calls on defense].
+## One of the player's own counts the plays it names that are still there.
+func sides_of(name: String) -> Array[int]:
+	var n: Array[int] = [0, 0]
+	if is_built_playbook(name):
+		_built_side("")
+		for id: String in _built_sides:
+			if id.begins_with(BUILT_PLAYBOOKS[name]):
+				n[int(_built_sides[id])] += 1
+		return n
+	var i := find(playbooks, name)
+	if i < 0:
+		return n
+	for id: String in playbooks[i]["plays"]:
+		if id.begins_with(OWN_ID):
+			if find_id(plays, id) >= 0:
+				n[0] += 1
+			elif find_id(def_plays, id) >= 0:
+				n[1] += 1
+		elif _built_side(id) != null:
+			n[int(_built_side(id))] += 1
+	return n
+
+
+## Whether a playbook is one for this side of the ball: it has something to
+## call there.
+func suits(name: String, defense: bool) -> bool:
+	return sides_of(name)[int(defense)] > 0
+
+
+## The playbooks there are for one side of the ball, in the order of
+## playbook_names(). With `mine` so are the player's own that have nothing for
+## it yet: those can be put to use only to add to them.
+func playbooks_for(defense: bool, mine: bool = false) -> Array[String]:
+	return playbook_names().filter(func(name: String) -> bool: return suits(name, defense) or (mine and find(playbooks, name) >= 0))
+
+
+## Whether the playbook called `name` has the play or defensive call `p`. One
+## of the player's own that is offered in place of one of the game's is in
+## every playbook that one is in.
+func holds(name: String, p: Variant) -> bool:
+	if is_built_playbook(name):
+		return _ids_for(p).any(func(id: String) -> bool: return id.begins_with(BUILT_PLAYBOOKS[name]))
+	var i := find(playbooks, name)
+	return i >= 0 and _ids_for(p).any(func(id: String) -> bool: return id in playbooks[i]["plays"])
+
+
+## Makes a playbook of the plays given, which can be none yet.
+func make_playbook(name: String, its_plays: Array = []) -> String:
+	name = name.strip_edges()
+	var err := _name_error(playbooks, name, "", [ALL_PLAYS] + BUILT_PLAYBOOKS.keys())
+	if err != "":
+		return err
+	var before := _snapshot()
+	playbooks.append({"name": name, "plays": its_plays.map(func(p: Variant) -> String: return p.id)})
+	return _write_or_undo(before)
+
+
+func rename_playbook(old: String, to: String) -> String:
+	to = to.strip_edges()
+	if is_built_playbook(old):
+		return "%s comes with the game, and keeps its name." % old
+	var i := find(playbooks, old)
+	if i < 0:
+		return "There is no playbook called %s." % old
+	var err := _name_error(playbooks, to, old, [ALL_PLAYS] + BUILT_PLAYBOOKS.keys())
+	if err != "":
+		return err
+	var before := _snapshot()
+	if using == playbooks[i]["name"]:
+		using = to
+	if using_def == playbooks[i]["name"]:
+		using_def = to
+	playbooks[i]["name"] = to
+	return _write_or_undo(before)
+
+
+## Takes a playbook out. The plays in it stay: it only said which they were.
+## The player's version of one that comes with the game goes back to how it came.
+func remove_playbook(name: String) -> String:
+	if is_built_playbook(name):
+		return "%s comes with the game, and cannot be deleted." % name
+	var i := find(playbooks, name)
+	if i < 0:
+		return ""
+	var before := _snapshot()
+	if using == playbooks[i]["name"] and not BUILT_PLAYBOOKS.has(using):
+		using = ""
+	if using_def == playbooks[i]["name"] and not BUILT_PLAYBOOKS.has(using_def):
+		using_def = ""
+	playbooks.remove_at(i)
+	return _write_or_undo(before)
+
+
+## Puts these plays in the playbook called `name`, or takes them out of it.
+func put_in_playbook(name: String, its_plays: Array, on: bool) -> String:
+	if not name in playbook_names() and find(playbooks, name) < 0:
+		return "There is no playbook called %s." % name
+	var before := _snapshot()
+	var i := _own_playbook(name)
+	var ids: Array = playbooks[i]["plays"]
+	var were := ids.duplicate()
+	for p: Variant in its_plays:
+		if not on:
+			for id: String in _ids_for(p):
+				ids.erase(id)
+		elif not holds(name, p):
+			ids.append(p.id)
+	if ids == were:
+		_restore(before)
+		return ""
+	return _write_or_undo(before)
+
+
+## Plays one side of the ball from the playbook called `name` from now on, or
+## from every play there is when that is "". One with nothing for that side
+## can be named too, to put something in it: until then everything is offered
+## there (see offered()).
+func use_playbook(name: String, defense: bool = false) -> String:
+	var i := find(playbooks, name)
+	if name != "" and i < 0 and not is_built_playbook(name):
+		return "There is no playbook called %s." % name
+	var to: String = playbooks[i]["name"] if i >= 0 else name
+	if to == used(defense):
+		return ""
+	var before := _snapshot()
+	if defense:
+		using_def = to
+	else:
+		using = to
+	return _write_or_undo(before)
+
+
+## The playbook `by` places after the one in use on that side of the ball,
+## going round, with every play there is as one of them.
+func next_playbook(by: int = 1, defense: bool = false) -> String:
+	var names: Array[String] = [""]
+	names.append_array(playbooks_for(defense))
+	return names[posmod(names.find(used(defense)) + by, names.size())]
+
+
+## The ids that stand for `p` in a playbook: its own, and that of the game's
+## play it is offered in place of, if there is one.
+static func _ids_for(p: Variant) -> Array[String]:
+	var out: Array[String] = [p.id]
+	if p.own and p.src == SRC_BUILT:
+		if _built_ids.is_empty():
+			for q: Variant in OffensePlaybook.for_people() + DefensePlaybook.for_people():
+				_built_ids[key(SRC_BUILT, q.formation, q.name)] = q.id
+		var k := key(SRC_BUILT, p.formation, p.name)
+		if _built_ids.has(k):
+			out.append(_built_ids[k])
+	return out
+
+
+## Keeps the playbooks to the plays they were given. A saved play's id is
+## where it is and what it is called, so it changes when either does. A play
+## that has been replaced is at the same place in its list as it was.
+func _follow(before: Dictionary) -> void:
+	for k: String in ["plays", "def_plays"]:
+		var was: Array = before[k]
+		var now: Array = _lists()[k]
+		var to := {}
+		for i in was.size():
+			var id := id_of(was[i])
+			if now.size() < was.size():
+				if find_id(_lists()[k], id) < 0:
+					to[id] = ""
+			elif id_of(now[i]) != id:
+				to[id] = id_of(now[i])
+		if to.is_empty():
+			continue
+		for b: Dictionary in playbooks:
+			var ids: Array = b["plays"].map(func(id: String) -> String: return to.get(id, id))
+			b["plays"] = ids.filter(func(id: String) -> bool: return id != "")
 
 
 ## The plays made in a formation of the player's own that is gone are now
@@ -513,9 +930,9 @@ func _slot(list: Array[Dictionary], own: Array[Dictionary], formations_key: Stri
 	var i := find_key(list, k)
 	# One they already have by that name may keep it when it is edited.
 	if out["in"] == SRC_BUILT and k in built[plays_key] and not (at >= 0 and key_of(list[at]) == k):
-		out["err"] = "%s is a built-in name in %s. Pick another." % [name, formation]
+		out["err"] = "%s is a built-in name in %s. Pick another." % [name, label(formation, out["in"], plays_key == "def_plays")]
 	elif i >= 0 and i != at:
-		out["err"] = "There is already a play called %s in %s." % [list[i]["name"], formation]
+		out["err"] = "There is already a play called %s in %s." % [list[i]["name"], label(formation, out["in"], plays_key == "def_plays")]
 	return out
 
 
@@ -560,7 +977,25 @@ func _commit(list: Array[Dictionary], entry: Dictionary, at: int) -> String:
 		list[at] = entry
 	else:
 		list.append(entry)
+		_take_in(list, entry)
 	return _write_or_undo(before)
+
+
+## A new play goes in the playbook they are playing from, or they could not
+## call it. Not when that has nothing for its side of the ball: they are
+## offered everything there, and would be left with just this one.
+func _take_in(list: Array[Dictionary], entry: Dictionary) -> void:
+	if not (is_same(list, plays) or is_same(list, def_plays)):
+		return
+	var from := used(is_same(list, def_plays))
+	if from == "" or not (from in playbook_names()):
+		return
+	var side: Array = OffensePlaybook.with_saved(play_data()) if is_same(list, plays) else DefensePlaybook.with_saved(def_play_data())
+	var id := id_of(entry)
+	if side.any(func(p: Variant) -> bool: return p.id != id and holds(from, p)):
+		var ids: Array = playbooks[_own_playbook(from)]["plays"]
+		if not id in ids:
+			ids.append(id)
 
 
 ## Saves a formation along with what it means for the plays made in it.
@@ -610,6 +1045,11 @@ func _snapshot() -> Dictionary:
 	var all := _lists()
 	for k: String in all:
 		out[k] = (all[k] as Array).duplicate()
+	out[HIDDEN] = hidden.duplicate()
+	out[RENAMED] = formation_names.duplicate(true)
+	out[PLAYBOOKS] = playbooks.duplicate(true)
+	out[IN_USE] = using
+	out[DEF_IN_USE] = using_def
 	return out
 
 
@@ -618,10 +1058,16 @@ func _restore(before: Dictionary) -> void:
 	for k: String in all:
 		var list: Array[Dictionary] = all[k]
 		list.assign(before[k])
+	hidden.assign(before[HIDDEN])
+	formation_names = before[RENAMED]
+	playbooks.assign(before[PLAYBOOKS])
+	using = before[IN_USE]
+	using_def = before[DEF_IN_USE]
 	_mark_formations()
 
 
 func _write_or_undo(before: Dictionary) -> String:
+	_follow(before)
 	_mark_formations()
 	var err := _write()
 	if err != "":
@@ -680,6 +1126,28 @@ func _write() -> String:
 			rows.append(_out(k, e))
 		data[k] = rows
 	data["set_aside"] = set_aside
+	if not hidden.is_empty() or not _hidden_rest.is_empty():
+		data[HIDDEN] = hidden + _hidden_rest
+	var names := {}
+	for k: String in formation_names:
+		if not formation_names[k].is_empty():
+			names[k] = (formation_names[k] as Dictionary).duplicate()
+	_fill(names, _names_rest)
+	if not names.is_empty():
+		data[RENAMED] = names
+	if not playbooks.is_empty() or not _playbooks_rest.is_empty():
+		var rows: Array = []
+		for b: Dictionary in playbooks:
+			var row := {"name": b["name"], "plays": b["plays"].duplicate()}
+			row.merge(b.get(REST, {}))
+			rows.append(row)
+		data[PLAYBOOKS] = rows + _playbooks_rest
+	if using != "":
+		data[IN_USE] = using
+	# Written even when it is every play, once either is chosen: a file
+	# without it means both sides are played from the one.
+	if using != "" or using_def != "":
+		data[DEF_IN_USE] = using_def
 	for k: Variant in kept:
 		if not data.has(k):
 			data[k] = kept[k]
@@ -722,6 +1190,8 @@ static func _plain(list_key: String, e: Dictionary) -> Dictionary:
 			for k: String in FORMATION_EXTRAS:
 				if e.has(k):
 					out[k] = e[k].duplicate(true)
+			if e.has("group"):
+				out["group"] = e["group"]
 		"plays":
 			out["formation"] = e["formation"]
 			out["in"] = e["in"]
@@ -729,6 +1199,8 @@ static func _plain(list_key: String, e: Dictionary) -> Dictionary:
 			for k: String in ["routes", "motion", "spec"]:
 				if e.has(k):
 					out[k] = (e[k] as Dictionary).duplicate(true)
+			if e.has("group"):
+				out["group"] = e["group"]
 		"schemes":
 			out["blocks"] = (e["blocks"] as Dictionary).duplicate(true)
 			out["toward"] = e["toward"]
@@ -744,6 +1216,8 @@ static func _plain(list_key: String, e: Dictionary) -> Dictionary:
 			for k: String in DEF_EXTRAS:
 				if e.has(k):
 					out[k] = e[k].duplicate(true)
+			if e.has("group"):
+				out["group"] = e["group"]
 		"stunts":
 			out["toward"] = e["toward"]
 			out["men"] = (e["men"] as Dictionary).duplicate(true)
@@ -805,6 +1279,14 @@ func load_text(text: String) -> void:
 	for list: Array in _lists().values():
 		list.clear()
 	set_aside.clear()
+	hidden.clear()
+	_hidden_rest.clear()
+	formation_names = {"formations": {}, "def_formations": {}}
+	_names_rest = {}
+	playbooks.clear()
+	_playbooks_rest.clear()
+	using = ""
+	using_def = ""
 	kept.clear()
 	problems.clear()
 	_keep_old = false
@@ -852,10 +1334,74 @@ func load_text(text: String) -> void:
 				_aside(k, aside[k], "")
 	elif aside != null:
 		_skip("The saved playbook has no list of what was set aside.")
+	if data.get(HIDDEN) is Array:
+		for id: Variant in data[HIDDEN]:
+			if not id is String:
+				_hidden_rest.append(id)
+			elif not id in hidden:
+				hidden.append(id)
+	if data.get(RENAMED) is Dictionary:
+		_load_names(data[RENAMED])
+	if data.get(PLAYBOOKS) is Array:
+		for e: Variant in data[PLAYBOOKS]:
+			_load_playbook(e)
+	if data.get(IN_USE) is String:
+		var at := find(playbooks, data[IN_USE])
+		using = playbooks[at]["name"] if at >= 0 else (data[IN_USE] if BUILT_PLAYBOOKS.has(data[IN_USE]) else "")
+	if data.get(DEF_IN_USE) is String:
+		var at := find(playbooks, data[DEF_IN_USE])
+		using_def = playbooks[at]["name"] if at >= 0 else (data[DEF_IN_USE] if BUILT_PLAYBOOKS.has(data[DEF_IN_USE]) else "")
+	elif not data.has(DEF_IN_USE):
+		# A file from before they were chosen apart: the one playbook was
+		# played from on whichever side it had something for.
+		if using != "":
+			var n := sides_of(using)
+			using_def = using if n[1] > 0 else ""
+			if n[0] == 0 and n[1] > 0:
+				using = ""
 	for k: Variant in data:
-		if not (k is String and (k == "version" or k == "set_aside" or k in LISTS)):
-			kept[k] = data[k]
+		if k is String and (k == "version" or k == "set_aside" or k in LISTS or (k == HIDDEN and data[k] is Array) or (k == RENAMED and data[k] is Dictionary) or (k == PLAYBOOKS and data[k] is Array) or (k in [IN_USE, DEF_IN_USE] and data[k] is String)):
+			continue
+		kept[k] = data[k]
 	_mark_formations()
+
+
+## One of the player's playbooks. What cannot be used as one is only kept, and
+## so is whatever else one has in it.
+func _load_playbook(e: Variant) -> void:
+	if not (e is Dictionary and e.get("name") is String and e.get("plays") is Array) \
+			or _name_error(playbooks, e["name"], "", [ALL_PLAYS]) != "" or e["name"] != e["name"].strip_edges() \
+			or not e["plays"].all(func(id: Variant) -> bool: return id is String):
+		_playbooks_rest.append(e)
+		return
+	var ids: Array = []
+	for id: String in e["plays"]:
+		if not id in ids:
+			ids.append(id)
+	var rest: Dictionary = e.duplicate(true)
+	rest.erase("name")
+	rest.erase("plays")
+	playbooks.append({"name": e["name"], "plays": ids})
+	if not rest.is_empty():
+		playbooks[-1][REST] = rest
+
+
+## The player's names for the built-in formations. A name for one this version
+## does not have, or one that cannot be shown, is only kept.
+func _load_names(raw: Dictionary) -> void:
+	for k: Variant in raw:
+		if not (k is String and formation_names.has(k) and raw[k] is Dictionary):
+			_names_rest[k] = raw[k]
+			continue
+		var rest := {}
+		for n: Variant in raw[k]:
+			var to: Variant = raw[k][n]
+			if n in built[k] and to is String and _loaded_name_error(to) == "":
+				formation_names[k][n] = to
+			else:
+				rest[n] = to
+		if not rest.is_empty():
+			_names_rest[k] = rest
 
 
 func _list(data: Dictionary, k: String) -> Array:
@@ -881,6 +1427,8 @@ func _load_formation(e: Variant) -> void:
 		_aside("formations", e, "A formation in the saved playbook could not be read.")
 		return
 	var entry := {"name": e["name"], "positions": _unpack(e.get("positions"))}
+	if e.get("group") is String and Personnel.known(e["group"]):
+		entry["group"] = e["group"]
 	var err := _loaded_name_error(entry["name"])
 	if err == "":
 		err = _first(Formations.validate(entry["positions"]))
@@ -895,11 +1443,18 @@ func _load_play(e: Variant, version: int) -> void:
 		_aside("plays", e, "A play in the saved playbook could not be read.")
 		return
 	var entry := {"name": e["name"], "formation": e["formation"], "in": _source(e, version, formations, "formations"), "positions": _unpack(e.get("positions"))}
+	if e.get("group") is String and Personnel.known(e["group"]):
+		entry["group"] = e["group"]
+	if entry["in"] == SRC_BUILT and Formations.MERGED.has(entry["formation"]):
+		var old: Array = Formations.MERGED[entry["formation"]]
+		entry["formation"] = old[0]
+		if not entry.has("group"):
+			entry["group"] = old[1]
 	var err := _loaded_name_error(entry["name"])
 	if e.get("spec") is Dictionary:
 		entry["spec"] = _unpack_spec(e["spec"])
 		if err == "":
-			err = _first(RunPlays.check(entry["positions"], entry["spec"]))
+			err = _first(ActionPass.check_any(entry["positions"], entry["spec"]))
 	else:
 		entry["routes"] = {}
 		for role: String in Formations.ELIGIBLE:
@@ -956,6 +1511,8 @@ func _load_def_formation(e: Variant, version: int) -> void:
 	if err != "":
 		_aside("def_formations", e, "Defensive formation %s cannot be used: %s" % [entry["name"], err])
 		return
+	if e.get("group") is String and DefPersonnel.known(e["group"]):
+		entry["group"] = e["group"]
 	_admit("def_formations", entry, e, _take_extras(FORMATION_EXTRAS, e, entry, version))
 
 
@@ -970,6 +1527,8 @@ func _load_def_play(e: Variant, version: int) -> void:
 	if err != "":
 		_aside("def_plays", e, "Defensive play %s cannot be used: %s" % [entry["name"], err])
 		return
+	if e.get("group") is String and DefPersonnel.known(e["group"]):
+		entry["group"] = e["group"]
 	# A job this version does not know does not cost them the play: it is
 	# kept as it was written, and he is given a plain one until they pick.
 	var unknown: Array[String] = []
@@ -1129,10 +1688,15 @@ static func _unpack_blocks(v: Variant) -> Dictionary:
 
 
 static func _unpack_spec(v: Dictionary) -> Dictionary:
+	if v.get("pass") is Dictionary:
+		return _unpack_pass(v)
 	var spec := RunPlays.empty_spec()
 	var run: Variant = v.get("run")
 	if run is Dictionary:
 		spec["run"] = {"type": _text(run.get("type")), "carrier": _text(run.get("carrier")), "track": _text(run.get("track")), "gap": _whole(run.get("gap"))}
+		for k: String in ["via", "after"]:
+			if _text(run.get(k)) != "":
+				spec["run"][k] = run[k]
 	spec["blocks"] = _unpack_blocks(v.get("blocks"))
 	var opt: Variant = v.get("option")
 	if opt is Dictionary and not (opt as Dictionary).is_empty():
@@ -1143,6 +1707,24 @@ static func _unpack_spec(v: Dictionary) -> Dictionary:
 			if role is String and role in Formations.ELIGIBLE and routes[role] is String:
 				spec["routes"][role] = RouteLibrary.current_id(routes[role])
 	spec["motion"] = _unpack_motion(v.get("motion"))
+	return spec
+
+
+static func _unpack_pass(v: Dictionary) -> Dictionary:
+	var how: Dictionary = v["pass"]
+	var spec := {
+		"pass": {"action": _text(how.get("action")), "way": _whole(how.get("way")), "fake": _text(how.get("fake"))},
+		"routes": {}, "fakes": _unpack_blocks(v.get("fakes")), "blocks": {}, "motion": _unpack_motion(v.get("motion")),
+	}
+	for role: String in FC.OFF_ROLES:
+		for part: String in ["routes", "fakes", "blocks"]:
+			var a: Variant = v[part].get(role) if v.get(part) is Dictionary else null
+			if part == "routes" and a is String:
+				spec["routes"][role] = RouteLibrary.current_id(a)
+			elif part == "fakes" and a is Dictionary and _text(a.get("block")) == ActionPass.SELL:
+				spec["fakes"][role] = {"block": ActionPass.SELL}
+			elif part == "blocks" and a is Dictionary:
+				spec["blocks"][role] = {"block": _text(a.get("block")), "way": _whole(a.get("way"))}
 	return spec
 
 

@@ -6,10 +6,10 @@ extends RefCounted
 ## Some end with him set in a new place. A jet or an orbit is timed: the ball is
 ## snapped as he gets to his spot, and he is still running.
 
-const KINDS := ["across", "short", "return", "jet", "orbit"]
+const KINDS := ["across", "short", "return", "jet", "orbit", "extended", "step"]
 const LABELS := {
 	"across": "Across and set", "short": "Short", "return": "Out and back",
-	"jet": "Jet", "orbit": "Orbit",
+	"jet": "Jet", "orbit": "Orbit", "extended": "Extended", "step": "One step",
 }
 const HELP := {
 	"across": "He crosses behind the line and sets on the other side.",
@@ -17,9 +17,11 @@ const HELP := {
 	"return": "He starts across, then comes back to where he was.",
 	"jet": "He runs across at full speed, past the quarterback as the ball is snapped.",
 	"orbit": "He loops round behind the quarterback as the ball is snapped.",
+	"extended": "He leaves early and runs flat behind the deepest back, and is there as the ball is snapped.",
+	"step": "He leaves a step before the ball is snapped, the way a halfback goes for a pitch.",
 }
-static var PACE := {"across": 0.72, "short": 0.55, "return": 0.65, "jet": 0.88, "orbit": 0.8}
-const ON_THE_MOVE := ["jet", "orbit"]
+static var PACE := {"across": 0.72, "short": 0.55, "return": 0.65, "jet": 0.88, "orbit": 0.8, "extended": 0.8, "step": 0.6}
+const ON_THE_MOVE := ["jet", "orbit", "extended", "step"]
 static var CLEAR_X := 4.6        # inside this he is behind the line or in the backfield
 
 
@@ -73,6 +75,20 @@ static func build(kind: String, role: String, positions: Dictionary, x: float = 
 			path = [Vector2(side * 5.5, qb.y - 0.8), Vector2(side * 1.0, qb.y - 2.4)]
 			if absf(from.x) < 5.5:
 				path.pop_front()
+		"extended":
+			# Behind whoever is deepest in the middle, still on the side he
+			# came from.
+			var back := qb.y - 1.6
+			for other: String in Formations.ELIGIBLE:
+				var at: Vector2 = positions.get(other, Vector2.ZERO)
+				if other != role and absf(at.x) < 1.5:
+					back = minf(back, at.y - 1.3)
+			back = maxf(back, Formations.MAX_DEPTH)
+			path = [Vector2(side * 4.4, lerpf(from.y, back, 0.7)), Vector2(side * 1.6, back)]
+			if absf(from.x) < 4.4:
+				path.pop_front()
+		"step":
+			path = [Vector2(from.x - side * 1.3, maxf(from.y - 0.2, Formations.MAX_DEPTH))]
 		"return":
 			path = [Vector2(from.x - side * 5.0, minf(from.y, Formations.OFF_Y) - 0.6), from]
 		_:

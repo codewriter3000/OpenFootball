@@ -10,14 +10,20 @@ extends RefCounted
 ##   routes   role -> RouteLibrary id, for the men an RPO can be thrown to
 ##   motion   {} or {"role", "kind": a Motions id, "x": where he ends up}
 
-const TYPES := ["handoff", "toss", "draw", "sneak", "qb_run", "jet"]
+const TYPES := ["handoff", "toss", "draw", "sneak", "qb_run", "jet", "qb_counter"]
 const TYPE_LABELS := {
 	"handoff": "Handoff", "toss": "Toss", "draw": "Draw", "sneak": "Sneak",
-	"qb_run": "Quarterback run", "jet": "Jet sweep",
+	"qb_run": "Quarterback run", "jet": "Jet sweep", "qb_counter": "Fake and keep",
 }
-const TRACKS := ["dive", "zone", "stretch", "counter", "sweep"]
+const TRACKS := ["dive", "zone", "stretch", "counter", "sweep", "belly", "reverse"]
 const TRACK_LABELS := {
 	"dive": "Straight", "zone": "Zone", "stretch": "Stretch", "counter": "Counter step", "sweep": "Sweep",
+	"belly": "Belly", "reverse": "Inside reverse",
+}
+## What the quarterback does once he has handed it off.
+const AFTERS := ["", "boot", "keep", "option"]
+const AFTER_LABELS := {
+	"": "Watches it", "boot": "Fakes a bootleg away", "keep": "Fakes a keep pass", "option": "Fakes the option",
 }
 const KEEP_BUTTON := 1           # A / Cross keeps the ball, so nobody can be thrown to with it
 const OPTIONS := ["handoff", "pitch", "rpo", "rpo_keep"]
@@ -81,6 +87,8 @@ static func duty(role: String, spec: Dictionary) -> String:
 		return "pitch" if opt.get("pitch", "") == role else ""
 	if spec["run"]["carrier"] == role:
 		return "carry"
+	if spec["run"].get("via", "") == role:
+		return "exchange"
 	if is_rpo(spec) and String(spec["routes"].get(role, "")) != "":
 		return "route"
 	return ""
@@ -113,9 +121,19 @@ static func scheme(id: String, spec: Dictionary, positions: Dictionary) -> Dicti
 			else:
 				jobs[role] = RunBlocks.job("fake")
 		elif (at[role] as Vector2).x * s > 0.0:
-			near = role
-		else:
+			if near == "":
+				near = role
+			else:
+				# An end and a wing on the same side: the end has the block.
+				var wing := role if (at[role] as Vector2).y < (at[near] as Vector2).y else near
+				near = near if wing == role else role
+				jobs[wing] = RunBlocks.job("down", -s)
+		elif far == "":
 			far = role
+		else:
+			var wing := role if (at[role] as Vector2).y < (at[far] as Vector2).y else far
+			far = far if wing == role else role
+			jobs[wing] = RunBlocks.job("cutoff")
 	var j := func(role: String, block: String, way: int = 0, gap: int = 0) -> void:
 		if role != "":
 			jobs[role] = RunBlocks.job(block, way * s, gap * s)
@@ -242,7 +260,7 @@ static func check(positions: Dictionary, spec: Dictionary) -> Array[String]:
 	var kind: String = opt.get("kind", "")
 	var under := (positions["QB"] as Vector2).y > -3.0
 	if kind != "pitch":
-		if type in ["sneak", "qb_run"] and who != "QB":
+		if type in ["sneak", "qb_run", "qb_counter"] and who != "QB":
 			errs.append("The quarterback keeps it on this one: make him the carrier.")
 		elif type == "sneak" and not under:
 			errs.append("The quarterback has to be under center to sneak it.")
@@ -253,8 +271,20 @@ static func check(positions: Dictionary, spec: Dictionary) -> Array[String]:
 				errs.append("%s has to be in jet motion to take the jet sweep." % who)
 			elif signf(gap) == signf((positions[who] as Vector2).x):
 				errs.append("%s is running the other way: pick a hole on the far side." % who)
-		elif who != "QB" and not _in_backfield(who, at):
+		elif who != "QB" and not _in_backfield(who, at) and not (run["track"] == "reverse" and RouteLibrary.is_attached(who, at)):
 			errs.append("%s has to be in the backfield to take it." % who)
+		elif run["track"] == "reverse" and signf(gap) == signf((at[who] as Vector2).x):
+			errs.append("%s is on that side already: pick a hole on the far side for a reverse." % who)
+	var via: String = run.get("via", "")
+	if String(run.get("after", "")) not in AFTERS:
+		errs.append("Pick what the quarterback does after the handoff.")
+	if via != "" and kind != "":
+		errs.append("An option has no second handoff.")
+	elif via != "":
+		if type != "handoff":
+			errs.append("Only a handoff can change hands twice.")
+		elif via not in Formations.ELIGIBLE or via == who or not _in_backfield(via, at):
+			errs.append("Pick another man in the backfield to take the first handoff.")
 	if kind != "":
 		if kind not in OPTIONS:
 			errs.append("Pick a kind of option.")
@@ -316,6 +346,7 @@ static func build(name: String, formation: String, positions: Dictionary, spec: 
 	p.formation = formation
 	p.positions = positions.duplicate()
 	p.guided = true
+	p.spec = spec.duplicate(true)
 	var run: Dictionary = spec["run"]
 	var opt: Dictionary = spec.get("option", {})
 	var kind: String = opt.get("kind", "")
@@ -367,6 +398,10 @@ static func build(name: String, formation: String, positions: Dictionary, spec: 
 		p.assign["QB"] = {"type": "qb_run", "path": pts, "delay": delay}
 		if delay > 0.0:
 			p.assign["QB"]["path"].push_front(Vector2(0.0, qb.y - 1.4))
+		if type == "qb_counter":
+			# He shows the ball to a back on the far side and brings it back.
+			p.assign["QB"]["delay"] = 0.6
+			p.assign["QB"]["path"].push_front(Vector2(-s * 0.6, minf(qb.y - 1.6, -3.4)))
 		p.blurb = "Quarterback %s, %s." % [TYPE_LABELS[type].to_lower().replace("quarterback run", "keeps it"), RunBlocks.gap_label(gap).to_lower()]
 		return p
 
@@ -389,6 +424,24 @@ static func build(name: String, formation: String, positions: Dictionary, spec: 
 				carry["wait"] = 0.12        # the snap has to get there first
 	p.assign[who] = carry
 	p.blurb = "%s to %s, %s." % [TYPE_LABELS[type], who, RunBlocks.gap_label(gap).to_lower()]
+	var via: String = run.get("via", "")
+	if type == "handoff" and via in Formations.ELIGIBLE and via != who:
+		# The first man takes it going away from the hole and gives it back inside.
+		var first := Vector2(-s * 0.5, minf(qb.y - 2.0, -3.8))
+		p.assign["QB"] = {"type": "qb_handoff", "mesh": first, "via": via}
+		p.assign[via] = {"type": "via", "gate": 1, "path": [Vector2(-s * 0.3, first.y), Vector2(-s * 2.4, first.y - 0.3), Vector2(-s * 5.5, -4.4), Vector2(-s * 8.0, -2.6)]}
+		var side := at[who].x as float
+		carry["path"] = [Vector2(-s * maxf(2.6, minf(absf(side), 3.4)), -3.0), Vector2(s * 0.4, -3.1), Vector2(hole, 0.5), Vector2(hole + s * 0.3, 10.0)]
+		carry["gate"] = 1
+		carry["wait"] = 0.2
+		p.blurb = "%s takes it one way and hands it to %s coming back, %s." % [via, who, RunBlocks.gap_label(gap).to_lower()]
+	match String(run.get("after", "")) if kind == "" else "":
+		"boot":
+			p.assign["QB"]["after"] = [Vector2(-s * 2.6, minf(qb.y, -4.2)), Vector2(-s * 6.0, -5.5), Vector2(-s * 9.0, -5.0)]
+		"keep":
+			p.assign["QB"]["after"] = [Vector2(s * 2.5, -5.6), Vector2(s * 6.0, -5.5), Vector2(s * 9.0, -4.5)]
+		"option":
+			p.assign["QB"]["after"] = [Vector2(s * 3.0, -3.2), Vector2(s * 6.0, -2.4), Vector2(s * 6.8, 0.8)]
 	if kind != "":
 		var read: String = opt.get("read", "")
 		var rs := -s if read == "" else (-1.0 if read.ends_with("left") else 1.0)
@@ -419,7 +472,27 @@ static func _block(role: String, a: Dictionary, at: Dictionary, qb: Vector2) -> 
 			var x := -signf(from.x) if absf(from.x) > 0.3 else 1.0
 			var pts: Array[Vector2] = [Vector2(x * 0.3, maxf(qb.y + 0.7, from.y + 0.7) if qb.y < -3.0 else -3.8), Vector2(x * 1.5, 0.0), Vector2(x * 1.6, 3.0)]
 			return {"type": "fake", "path": pts}
+	var faked := fake_path(a["block"], from, float(a.get("way", 0)), int(a.get("gap", 0)))
+	if not faked.is_empty():
+		return {"type": "fake", "path": faked}
 	return a.duplicate()
+
+
+## Where a man goes to make the defense believe in one of RunBlocks.FAKES.
+static func fake_path(id: String, from: Vector2, way: float, gap: int) -> Array[Vector2]:
+	var w := signf(way) if way != 0.0 else (signf(gap) if gap != 0 else (-signf(from.x) if absf(from.x) > 0.3 else 1.0))
+	var hx := RunBlocks.gap_x(gap if gap != 0 else int(w))
+	var pts: Array[Vector2] = []
+	match id:
+		"fake_dive":
+			pts = [Vector2(hx * 0.6, minf(-2.9, from.y + 1.2)), Vector2(hx, -0.4), Vector2(hx, 2.5)]
+		"fake_sweep":
+			pts = [Vector2(w * 0.8, minf(from.y, -4.0)), Vector2(w * 4.0, -4.6), Vector2(w * 7.5, -2.6)]
+		"fake_counter":
+			pts = [Vector2(from.x - w, from.y + 0.2), Vector2(w * 0.4, -3.4), Vector2(hx, 0.5), Vector2(hx, 3.0)]
+		"fake_option":
+			pts = [Vector2(w * 3.5, -4.8), Vector2(w * 8.0, -4.6), Vector2(w * 10.0, -2.0)]
+	return pts
 
 
 ## Where the ball changes hands.
@@ -438,6 +511,11 @@ static func _mesh(type: String, from: Vector2, qb: Vector2, s: float) -> Vector2
 static func _path(type: String, track: String, from: Vector2, qb: Vector2, hole: float, s: float) -> Array[Vector2]:
 	var pts: Array[Vector2] = []
 	var up := Vector2(hole + s * 0.3, 10.0)
+	if track == "reverse" and absf(from.x) > 1.0:
+		# In along the line of scrimmage, behind it, to a ball that is waiting.
+		var side := signf(from.x)
+		pts = [Vector2(maxf(absf(from.x) - 1.6, 1.4) * side, minf(from.y, -2.9)), Vector2(side * 0.6, minf(-3.2, qb.y + 0.6) if qb.y < -3.0 else -3.2), Vector2(hole, 0.5), up]
+		return pts
 	if type == "jet":
 		var lane := Motions._lane(qb)
 		pts = [Vector2(s * 1.2, lane), Vector2(s * maxf(absf(hole) - 1.5, 3.5), minf(lane + 1.4, -2.2)), Vector2(hole, 0.8), up]
@@ -460,6 +538,10 @@ static func _path(type: String, track: String, from: Vector2, qb: Vector2, hole:
 		"stretch":
 			pts.append(Vector2(hole * 0.75, -2.6))
 			pts.append(Vector2(hole, 0.8))
+		"belly":
+			# A step at the tackle first, then in or out off his block.
+			pts.append(Vector2(s * maxf(absf(hole) * 0.75, 1.4), -2.6))
+			pts.append(Vector2(hole, 0.6))
 		"counter":
 			if not own:
 				pts.push_front(Vector2(from.x - s * 1.1, from.y + 0.25))

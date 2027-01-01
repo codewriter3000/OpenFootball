@@ -17,7 +17,7 @@ var records: TrainerRecords
 var page: int = Page.LIST
 var drills: Array[Drill] = []
 var picked := 0                  # which drill
-var level := 0                   # kept from one drill to the next
+var level := 0                   # kept from one drill to the next, also through one that has no such level
 var _box: VBoxContainer
 var _prompts: PromptBar
 
@@ -75,7 +75,7 @@ func show_page(to: int, focus: int = 0) -> void:
 			TrainerUi.label(_box, records.problem, 14, TrainerUi.GOLD, 700)
 	else:
 		var d := drills[picked]
-		d.level = level
+		d.level = d.fit_level(level)
 		_prompts.items = [["move", "Navigate"], ["south", "Select"], ["east", "Back"]]
 		TrainerUi.head(_box, d.title.to_upper(), 30)
 		TrainerUi.label(_box, d.about, 16, TrainerUi.SOFT, 850)
@@ -94,7 +94,7 @@ func show_page(to: int, focus: int = 0) -> void:
 		buttons.append(TrainerUi.button(left, "Start   (%d reps)" % d.reps, func() -> void: play_requested.emit(d.id, d.variant, d.level, d.size_values())))
 		if d.variants.size() > 1:
 			buttons.append(TrainerUi.button(left, "Play as:   %s" % d.side()["name"], _next_side))
-		buttons.append(TrainerUi.button(left, "Level:   %s" % Drill.LEVELS[level], _next_level))
+		buttons.append(TrainerUi.button(left, "Level:   %s" % d.level_name(), _next_level))
 		if not d.sizes.is_empty():
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 8)
@@ -104,7 +104,7 @@ func show_page(to: int, focus: int = 0) -> void:
 				b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 				buttons.append(b)
 		buttons.append(TrainerUi.button(left, "Back to the drills", show_list))
-		TrainerUi.label(right, "%s, %s: %s" % [d.side()["name"], Drill.LEVELS[level], TrainerUi.best_text(_best(d))], 16, TrainerUi.GOLD)
+		TrainerUi.label(right, "%s, %s: %s" % [d.side()["name"], d.level_name(), TrainerUi.best_text(_best(d))], 16, TrainerUi.GOLD)
 		TrainerUi.label(right, d.side()["goal"], 16, Color.WHITE, 480)
 		TrainerUi.controls(right, d.side()["controls"], [0, 1, 2])
 	var b := buttons[clampi(focus, 0, buttons.size() - 1)]
@@ -120,14 +120,16 @@ func _best(d: Drill) -> Dictionary:
 ## "best 640 at Starter": the hardest level with a best, whichever side it was.
 func _progress(d: Drill) -> String:
 	var x := DrillCatalog.make(d.id, 0, 0, d.size_values())
-	for l in range(Drill.LEVELS.size() - 1, -1, -1):
+	var hardest_first := x.levels()
+	hardest_first.reverse()
+	for l: int in hardest_first:
 		var top := 0
 		for v in x.variants.size():
 			x.level = l
 			x.variant = v
 			top = maxi(top, int(_best(x).get("points", 0)))
 		if top > 0:
-			return "best %d at %s" % [top, Drill.LEVELS[l]]
+			return "best %d at %s" % [top, x.level_name(l)]
 	return "not played yet"
 
 
@@ -150,8 +152,10 @@ func _next_size(i: int, focus: int) -> void:
 
 
 func _next_level() -> void:
-	level = (level + 1) % Drill.LEVELS.size()
-	show_page(Page.SETUP, 2 if drills[picked].variants.size() > 1 else 1)
+	var d := drills[picked]
+	var harder := d.harder()
+	level = harder if harder >= 0 else d.levels()[0]
+	show_page(Page.SETUP, 2 if d.variants.size() > 1 else 1)
 
 
 func _input(e: InputEvent) -> void:

@@ -37,6 +37,7 @@ var data: PlayerData
 var team: TeamData
 var role := ""
 var home_role := ""               # his own; `role` can be a teammate's for one snap
+var visiting := false            # on for another defensive grouping, in a place that is not his kind of man's
 var is_offense := true
 ## A defender with his hand in the dirt: within RushFront.ON_LINE of the ball
 ## when it is snapped, whatever his position is called. A linebacker walked up
@@ -136,7 +137,9 @@ func setup(p_data: PlayerData, p_role: String, offense: bool, p_team: TeamData, 
 static func bulk_of(p_role: String) -> float:
 	if p_role in FC.OL_ROLES or p_role in ["DT1", "DT2"]:
 		return 1.22
-	return 1.1 if p_role in ["DE1", "DE2", "Y", "TE2", "RB2", "WLB", "MLB", "SLB"] else 1.0
+	if p_role in DefPersonnel.BENCH:
+		return {"DT": 1.22, "DE": 1.1, "LB": 1.1}.get(Ratings.ROLE_POS[p_role], 1.0)
+	return 1.1 if p_role in ["DE1", "DE2", "Y", "TE2", "TE3", "TE4", "TE5", "RB2", "RB4", "WLB", "MLB", "SLB"] else 1.0
 
 
 ## Puts a different man in this spot (the kicker coming on for the quarterback).

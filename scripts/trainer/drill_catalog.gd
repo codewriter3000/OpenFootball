@@ -25,7 +25,7 @@ static func make(id: String, variant: int = 0, level: int = 0, sizes: Array = []
 			d = x
 	d.variant = clampi(variant, 0, d.variants.size() - 1)
 	d.set_sizes(sizes)
-	d.level = clampi(level, 0, Drill.LEVELS.size() - 1)
+	d.level = d.fit_level(level)
 	return d
 
 

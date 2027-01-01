@@ -352,6 +352,8 @@ static func jolt(o: Player, d: Player) -> float:
 
 
 static func _engage(o: Player, d: Player, run_ctx: bool, g: FootballMatch) -> void:
+	if run_ctx and kicks_out(o) and not o.rocked:
+		_collide(o, d)
 	o.engaged_with = d
 	d.engaged_with = o
 	d.eng_run = run_ctx
@@ -359,6 +361,24 @@ static func _engage(o: Player, d: Player, run_ctx: bool, g: FootballMatch) -> vo
 	d.shed_time = _roll_shed(o, d, run_ctx, g)
 	d.eng_push = Vector3.ZERO
 	d.eng_lev = 0.0
+
+
+## True for a man whose block is to come round and kick out the end.
+static func kicks_out(o: Player) -> bool:
+	var b := o.brain as Blocker
+	return b != null and b.job.get("block", "") in ["kick", "sift"]
+
+
+## The two of them run into each other from a distance and at full speed, so
+## they stop each other: from there they go on together. Without it a fullback
+## and an end coming down inside at him ran right through each other, and the
+## end was past the block and in the backfield before anybody had hold of him.
+## Not for a blocker who has been stood up already (_meet_puller, jolt): that
+## was the hit, and what the end made of it is his.
+static func _collide(o: Player, d: Player) -> void:
+	var both := (o.vel + d.vel) * 0.5
+	o.vel = both
+	d.vel = both
 
 
 static func _roll_shed(o: Player, d: Player, run_ctx: bool, g: FootballMatch) -> float:

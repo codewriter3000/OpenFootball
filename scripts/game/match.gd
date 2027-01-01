@@ -159,6 +159,7 @@ var break_sub := ""
 var arrival := ""              # how the offense got the ball: "kickoff", "punt", ...
 var receivers: Array = [null, null, null, null, null]
 var eligible: Array[Player] = []
+var match_reads: MatchReads = null   # the receiver count a match coverage goes by: made at the snap
 
 var run_declared_at := -1.0
 var run_declared_fast := false
@@ -201,6 +202,7 @@ var _dressed := {}             # the men standing in somebody else's place for t
 var user_manual := false       # running down under a kick: the person has taken hold of the stick
 var _int_yards := 0.0
 var _shed_cd := 0.0
+var _gave_at := 0.0            # when the first of two handoffs was made
 var _pocket_walk := false      # the passer is on the right stick: his feet are set
 var _catch_ready := false      # the receiver has started going for the ball
 var _loose_until := -1.0       # a pass that got away: when it is whistled dead if it has not landed
@@ -467,8 +469,8 @@ func _muster(how: String) -> void:
 		_line_up_if_ready()
 		return
 	play = last_play
-	_dress("", "", Personnel.of(play))
 	def_called = _same_defense()
+	_dress("", "", Personnel.of(play), DefPersonnel.of(def_called))
 	_def_turned = play.flipped
 	def_overlay.clear()
 	_lay_defense()
@@ -815,7 +817,10 @@ func step(dt: float) -> void:
 			_step_post(dt)
 		State.DRIVE_OVER:
 			_coast(dt)
-			if state_t > 1.0 and input.confirm_pressed():
+			# Whoever is practising says when the next one starts: on defense
+			# that is not the computer that had the ball.
+			var whose := def_input if is_human(def_input) and not is_human(input) else input
+			if state_t > 1.0 and whose.confirm_pressed():
 				start_drive()
 		State.BREAK:
 			_coast(dt)
@@ -910,10 +915,10 @@ func offense_seen() -> String:
 	return Personnel.seen(off_team, pending_play) if pending_play != null else ""
 
 
-## Sends a kicking unit on for one play, or another grouping of backs and
-## receivers. With "" for both sides and nobody asked for it puts everybody
+## Sends a kicking unit on for one play, or another grouping of men on
+## either side. With "" for both sides and nobody asked for it puts everybody
 ## back where he belongs.
-func _dress(unit: String, def_unit: String, group: String = Personnel.USUAL) -> void:
+func _dress(unit: String, def_unit: String, group: String = Personnel.USUAL, def_group: String = DefPersonnel.USUAL) -> void:
 	var want := {}
 	var others := Personnel.men(off_team, group)
 	for role: String in others:
@@ -928,13 +933,19 @@ func _dress(unit: String, def_unit: String, group: String = Personnel.USUAL) -> 
 		var men := SpecialTeams.men(def_team, def_unit, FC.DEF_ROLES)
 		for role: String in men:
 			want[def_by_role[role]] = men[role]
+	else:
+		var men := DefPersonnel.men(def_team, def_group)
+		for role: String in men:
+			want[def_by_role[role]] = men[role]
 	for p: Player in _dressed.keys():
 		if not want.has(p):
 			p.redress((off_team if p.is_offense else def_team).roster[p.home_role], p.home_role)
+			p.visiting = false
 			_dressed.erase(p)
 	for p: Player in want:
 		var home: PlayerData = (off_team if p.is_offense else def_team).roster[p.home_role]
 		p.redress(want[p], SpecialTeams.place_of(off_team if p.is_offense else def_team, want[p]))
+		p.visiting = want[p] != home and not p.is_offense and def_unit == ""
 		if want[p] == home:
 			_dressed.erase(p)
 		else:
@@ -1027,7 +1038,7 @@ func _setup_play() -> void:
 	kept = false
 	pitch_to = null
 	want_snap = false
-	_dress(play.unit, def_play.unit, Personnel.of(play))
+	_dress(play.unit, def_play.unit, Personnel.of(play), DefPersonnel.of(def_play))
 
 	for role: String in play.positions:
 		var pl: Player = off_by_role[role]
@@ -1054,9 +1065,10 @@ func _setup_play() -> void:
 	protection = PassProtection.new(play.protection, play.roll_side())
 
 	var dpos := def_play.resolve(play)
+	var def_group := DefPersonnel.of(def_play)
 	for role: String in dpos:
 		var pl: Player = def_by_role[role]
-		pl.reset_for_play(_def_spot(dpos[role]), PI, "stance3" if role in FC.DL_ROLES else "stance2")
+		pl.reset_for_play(_def_spot(dpos[role]), PI, "stance3" if DefPersonnel.kind(def_group, role) == "DL" else "stance2")
 	snap_rolls.resize(SNAP_ROLLS)
 	snap_rolls.fill(NO_LUCK)
 	_brief_defense(dpos)
@@ -1096,6 +1108,7 @@ func _setup_play() -> void:
 	caught_at = -10.0
 	scramble_t = -1.0
 	contain_spy = null
+	match_reads = null
 	_pocket_walk = false
 	_catch_ready = false
 	_strafer = null
@@ -1224,6 +1237,9 @@ func _make_off_brain(pl: Player, a: Dictionary) -> Brain:
 			for v: Vector2 in a["points"]:
 				rr.points.append(_route_point(v))
 			rr.settle = a["settle"]
+			for v: Vector2 in a.get("alt", []):
+				rr.alt.append(_route_point(v))
+			rr.read = a.get("read", "")
 			var button: int = a.get("button", -1)
 			if button >= 0:
 				receivers[button] = pl
@@ -1243,12 +1259,17 @@ func _make_off_brain(pl: Player, a: Dictionary) -> Brain:
 				return cr
 			return rr
 		"pass_block":
-			var b := Blocker.new()
+			var b := ScreenBlock.new() if a.get("set", "") == "screen" else Blocker.new()
 			b.mode = Blocker.Mode.PASS
+			if b is ScreenBlock:
+				(b as ScreenBlock).way = signf(float(a.get("way", 1.0)))
+				(b as ScreenBlock).wide = a.get("wide", 5.0)
 			var inward := -signf(pl.position.x - ball_x) * 0.3
 			b.set_point = pl.position + Vector3(inward, 0.0, 1.6)
 			if pl == rb:
 				b.set_point = _back_set_point(pl)
+			if a.has("spot"):
+				b.set_point = FieldGeo.play_to_world(a["spot"], ball_x, los_z)
 			return b
 		"run_block":
 			var b := Blocker.new()
@@ -1281,7 +1302,7 @@ func _make_off_brain(pl: Player, a: Dictionary) -> Brain:
 			var pb := _path_brain(a["path"])
 			pb.keep_going = false
 			pb.then = Blocker.new()
-			pb.then.mode = Blocker.Mode.RUN
+			pb.then.mode = Blocker.Mode.PASS if play.kind == "pass" else Blocker.Mode.RUN
 			return pb
 		"qb_handoff", "qb_pa":
 			var pb := PathBrain.new()
@@ -1293,7 +1314,7 @@ func _make_off_brain(pl: Player, a: Dictionary) -> Brain:
 			pb.points.append(FieldGeo.play_to_world(a["to"], ball_x, los_z))
 			pb.speed_frac = 0.6
 			return pb
-		"run":
+		"run", "via":
 			var pb := PathBrain.new()
 			for v: Vector2 in a["path"]:
 				pb.points.append(FieldGeo.play_to_world(v, ball_x, los_z))
@@ -1339,6 +1360,8 @@ func _make_def_brain(pl: Player, a: Dictionary) -> Brain:
 			b.radius = a["radius"]
 			b.max_depth = a.get("max_depth", 0.0)
 			b.carry = a.get("carry", false)
+			b.reads = a.get("match", "")
+			b.side = MatchReads.side_for(at.x)
 			b.contain_delay = 0.25 + (99 - rec) * 0.008
 			# A deep zone with a floor is a linebacker running back from the
 			# line: he reads it sooner than a safety.
@@ -1548,8 +1571,10 @@ func flip_play() -> bool:
 	var dspots := {}
 	for role: String in dpos:
 		dspots[role] = _def_spot(dpos[role])
+	var def_group := DefPersonnel.of(def_play)
 	for pair: Array in [["CB1", "CB2"], ["WLB", "SLB"], ["FS", "SS"]]:
-		_trade(def_by_role, dspots, pair[0], pair[1])
+		if DefPersonnel.kind(def_group, pair[0]) == DefPersonnel.kind(def_group, pair[1]):
+			_trade(def_by_role, dspots, pair[0], pair[1])
 	pre = PreSnap.new(self)
 	for role: String in spots:
 		pre.send(off_by_role[role], pre.way_across(off_by_role[role].position, spots[role]), PreSnap.HURRY)
@@ -1600,7 +1625,8 @@ func _make_line_calls() -> void:
 ## The line takes its first step the way the protection goes.
 func _set_line() -> void:
 	protection.puller = null
-	if play.kind != "pass":
+	protection.pull_way = 0.0
+	if play.kind != "pass" or _set_jobs():
 		return
 	for role: String in FC.OL_ROLES:
 		var pl: Player = off_by_role[role]
@@ -1626,6 +1652,38 @@ func _set_line() -> void:
 			b.sell_way = way
 
 
+## A play that gives every lineman his own job in protection. False when this
+## one does not, and the line goes by the call alone.
+func _set_jobs() -> bool:
+	var any := false
+	for role: String in FC.OL_ROLES + Formations.ELIGIBLE:
+		var a: Dictionary = play.assign.get(role, {})
+		var pl: Player = off_by_role[role]
+		var b := pl.brain as Blocker
+		if a.get("type", "") != "pass_block" or not a.has("set") or b == null:
+			continue
+		any = true
+		var way := signf(float(a.get("way", 0.0)))
+		if role in FC.OL_ROLES and a["set"] != "pull":
+			b.set_point.x += clampf(play.qb_spot.x, -5.0, 5.0) * 0.25        # the pocket goes with him
+		match String(a["set"]):
+			"fire":
+				b.sell_until = Blocker.SELL_TIME
+				b.sell_way = way
+			"fan":
+				b.set_point.x += signf(pl.position.x - ball_x + 0.01) * 1.0
+			"drop":
+				b.set_point.z += 1.2
+			"pull":
+				b.pulling = true
+				if not a.has("spot"):
+					b.set_point = FieldGeo.play_to_world(Vector2(way * 5.0, -3.4), ball_x, los_z)
+				if protection.puller == null:
+					protection.puller = pl
+					protection.pull_way = way
+	return any
+
+
 func snap() -> void:
 	if state != State.PRE_SNAP:
 		return
@@ -1637,6 +1695,7 @@ func snap() -> void:
 	for p: Player in players:
 		p.act = Player.Act.FREE
 		p.start_pos = p.position
+	match_reads = MatchReads.at_snap(self)
 	for p: Player in defense:
 		p.down = los_z - p.position.z <= RushFront.ON_LINE + 0.01
 	var c: Player = off_by_role["C"]
@@ -1812,9 +1871,12 @@ func _step_mesh() -> void:
 	match a["type"]:
 		"qb_handoff":
 			var late: float = a.get("delay", 0.0)
-			if ball.holder == qb and time > late and (FieldGeo.hdist(qb.position, runner.position) < 1.1 or time > late + 1.6):
+			if a.has("via"):
+				_step_criss_cross(a)
+			elif ball.holder == qb and time > late and (FieldGeo.hdist(qb.position, runner.position) < 1.1 or time > late + 1.6):
 				ball.give(runner)
 				_set_carrier(runner, false)
+				_fake_away(a)
 		"qb_run":
 			if time > float(a.get("delay", 0.0)):
 				_set_carrier(qb, false)
@@ -1834,6 +1896,32 @@ func _step_mesh() -> void:
 		_:
 			phase = Phase.QB
 			user = qb
+
+
+## Two handoffs: the first man takes it one way and gives it to the runner
+## coming back. If they miss each other he keeps it.
+func _step_criss_cross(a: Dictionary) -> void:
+	var first: Player = off_by_role[a["via"]]
+	if ball.holder == qb:
+		if FieldGeo.hdist(qb.position, first.position) < 1.1 or time > 1.6:
+			ball.give(first)
+			_gave_at = time
+			_fake_away(a)
+	elif ball.holder == first:
+		if time > _gave_at + 0.1 and FieldGeo.hdist(first.position, runner.position) < 1.3:
+			ball.give(runner)
+			_set_carrier(runner, false)
+		elif time > _gave_at + 1.4:
+			_set_carrier(first, false)
+
+
+## What the quarterback does to be believed once the ball has gone.
+func _fake_away(a: Dictionary) -> void:
+	if not a.has("after"):
+		return
+	var pb := _path_brain(a["after"])
+	pb.keep_going = false
+	qb.brain = pb
 
 
 ## The quarterback has the ball in the back's stomach. He gives it unless he is
@@ -2137,6 +2225,11 @@ func _control_user(_dt: float) -> void:
 			_pocket_walk = true
 			var to := Vector3(ball_x + protection.roll * ROLL_WIDE, 0.0, los_z + 6.0)
 			user.want_vel = Steering.arrive(user.position, FieldGeo.clamp_to_field(to, 3.0), top * ROLL_PACE)
+		elif not qb_moved and play.qb_spot != Vector2.ZERO:
+			# The pocket moves with him: he goes to where the play sets him up.
+			_pocket_walk = true
+			var spot := FieldGeo.play_to_world(play.qb_spot, ball_x, los_z)
+			user.want_vel = Steering.arrive(user.position, FieldGeo.clamp_to_field(spot, 3.0), top * ROLL_PACE)
 		elif not qb_moved:
 			# Hands off the sticks: take the drop for him.
 			var drop_z := los_z - play.qb_drop
@@ -2360,7 +2453,7 @@ func fake_kick(to: String) -> bool:
 	var aimed := kicking.aim
 	play = next
 	called = play
-	_dress(play.unit, def_play.unit, Personnel.of(play))
+	_dress(play.unit, def_play.unit, Personnel.of(play), DefPersonnel.of(def_play))
 	for role: String in play.assign:
 		var pl: Player = off_by_role[role]
 		pl.brain = null

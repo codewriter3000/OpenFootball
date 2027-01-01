@@ -191,7 +191,9 @@ func detail(head: String, meta: String, says: String, go: String = "", act := Ca
 	if extra != null:
 		_extra.add_child(extra)
 	# It grows from the bottom edge up, and has to be told when it may shrink.
-	_detail.reset_size()
+	# Not with reset_size(), which holds the top edge still instead.
+	_detail.offset_bottom = -FOOT - 24.0
+	_detail.offset_top = _detail.offset_bottom
 
 
 func clear() -> void:

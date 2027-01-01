@@ -8,10 +8,14 @@ const POSITIONS := ["QB", "RB", "FB", "WR", "TE", "OT", "OG", "C", "DE", "DT", "
 const TEAMS := ["none", "BHH", "GRS"]
 ## Where on a team a man can line up, and the position that goes with it.
 const ROLES := {
-	"QB": "QB", "RB": "RB", "RB2": "FB", "X": "WR", "Z": "WR", "H": "WR", "WR4": "WR", "Y": "TE", "TE2": "TE",
+	"QB": "QB", "RB": "RB", "RB2": "FB", "RB3": "RB", "RB4": "FB", "RB5": "RB", "X": "WR", "Z": "WR", "H": "WR", "WR4": "WR", "WR5": "WR",
+	"Y": "TE", "TE2": "TE", "TE3": "TE", "TE4": "TE", "TE5": "TE",
 	"LT": "OT", "LG": "OG", "C": "C", "RG": "OG", "RT": "OT",
 	"DE1": "DE", "DE2": "DE", "DT1": "DT", "DT2": "DT", "WLB": "LB", "MLB": "LB", "SLB": "LB",
 	"CB1": "CB", "CB2": "CB", "FS": "S", "SS": "S", "K": "K",
+	"DL5": "DT", "DL6": "DE", "DL7": "DT", "DL8": "DE", "DL9": "DT", "DL10": "DE", "DL11": "DT",
+	"LB4": "LB", "LB5": "LB", "LB6": "LB", "LB7": "LB", "LB8": "LB", "LB9": "LB", "LB10": "LB", "LB11": "LB",
+	"DB5": "CB", "DB6": "S", "DB7": "CB", "DB8": "S", "DB9": "CB", "DB10": "S", "DB11": "CB",
 }
 const LONGEST_NAME := 28
 const LONGEST_FILE := 262144

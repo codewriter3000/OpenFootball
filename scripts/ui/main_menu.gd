@@ -11,11 +11,13 @@ signal franchise_requested
 signal trainer_requested
 signal sliders_requested
 signal players_requested
+signal playbook_requested
 
-enum Page { MODES, PLAY, JOIN, OPTIONS, CREATION }
+enum Page { MODES, PLAY, JOIN, OPTIONS, CREATION, PRACTICE }
 
 const QUARTERS := [120.0, 180.0, 300.0, 480.0]
 const NOBODY := -99
+const START := 4                 # where "Start game" is on the options page
 const GOLD := Look.GOLD
 const SOFT := Look.SOFT
 const TINTS := [Color(1.0, 0.9, 0.2), Color(0.3, 0.85, 1.0)]
@@ -26,6 +28,8 @@ var mode := "1p"
 var devices: Array[int] = []     # who has joined a two-player game, in order
 var team := 0                    # the team player one takes
 var quarter_i := 2
+var practice_defense := false    # practice is one side of the ball: this says which
+var book_path := CustomPlaybook.DEFAULT_PATH
 var _shell: MenuShell
 var _quit: Button
 
@@ -63,10 +67,10 @@ func build() -> void:
 
 
 ## A row, and what the panel at the lower right says while it is chosen.
-func _row(text: String, icon: String, action: Callable, head: String = "", meta: String = "", says: String = "", go: String = "") -> Button:
+func _row(text: String, icon: String, action: Callable, head: String = "", says: String = "") -> Button:
 	var r := _shell.row(text, icon, action)
 	if head != "":
-		r.focus_entered.connect(_shell.detail.bind(head, meta, says, go, action))
+		r.focus_entered.connect(_shell.detail.bind(head, "", says))
 	return r
 
 
@@ -79,18 +83,18 @@ func show_page(to: int, focus: int = 0) -> void:
 	var minutes := int(QUARTERS[quarter_i] / 60.0)
 	match page:
 		Page.MODES:
-			buttons.append(_row("Play Now", "football", show_page.bind(Page.PLAY), "Play now", "4 qtrs  •  %d min" % minutes,
-				"The %s against the %s. Take on the CPU, or somebody sitting next to you." % [teams[0].full_name(), teams[1].full_name()], "Kickoff exhibition"))
-			buttons.append(_row("Online Head to Head", "globe", func() -> void: online_requested.emit(), "Online head to head", "2 players",
-				"Play somebody somewhere else. Host a game and pass its code on, join with a code, or take whoever comes along.", "Find a game"))
-			buttons.append(_row("Franchise Mode", "trophy", func() -> void: franchise_requested.emit(), "Franchise mode", "Season after season",
-				"Run a team for years: its roster, its money, the draft, and every Sunday on the schedule.", "Open the front office"))
-			buttons.append(_row("Practice Mode", "route", _choose.bind("practice"), "Practice mode", "No clock",
-				"Drive after drive with nothing at stake. Try out your plays and learn the controls.", "Take the field"))
-			buttons.append(_row("Skills Trainer", "target", func() -> void: trainer_requested.emit(), "Skills trainer", "%d drills" % DrillCatalog.all().size(),
-				"One skill at a time, against defenders who get better as you do.", "Pick a drill"))
-			buttons.append(_row("Creation Center", "gear", show_page.bind(Page.CREATION), "Creation center", "",
-				"Make the game your own. Create your own players, and fine-tune how it plays with custom sliders.", "Open the creation center"))
+			buttons.append(_row("Play Now", "football", show_page.bind(Page.PLAY), "Play now",
+				"The %s against the %s. Take on the CPU, or somebody sitting next to you." % [teams[0].full_name(), teams[1].full_name()]))
+			buttons.append(_row("Online Head to Head", "globe", func() -> void: online_requested.emit(), "Online head to head",
+				"Play somebody somewhere else. Host a game and pass its code on, join with a code, or take whoever comes along."))
+			buttons.append(_row("Franchise Mode", "trophy", func() -> void: franchise_requested.emit(), "Franchise mode",
+				"Run a team for years: its roster, its money, the draft, and every Sunday on the schedule."))
+			buttons.append(_row("Practice Mode", "route", _choose.bind("practice"), "Practice mode",
+				"Drive after drive with nothing at stake. Try out your plays and learn the controls."))
+			buttons.append(_row("Skills Trainer", "target", func() -> void: trainer_requested.emit(), "Skills trainer",
+				"One skill at a time, against defenders who get better as you do."))
+			buttons.append(_row("Creation Center", "gear", show_page.bind(Page.CREATION), "Creation center",
+				"Make the game your own. Draw up plays, create your own players, and fine-tune how it plays with custom sliders."))
 			_link(buttons[-1], _quit)
 			_quit.focus_neighbor_top = buttons[-1].get_path()
 			_quit.focus_neighbor_left = buttons[-1].get_path()
@@ -98,17 +102,27 @@ func show_page(to: int, focus: int = 0) -> void:
 			buttons[0].focus_neighbor_top = _quit.get_path()
 		Page.PLAY:
 			_shell.title("Play now")
-			buttons.append(_row("1 Player vs CPU", "person", _choose.bind("1p"), "1 player vs CPU", "", "You run one team, the computer runs the other. Any keyboard or controller will do.", "Set up the game"))
-			buttons.append(_row("2 Players, head to head", "people", _choose.bind("2p"), "2 players", "", "Two people on this screen: two controllers, or one controller and the keyboard.", "Choose controllers"))
-			buttons.append(_row("Back", "back", show_page.bind(Page.MODES), "Main menu", "", "Back to the main menu."))
+			buttons.append(_row("1 Player vs CPU", "person", _choose.bind("1p"), "1 player vs CPU", "You run one team, the computer runs the other. Any keyboard or controller will do."))
+			buttons.append(_row("2 Players, head to head", "people", _choose.bind("2p"), "2 players", "Two people on this screen: two controllers, or one controller and the keyboard."))
+			buttons.append(_row("Back", "back", show_page.bind(Page.MODES), "Main menu", "Back to the main menu."))
 		Page.CREATION:
 			_shell.title("Creation center")
-			buttons.append(_row("Custom Sliders", "gear", func() -> void: sliders_requested.emit(), "Custom sliders", Tuning.in_use if Tuning.in_use != "" else "Default sliders",
-				"Fine-tune blocking, coverage, throwing, kicking and the rest, and keep your own sets. They are YAML files, so you can edit them outside the game too.", "Open the sliders"))
-			var made := PlayerFile.files().size()
-			buttons.append(_row("Player Creator", "person", func() -> void: players_requested.emit(), "Player creator", "%d on file" % made,
-				"Make a player: his face, his build, his gear, his ratings and his manner. Players are YAML files too, to trade with your friends.", "Create a player"))
-			buttons.append(_row("Back", "back", show_page.bind(Page.MODES, 5), "Main menu", "", "Back to the main menu."))
+			buttons.append(_row("Playbook", "route", func() -> void: playbook_requested.emit(), "Playbook",
+				"Draw up your own plays and formations, copy a built-in play to change it, and make playbooks that have only the plays you want to be offered in a game."))
+			buttons.append(_row("Custom Sliders", "gear", func() -> void: sliders_requested.emit(), "Custom sliders",
+				"Fine-tune blocking, coverage, throwing, kicking and the rest, and keep your own sets. They are YAML files, so you can edit them outside the game too."))
+			buttons.append(_row("Player Creator", "person", func() -> void: players_requested.emit(), "Player creator",
+				"Make a player: his face, his build, his gear, his ratings and his manner. Players are YAML files too, to trade with your friends."))
+			buttons.append(_row("Back", "back", show_page.bind(Page.MODES, 5), "Main menu", "Back to the main menu."))
+		Page.PRACTICE:
+			_shell.title("Practice mode")
+			buttons.append(_row("Start practice", "play", _start_practice, "Practice mode",
+				"Drive after drive with nothing at stake. The computer has the ball, and you call the defense and play it." if practice_defense
+				else "Drive after drive with nothing at stake. You have the ball, against the computer's defense."))
+			buttons.append(_row("You play:   %s" % ("Defense" if practice_defense else "Offense"), "shield", _swap_side, "Practice mode",
+				"Practice is one side of the ball at a time. Press to change to the other."))
+			buttons.append(_playbook_row(_book(), practice_defense))
+			buttons.append(_row("Back", "back", show_page.bind(Page.MODES, 3), "Main menu", "Back to the main menu."))
 		Page.JOIN:
 			_shell.title("Who is playing?", "Each player: press Enter on the keyboard, or A / Cross on your controller.")
 			for i in 2:
@@ -123,12 +137,15 @@ func show_page(to: int, focus: int = 0) -> void:
 			var who := "Your team" if mode == "1p" else "Player 1's team"
 			buttons.append(_row("%s:   %s" % [who, teams[team].full_name()], "shield", _swap_team))
 			buttons.append(_row("Quarter length:   %d minutes" % minutes, "clock", _next_quarter))
+			var book := _book()
+			buttons.append(_playbook_row(book, false))
+			buttons.append(_playbook_row(book, true))
 			buttons.append(_row("Start game", "play", _start))
 			buttons.append(_row("Back", "back", show_page.bind(Page.PLAY)))
 			var names := ["You", "CPU"]
 			if mode == "2p":
 				names = ["P1  %s" % describe(devices[0]), "P2  %s" % describe(devices[1])]
-			_shell.detail("Exhibition", "4 qtrs  •  %d min" % minutes, "", "", Callable(),
+			_shell.detail("Exhibition", "", "", "", Callable(),
 				MatchupCard.make(teams[team], teams[1 - team], names[0], names[1]))
 	if not buttons.is_empty():
 		MenuShell.focus_soon(buttons[clampi(focus, 0, buttons.size() - 1)])
@@ -172,9 +189,9 @@ func _choose(what: String) -> void:
 	mode = what
 	match what:
 		"practice":
-			start_requested.emit({"mode": "practice"})
+			show_page(Page.PRACTICE)
 		"1p":
-			show_page(Page.OPTIONS, 2)
+			show_page(Page.OPTIONS, START)
 		"2p":
 			devices.clear()
 			show_page(Page.JOIN)
@@ -188,6 +205,40 @@ func _swap_team() -> void:
 func _next_quarter() -> void:
 	quarter_i = (quarter_i + 1) % QUARTERS.size()
 	show_page(Page.OPTIONS, 1)
+
+
+## The player's playbooks, as they are on disk.
+func _book() -> CustomPlaybook:
+	var book := CustomPlaybook.new(book_path)
+	book.load_file()
+	return book
+
+
+## Which of their playbooks they play one side of the ball from. Each press
+## goes on to the next that has something for that side.
+func _playbook_row(book: CustomPlaybook, defense: bool) -> Button:
+	return _row("%s playbook:   %s" % ["Defensive" if defense else "Offensive", book.using_label(defense)], "route", _next_playbook.bind(defense))
+
+
+func _next_playbook(defense: bool) -> void:
+	var book := _book()
+	if book.playbooks_for(defense).is_empty():
+		_shell.detail("Playbooks", "", "You are offered every %s. To play from only some of them, make a playbook in the Creation Center, under Playbook." % ("defensive call" if defense else "play"))
+		return
+	var err := book.use_playbook(book.next_playbook(1, defense), defense)
+	show_page(page, 2 if page == Page.PRACTICE else (3 if defense else 2))
+	if err != "":
+		_shell.detail("Playbooks", "", err)
+
+
+## Practice with the ball, or without it.
+func _swap_side() -> void:
+	practice_defense = not practice_defense
+	show_page(Page.PRACTICE, 1)
+
+
+func _start_practice() -> void:
+	start_requested.emit({"mode": "practice", "side": "defense" if practice_defense else "offense"})
 
 
 func _start() -> void:
@@ -218,7 +269,7 @@ func _input(e: InputEvent) -> void:
 		if dev in devices:
 			return
 		devices.append(dev)
-		show_page(Page.OPTIONS, 2) if devices.size() >= 2 else show_page(Page.JOIN)
+		show_page(Page.OPTIONS, START) if devices.size() >= 2 else show_page(Page.JOIN)
 	elif e.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		if devices.is_empty():
@@ -237,6 +288,8 @@ func _back() -> void:
 			show_page(Page.MODES)
 		Page.CREATION:
 			show_page(Page.MODES, 5)
+		Page.PRACTICE:
+			show_page(Page.MODES, 3)
 		_:
 			if _quit.has_focus():
 				get_tree().quit()

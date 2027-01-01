@@ -9,8 +9,10 @@ extends Node3D
 ##                     jump_ball (Dogfight), pass_protection, pocket, qb_passing,
 ##                     field_goals, coffin_corner or wacky_kicks
 ##   --side=ID         and the side to play it from: carrier or defender, man or
-##                     zone, rusher or blocker, place or drop
-##   --level=N         and how hard: 1, 2 or 3
+##                     zone, rusher or blocker, place or drop. With
+##                     --mode=practice: offense or defense
+##   --level=N         and how hard: 1, 2 or 3; in qb_passing also 4,
+##                     All-Pro Runner-Up
 ##   --quarter=N       quarter length in seconds (full games)
 ##   --team=N          which team player one takes: 0 or 1
 ##   --autoplay        the bot plays every side (a self-running demo)
@@ -42,6 +44,7 @@ var trainer: TrainerScreen
 var drill_hud: DrillHud
 var online: OnlineScreen
 var sliders: SlidersScreen
+var playbook: PlaybookScreen
 var creator: PlayerCreator
 var online_path := OnlineScreen.PATH
 var server := ""
@@ -147,7 +150,7 @@ func _ready() -> void:
 		else:
 			start_drill(_drill, DrillCatalog.side_index(_drill, _side), _level)
 	elif start_mode != "":
-		start({"mode": start_mode, "devices": devices, "team": human_team, "quarter": quarter_len})
+		start({"mode": start_mode, "devices": devices, "team": human_team, "quarter": quarter_len, "side": _side})
 	elif with_splash:
 		_show_splash()
 	else:
@@ -227,6 +230,14 @@ func _build_menus() -> void:
 	sliders.exit_requested.connect(func() -> void:
 		show_menu()
 		menu.show_page(MainMenu.Page.CREATION))
+	menu.playbook_requested.connect(show_playbook)
+	playbook = PlaybookScreen.new()
+	playbook.visible = false
+	_menu_layer.add_child(playbook)
+	playbook.build()
+	playbook.exit_requested.connect(func() -> void:
+		show_menu()
+		menu.show_page(MainMenu.Page.CREATION))
 	menu.players_requested.connect(show_players)
 	franchise.edit_requested.connect(edit_player)
 	creator = PlayerCreator.new()
@@ -253,8 +264,10 @@ func show_menu() -> void:
 	trainer.visible = false
 	online.visible = false
 	sliders.visible = false
+	playbook.visible = false
 	creator.visible = false
 	menu.visible = true
+	menu.book_path = book_path
 	menu.show_page(MainMenu.Page.MODES)
 
 
@@ -268,6 +281,7 @@ func show_franchise() -> void:
 	trainer.visible = false
 	online.visible = false
 	sliders.visible = false
+	playbook.visible = false
 	creator.visible = false
 	franchise.visible = true
 	Tuning.refresh()             # it plays out the other games by them
@@ -285,6 +299,7 @@ func show_trainer() -> void:
 	franchise.visible = false
 	online.visible = false
 	sliders.visible = false
+	playbook.visible = false
 	creator.visible = false
 	trainer.visible = true
 	trainer.show_list()
@@ -300,6 +315,7 @@ func show_online() -> void:
 	franchise.visible = false
 	trainer.visible = false
 	sliders.visible = false
+	playbook.visible = false
 	creator.visible = false
 	online.visible = true
 	online.book_path = book_path
@@ -323,7 +339,7 @@ func _show_creator() -> void:
 	_clear_world()
 	_build_menus()
 	_menu_layer.visible = true
-	for other: Control in [menu, franchise, trainer, online, sliders]:
+	for other: Control in [menu, franchise, trainer, online, sliders, playbook]:
 		other.visible = false
 	creator.visible = true
 
@@ -339,8 +355,22 @@ func show_sliders() -> void:
 	trainer.visible = false
 	online.visible = false
 	creator.visible = false
+	playbook.visible = false
 	sliders.visible = true
 	sliders.enter()
+
+
+## The playbook, from the creation center.
+func show_playbook() -> void:
+	get_tree().paused = false
+	_clear_world()
+	_build_menus()
+	_menu_layer.visible = true
+	for other: Control in [menu, franchise, trainer, online, sliders, creator]:
+		other.visible = false
+	playbook.book_path = book_path
+	playbook.visible = true
+	playbook.enter()
 
 
 func _records() -> TrainerRecords:
@@ -495,6 +525,8 @@ func _person(slot: int, device: int, two: bool) -> HumanInput:
 
 
 ## Builds a game from a menu choice: {"mode", "devices", "team", "quarter"}.
+## Practice is one "side" of the ball, "offense" or "defense", and the computer
+## has the other.
 ## A franchise game also brings its own "teams" (home first) and says whether
 ## there is "overtime", whether the game "must_have_winner" and which "sides"
 ## of the ball the person plays (see Franchise.SIDES). An online game brings the
@@ -535,7 +567,11 @@ func start(config: Dictionary) -> void:
 	if session != null:
 		pass                     # it is all set up
 	elif mode == "practice":
-		game.input = _bot(game.rng) if _autoplay else HumanInput.new()
+		if String(config.get("side", "")) == "defense" and not _autoplay:
+			game.input = _bot(game.rng)
+			game.def_input = HumanInput.new()
+		else:
+			game.input = _bot(game.rng) if _autoplay else HumanInput.new()
 	else:
 		game.rules = GameState.new(float(config.get("quarter", 300.0)), game.rng.randi() % 2)
 		game.rules.overtime = bool(config.get("overtime", true))
@@ -575,10 +611,13 @@ func start(config: Dictionary) -> void:
 	for problem: String in book.problems:
 		push_warning(problem)
 	var g := game
+	# In practice on defense the computer has the ball, and calls what it
+	# calls in a game: the player's plays are not its to run.
+	var cpu_ball := mode == "practice" and game.def_input != null and not _autoplay
 	var use_book := func() -> void:
-		g.plays = OffensePlaybook.with_saved(book.play_data())
+		g.plays.assign(g.cpu_plays if cpu_ball else book.offered(OffensePlaybook.with_saved(book.play_data())))
 		var notes: Array[String] = []
-		g.user_def_plays = DefensePlaybook.with_saved(book.def_play_data(notes))
+		g.user_def_plays.assign(book.offered(DefensePlaybook.with_saved(book.def_play_data(notes))))
 		g.def_packages = book.packages()
 		for note: String in notes:
 			push_warning(note)

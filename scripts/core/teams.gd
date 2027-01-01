@@ -40,7 +40,11 @@ const ROLE_ARCH := {
 	"DE1": "DE", "DE2": "DE", "DT1": "DT", "DT2": "DT",
 	"WLB": "LB", "MLB": "LB", "SLB": "LB", "CB1": "CB", "CB2": "CB", "FS": "S", "SS": "S",
 	"K": "K",
-	"RB2": "FB", "TE2": "TE", "WR4": "SLOT",
+	"RB2": "FB", "TE2": "TE", "WR4": "SLOT", "WR5": "WR",
+	"RB3": "RB", "TE3": "TE", "RB4": "FB", "TE4": "TE", "RB5": "RB", "TE5": "TE",
+	"DL5": "DT", "DL6": "DE", "DL7": "DT", "DL8": "DE", "DL9": "DT", "DL10": "DE", "DL11": "DT",
+	"LB4": "LB", "LB5": "LB", "LB6": "LB", "LB7": "LB", "LB8": "LB", "LB9": "LB", "LB10": "LB", "LB11": "LB",
+	"DB5": "CB", "DB6": "S", "DB7": "CB", "DB8": "S", "DB9": "CB", "DB10": "S", "DB11": "CB",
 }
 
 const ROLE_NUMBER := {
@@ -49,7 +53,11 @@ const ROLE_NUMBER := {
 	"DE1": 94, "DT1": 97, "DT2": 92, "DE2": 91,
 	"WLB": 52, "MLB": 54, "SLB": 58, "CB1": 24, "CB2": 21, "FS": 31, "SS": 43,
 	"K": 3,
-	"RB2": 44, "TE2": 88, "WR4": 17,
+	"RB2": 44, "TE2": 88, "WR4": 17, "WR5": 18,
+	"RB3": 33, "TE3": 85, "RB4": 45, "TE4": 89, "RB5": 22, "TE5": 86,
+	"DL5": 95, "DL6": 98, "DL7": 90, "DL8": 96, "DL9": 93, "DL10": 99, "DL11": 78,
+	"LB4": 56, "LB5": 53, "LB6": 57, "LB7": 51, "LB8": 59, "LB9": 50, "LB10": 48, "LB11": 49,
+	"DB5": 26, "DB6": 29, "DB7": 34, "DB8": 37, "DB9": 23, "DB10": 38, "DB11": 27,
 }
 
 ## Ratings that came later. They are drawn from a stream of their own, so the
@@ -105,6 +113,9 @@ static func _fill_rest(t: TeamData, rng: RandomNumberGenerator) -> void:
 	var more := RandomNumberGenerator.new()
 	more.seed = hash([rng.seed, t.abbr, "bench"])
 	for place: String in Personnel.BENCH:
+		t.bench[place] = make_player(place, more)
+	more.seed = hash([rng.seed, t.abbr, "defense bench"])
+	for place: String in DefPersonnel.BENCH:
 		t.bench[place] = make_player(place, more)
 
 

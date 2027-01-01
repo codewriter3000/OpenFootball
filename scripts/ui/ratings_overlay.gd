@@ -68,7 +68,7 @@ func _process(_dt: float) -> void:
 static func position_of(p: Player) -> String:
 	if Ratings.ROLE_POS.get(p.data.pos, p.data.pos) == "K":
 		return "K"               # he stands in the quarterback's place to kick
-	if p.data.pos in Personnel.BENCH or (p.is_offense and p.home_role in Formations.ELIGIBLE and Ratings.WEIGHTS.has(p.data.pos)):
+	if p.data.pos in Personnel.BENCH or p.data.pos in DefPersonnel.BENCH or (p.visiting and Ratings.WEIGHTS.has(p.data.pos)) or (p.is_offense and p.home_role in Formations.ELIGIBLE and Ratings.WEIGHTS.has(p.data.pos)):
 		return Ratings.ROLE_POS.get(p.data.pos, p.data.pos)     # a man of another position, on for this play
 	return Ratings.ROLE_POS[p.home_role if p.home_role != "" else p.role]
 
@@ -220,7 +220,9 @@ static func plan(g: FootballMatch, project: Callable, screen: Vector2) -> Array[
 		var c := content(p, g.play)
 		out.append({
 			"player": p, "ovr": c["ovr"], "lines": c["lines"], "up": not p.is_offense,
-			"row": "OL" if p.role in FC.OL_ROLES else ("DL" if p.role in FC.DL_ROLES else ""),
+			# A front with three linemen may stand its fourth man off the ball:
+			# he is not one of the line then, and gets a label of his own.
+			"row": "OL" if p.role in FC.OL_ROLES else ("DL" if p.role in FC.DL_ROLES and absf(p.position.z - g.los_z) <= RushFront.ON_LINE + 0.25 else ""),
 			"feet": project.call(p.position),
 			"head": project.call(p.position + Vector3(0, 2.0, 0)),
 			"size": BOX if not c["lines"].is_empty() else BOX_PLAIN,

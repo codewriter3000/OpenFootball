@@ -9,17 +9,17 @@ The teams, players and art are fictional and made for this game, and nothing is 
 ## What is in it
 
 - 11-on-11 football in 3D with a behind-the-offense camera.
-- Six ways to play: **1 Player vs CPU**, **2 Players head to head** on one screen, **Online** against somebody on another computer, a **Practice drive** (offense only, no clock), a **Franchise**, and a **Skills Trainer**.
+- Six ways to play: **1 Player vs CPU**, **2 Players head to head** on one screen, **Online** against somebody on another computer, a **Practice drive** (offense only or defense only, no clock), a **Franchise**, and a **Skills Trainer**.
 - A skills trainer with twelve short drills at three levels, scored rep by rep, with personal bests.
 - Franchise mode: a league of 4 to 1000 teams that you name, place and colour; a fantasy draft of 53-man rosters; depth charts; seasons with a schedule, division alignment, playoff seeding and playoff bracket you set yourself; and a rookie draft every offseason.
 - Full games: four quarters with a clock that runs between plays, timeouts, two-minute warnings, a no-huddle, a spike, a kneel, chewing the clock, halftime, and sudden-death overtime.
 - Offense and defense are both playable. On defense you see which personnel the offense has sent on, call the play, pick a defender, and chase, dive, shed blocks and play the ball yourself.
 - Keyboard, Xbox controllers and PlayStation controllers, with the right button names on screen for each. In a two-player game each person has their own device. The controller vibrates when the player you are steering bumps into somebody, is blocked, or is in a tackle; the harder the hit, the stronger.
-- A play-call screen with play diagrams. Thirty-five offensive plays from five formations with four personnel groupings, and eight defensive calls from a 4-3 front (Cover 2, Tampa 2, Cover 3, Cover 1 Man, Man Blitz, Cover 4, Cover 2 Man, Goal Line).
+- A play-call screen with play diagrams. Forty-six offensive plays from four formations with four personnel groupings, and twenty-four defensive calls from nine formations. Eight real playbooks come on top of those: the 98 plays of the [1975 Delaware](#1975-delaware) Wing-T, the 239 passes of the [2000 Florida](#2000-florida) Fun 'n' Gun, the 496 plays of the [2016 Cardinals](#2016-cardinals), the 137 plays of the [2006 Cowboys](#2006-cowboys), the 221 passes of the [1981 Eagles](#1981-eagles), the 32 calls of the [1985 Chicago Bears](#1985-chicago-bears)' 46 defense, the 77 calls of the [2008 Alabama](#2008-alabama) defense and the 38 calls of the [1998 Wisconsin](#1998-wisconsin) defense. You can keep yourself to a smaller [playbook](#playbook) of your own.
 - Pass protection you can change at the line (slides, half-slides, man, fan, naked, boot and more), hot routes, and pass rushers with their own gaps, techniques and moves.
-- A play designer for both sides of the ball: make your own formations, passes, runs, option plays and defensive calls, save them, and call them in the game.
+- A play designer for both sides of the ball: make your own formations, passes, runs, option plays, play action passes and defensive calls, save them, and call them in the game.
 - Any play flipped to the other side, when you call it or at the line.
-- Runs you block yourself: 25 kinds of block, with a direction, a gap, a target and a next job for each man, or one of 13 ready-made schemes.
+- Runs you block yourself: 37 kinds of block, with a direction, a gap, a target and a next job for each man, or one of 13 ready-made schemes.
 - Option plays: handoff options, pitch options, RPOs, and RPOs with a keeper. The defender to read is marked.
 - Pre-snap motion, drawn into a play in the designer.
 - Passing with a button per receiver: tap to lob, hold for a bullet. The ball is led to where the receiver will be.
@@ -52,13 +52,14 @@ The game opens with a splash screen, which any key or button skips, and then a m
 | Option | What it does |
 |---|---|
 | `--mode=1p`, `--mode=2p`, `--mode=online`, `--mode=practice`, `--mode=franchise`, `--mode=trainer` | Start straight in that mode |
+| `--side=offense` or `--side=defense` | With `--mode=practice`, the side of the ball you play. Offense if left out |
 | `--quarter=N` | Quarter length in seconds (the menu offers 2, 3, 5 and 8 minutes) |
 | `--team=0` or `--team=1` | Which team player one takes |
 | `--autoplay` | The computer plays every side: `godot --path . -- --autoplay --mode=1p` watches a whole game |
 | `--seed=N` | Fixed random seed |
 | `--playbook=PATH` | Use a different file for your saved plays |
 | `--franchises=DIR` | Keep franchise saves in a different folder |
-| `--drill=ID`, `--side=ID`, `--level=1` to `3` | With `--mode=trainer`, go straight to a drill: `oklahoma` (`carrier`, `defender`), `pass_defense` (`man`, `zone`), `qb_passing`, `pocket`, `pass_protection` (`rusher`, `blocker`), `db_break`, `defending_seams`, `pursuit`, `jump_ball` (the Dogfight), `field_goals` (`place`, `drop`), `wacky_kicks` (`place`, `drop`) or `coffin_corner` |
+| `--drill=ID`, `--side=ID`, `--level=1` to `3` (`4` is All-Pro Runner-Up, in `qb_passing` only) | With `--mode=trainer`, go straight to a drill: `oklahoma` (`carrier`, `defender`), `pass_defense` (`man`, `zone`), `qb_passing`, `pocket`, `pass_protection` (`rusher`, `blocker`), `db_break`, `defending_seams`, `pursuit`, `jump_ball` (the Dogfight), `field_goals` (`place`, `drop`), `wacky_kicks` (`place`, `drop`) or `coffin_corner` |
 | `--trainer=PATH` | Keep the trainer's personal bests in a different file |
 | `--server=ADDRESS` | Use this server for online games instead of the saved one |
 | `--online=PATH` | Keep the online settings in a different file |
@@ -129,13 +130,13 @@ The pages run along the top. **Q / E** (LB / RB) change page and **Esc** (B / Ci
 
 ## Skills trainer
 
-Choose **Skills Trainer** on the menu, a drill, a side and a level (Rookie, Starter, All-Pro). A set is 8 to 10 reps of a few seconds each. Every rep ends with whether you won it, why, and up to 100 points; the set ends with a summary. The best score for each drill, side and level is kept in `trainer.json` in the game's user folder. Nothing here changes a player's ratings or touches a franchise.
+Choose **Skills Trainer** on the menu, a drill, a side and a level (Rookie, Starter, All-Pro; QB passing also has All-Pro Runner-Up). A set is 8 to 10 reps of a few seconds each. Every rep ends with whether you won it, why, and up to 100 points; the set ends with a summary. The best score for each drill, side and level is kept in `trainer.json` in the game's user folder. Nothing here changes a player's ratings or touches a franchise.
 
 | Drill | You are | You win a rep by | Also measured |
 |---|---|---|---|
 | Oklahoma drill | The ball carrier or the defender | Getting out of the far end of the lane, or bringing him down before he does. Choose one to five blockers and one to five defenders: the more men, the wider the lane, and each size has its own best | Yards gained |
 | Pass defense | A cornerback in man, or a linebacker in a zone | An interception, a breakup or a tight-coverage incompletion. Tackling him after the catch is half points, in yellow. Miss him and he runs it in, for none | Separation when the ball arrives |
-| QB passing | The quarterback, with two receivers against two defenders | Finding the receiver to throw to, and completing it to him. At Rookie he is wide open. At Starter there is a man on him, but a step or two off. At All-Pro he is covered well and there is only a small window. Forcing it to the other one seldom works, and is worth little when it does. The receivers do the catching | Accuracy, whether the pass fitted, and whether it was put in the right place |
+| QB passing | The quarterback, with two receivers against two defenders | Finding the receiver to throw to, and completing it to him. At Rookie he is wide open. At Starter there is a man on him, but a step or two off. At All-Pro he is covered well and there is only a small window. All-Pro Runner-Up, just before it, has the same defenders, but a ring on the grass marks the receiver who has the window. Forcing it to the other one seldom works, and is worth little when it does. The receivers do the catching | Accuracy, whether the pass fitted, and whether it was put in the right place |
 | QB pocket awareness | The quarterback, with nobody blocking | Completing a pass once somebody comes open. There is no scrambling: you move with the right stick only. The ball cannot be thrown for the first 3 seconds, and the receivers run a different passing concept each rep | Time in the pocket, rushers beaten |
 | Pass Protection | The pass rusher or the pass blocker | Reaching the dummy before time runs out, or keeping him from it. A rusher who gets there takes it down in one of five ways, by how he arrives | Time |
 | DB break drill | A defensive back | Backpedaling to the marked spot, then being at the receiver before the ball and not letting him catch it. A catch is worth nothing, however good the break | Time from the look to your break, distance from the spot |
@@ -174,11 +175,247 @@ As a pass blocker you move the man yourself, which the game does not let you do 
 
 ## Creation Center
 
-**Creation Center** on the menu holds the **Custom Sliders** and the **Player Creator**.
+**Creation Center** on the menu holds the **Playbook**, the **Custom Sliders** and the **Player Creator**.
+
+### Playbook
+
+Every play you can be offered in a game, for the offense and the defense, listed by formation with its diagram.
+
+- **New play** opens the [play designer](#play-designer).
+- **Copy and edit** opens a copy of a built-in play in the designer under a new name. Nothing is kept until you save it. Some built-in plays have things the designer cannot draw, such as play fakes; the copy gets the nearest thing, and the designer says what is different.
+- **Hide in games** leaves a built-in play off your play-call screen, and **Show in games** or **Show all built-in** puts it back. The computer and online opponents can still call it. At least one play stays on each side.
+- **Rename formation** gives the formation of the play you are on another name, on either side of the ball. All its plays go with it. A built-in formation can have its first name back the same way. Typing a name needs a keyboard.
+- Your own plays can be edited and deleted here.
+
+**Playbooks.** A playbook is a named list of some of these plays. You choose one for your offense and one for your defense, and they need not be the same. While one is in use, you are offered only its plays on that side of the ball in games and practice drives.
+
+- **Offensive playbook** at the top of the page, or **Defensive playbook** when the defense is up, chooses the one that side plays from, or **All plays**. New playbooks are made there too, and can start empty or with every play. Typing a name needs a keyboard.
+- **Add to playbook** and **Take out of playbook** change the playbook in use one play at a time, and **Add formation** and **Take out formation** a whole formation. Plays in it have a dot, the others are dim.
+- You can also choose both before a game, on the **Offensive playbook** and **Defensive playbook** rows, and under **Options** in the pause menu, except online.
+- Each side is offered only the playbooks that have something for it. The 1985 Chicago Bears, 2008 Alabama and 1998 Wisconsin books have no offense, so they are not a choice for yours; the 1975 Delaware, 2000 Florida, 2016 Cardinals, 2006 Cowboys and 1981 Eagles books are not a choice for your defense. One of your own with plays for both sides is a choice for both.
+- A playbook of your own with nothing in it for a side can still be chosen for that side on the Playbook page, so that you can add to it. Until you do, you are offered every play there. Hidden plays stay hidden even if they are in the playbook.
+- In a game for two on one computer, the playbooks count for both players. The computer is not held to them.
+
+**Practice** is one side of the ball at a time. **You play** on the way in changes between **Offense** and **Defense**, and the playbook row under it is the one for that side, with only that side's playbooks. On defense the computer has the ball and calls what it calls in a game, you call the defense and play it, and the pause menu has the defensive playbook only. On offense it is the other way round.
+
+#### 1975 Delaware
+
+**1975 Delaware** is a playbook that comes with the game: Tubby Raymond's Wing-T, from the coaches' manual of that year. It has 98 plays, each drawn to both sides, from the Wing-T formations. With **All plays** you are offered them along with the rest. The computer does not call them.
+
+A call is three digits, sometimes with a word on either side:
+
+- The first is the formation: 1 puts the wing on the right, 9 on the left.
+- The second is what the backs do, such as 2 for the buck sweep, 3 for the power and 8 for the belly.
+- The third is where it goes, from 1 round the right end to 9 round the left.
+- A word in front changes the formation (**Spr** is spread), and one behind changes the blocking.
+
+Everything in these plays is in the [play designer](#play-designer) too. **Copy and edit** opens any of them exactly as it is.
+
+| Action | Keyboard | Xbox | PlayStation |
+|---|---|---|---|
+| Offense or defense | Q / E | LB / RB | L1 / R1 |
+| Hide or show a built-in play, delete your own; with a playbook in use, add the play to it or take it out | J | X | Square |
+| New play | I | Y | Triangle |
+
+#### 2000 Florida
+
+**2000 Florida** is the passing game of Steve Spurrier's Fun 'n' Gun, from the coaches' book of 2000. It has 239 passes from 12 formations. The book has no runs, so there are none here. A play is drawn one way, and the Flip button turns it round. The computer does not call these plays.
+
+A call is the protection and then the pattern:
+
+| Protection | What it is |
+|---|---|
+| 90s | One step and throw |
+| 50s | Both backs stay in to block |
+| 60s | A back and the tight end stay in |
+| BS, BD (Blue Slide, Blue Draw) | A back stays in alone |
+| F12, F13, 14 to 18 | A fake to a back first |
+| 70s, 80s | The quarterback rolls out |
+| Naked | A bootleg |
+
+An even number goes right and an odd one left. The pattern is a name, such as Mills or Kresser, or a second number: 5-Semi is a pair of curls.
+
+The formations are Tiger (five receivers), Quads and Quads Trips (four), Bandit, B Over and B Trips (three and a tight end), Tech and Tech Twins (two tight ends), and Slot, Regular, Over and Flex (two backs).
+
+#### 2016 Cardinals
+
+**2016 Cardinals** is Bruce Arians' Arizona offense, from the install book of that year: 452 passes and 44 runs from 28 formations. The passes are read off the book's own diagrams, so each is run from where the book draws the men for that call. A call to the left is drawn from the left; the Flip button turns any of them round. The computer does not call these plays.
+
+A call is the formation and its side, any motion, the protection, and then the pattern. On a card the formation is left off, and a call to the left starts with **Lt**:
+
+| Part of the call | What it is |
+|---|---|
+| G | The quarterback is in the gun |
+| Z Pl, F Mo, Y Fl, Z Sh, Zip | Motion: who goes, and whether he peels back, comes across, or closes in |
+| 50s | Five block, and all five receivers go out |
+| 60s, 70s | Six block |
+| 80s | Seven block |
+| Kick, Act, K, T.P., Blunt PS, F and a number | A fake to the halfback first |
+| Waggle, Naked | A bootleg |
+| Dash, Reach, Roll | The quarterback moves out |
+| Scr, Screen, Jailbreak, Exit | A screen |
+| Two figures and a word (36 Power, 22 Dbl, 40 Draw) | A run |
+
+An even number goes right and an odd one left. The words after the protection name the pattern (Go, Drive, Devil, Dixie), or one man and the route he runs in place of his usual one: "F Raider X Shave" gives F an out at ten yards and X a shallow cross. The line under a play's name says what the last such word means.
+
+The book's F is the second tight end, the slot receiver or the fullback, whichever the men on the field make him: he is H here. Its H is the halfback.
+
+The formations all have **AZ** in front of their names, because the names are ones you might give a formation of your own: AZ Trips, Trey and Bunch (three on a side), Trouble, Troy, Trout, Trump and Toy (three on a side, stacked or switched), Dice, Deuce, Dbl, Duo, Duke and Doc (two and two), Str, Wk, I, Fax, Firm, Flip, Fred, Pro and Wing (two backs or a second tight end), Box, Tix and Tex (the gun with a back beside the quarterback), Over and Empty.
+
+The runs are Dbl, Power, Pike, Part, Truck, Taxi, Slash, Zone, Safety, Blunt, Stretch, the draws (Draw, Sprint Draw, Jackie, Mike, Sam, Bob) and the Dive, from the formations the book's practice scripts call them in. One of them, 25 Blunt Bubble, can be thrown to the slot instead.
+
+Not everything in the book is here:
+
+- **Shifts** (Explode, Zelda, Bomb, Hop and the rest). A play starts in the formation it would shift to.
+- **Hot throws and sight adjustments.** A route changes with the coverage only where the game has such a route: the seam read, the choice route and the back's option route.
+- **The pistol runs, and the three reverses.**
+- **Eight diagrams** the formation or the men could not be read from, five of them a page of patterns with no formation.
+- **Protections.** Each is the game's nearest: drop back, fake, boot, move out, quick.
+
+#### 2006 Cowboys
+
+**2006 Cowboys** is the Dallas offense of that year, from its install book: 104 passes and 33 runs from 19 formations. It is a power and lead running game out of two backs or two tight ends, the play action that goes with it, and a dropback game. Each play is run from where the book draws the men for it. The book draws most calls once from each side; they are here the one way, mostly to the right, and the Flip button turns any of them round. The computer does not call these plays.
+
+A call is the formation and its side, any motion, a number, and then the pattern. On a card the formation is left off:
+
+| Part of the call | What it is |
+|---|---|
+| Ride, Slant, Slash | The back goes downhill |
+| Sprint, Toss | The back goes wide |
+| Mid, Jab | The back steps the other way first |
+| H, 40 | A draw |
+| 50s to 80s | A dropback, by the protection |
+| Qk | The ball is out at once |
+| 130s, 140s | A fake of that run, and a pass from the pocket |
+| 200s | The quarterback rolls out |
+| 300s (Stay, Naked) | A bootleg, with help or without |
+| 500s | A screen |
+
+An even number goes right and an odd one left. The words after the number name the pattern (Hank, Topper, Sunoco, Exxon), or one man and his route: "X Flag" gives X a corner.
+
+The book's F is the fullback, the second tight end or the third receiver, whichever the formation makes him: he is H here. Its H is the halfback.
+
+The formations all have **DAL** in front of their names: DAL I, Weak, Strong, Slot, Out, Out Slot, Flood, Trump, On, Half, Box, Off, Wide, Wk Over, Goal Line, Spread, Trips, Jet and Empty.
+
+Not everything in the book is here:
+
+- **The same call from another formation, and most calls to the left** where the one to the right is here.
+- **Shifts, and the motion across and back** (Fig).
+- **Routes that change with the coverage**, apart from the ones the game has: the seam read and the back's option route. The others are the route the book draws first.
+- **The end-arounds after a fake, and the screen to the tight end.**
+- **A few diagrams** that could not be read for certain, and the weekly game plans at the front of the book.
+- **Protections.** Each is the game's nearest.
+
+#### 1981 Eagles
+
+**1981 Eagles** is the Philadelphia passing game of that year, as Sid Gillman wrote it down: 221 passes from 11 formations, and no runs. Most of it is two backs, two receivers and a tight end, with a number for every route and a word for what each back does. The book draws the strength on either side; here it is always on the right, and the Flip button turns any play round. The computer does not call these plays.
+
+A call is the formation, any motion, the series, three digits and then the flares, as in "Flare 866 Fan/Under". The digits go from the weak side to the strong one: the split end, the inside man on the strong side, the man outside him. Odd ones break out and even ones in.
+
+| Digit | Route |
+|---|---|
+| 1 | A quick out |
+| 2 | A slant, or a cross by an inside man |
+| 3, 5 | Comebacks, 5 the deeper |
+| 4 | A hook |
+| 6 | An in |
+| 7 | The corner |
+| 8 | The post |
+| 9 | Straight up |
+
+"Dble" and two digits is the same pair of routes on both sides. The flares are the weak back's and then the strong one's, and "Backs" in front means they both run it.
+
+| Series | What it is |
+|---|---|
+| Quick (Qk) | Three steps |
+| Firm | Five steps |
+| Flare | Seven steps, with both backs out |
+| East, Buck | The strong back stays in, or blocks first |
+| Stub | The strong back leaves at once |
+| West, South | Both backs go to the weak side, or to the strong one |
+
+The book's HB is H here and its FB is RB. In the I the front man is H.
+
+The formations all have **PHI** in front of their names: PHI Red, Brown, Blue and I (two backs, set four ways), Slot, Twin Split, Ace and Ace Slot (one back), Duce, Double and Dual.
+
+Not everything in the book is here:
+
+- **Hot throws, audibles and the scramble rules.**
+- **Routes that change with the coverage**, apart from the backs' option routes. The others are the route the book draws first.
+- **How deep the quarterback drops.** The game has a quick drop and a full one. One play that differed from another only in its drop is left out.
+- **Depths.** Each route is the game's nearest, so a hook or an in may be a few yards off the book's.
+- **About a dozen diagrams** that could not be read for certain.
+
+
+#### 1985 Chicago Bears
+
+**1985 Chicago Bears** is Buddy Ryan's 46 defense, from that season's coaches' book: 32 calls from the 46 and the fronts that went with it. Most of them send more rushers than usual and leave the rest in man coverage. The book has no offense, so it is a choice for your defensive playbook only. The computer does not call these either.
+
+- **Bear** is the front people call the 46: a man on the center and both guards. Each front faces the tight end.
+- **Nickel** and **Buffalo Nickel** take a linebacker off for a fifth defensive back.
+- **Dog** and **Blitz** send linebackers; **Cover 3** and **Cover 33** play zone behind the rush.
+
+#### 2008 Alabama
+
+**2008 Alabama** is Nick Saban's defense, from the coaches' book of that year: 77 calls from seventeen fronts. It is the first of the game's books to play the match zones (see **Match coverage** under [Play designer](#play-designer)), which is what most of its coverages are: a zone until a receiver runs the route the defender is reading for, then man to man on him. The book has no offense, so it is a choice for your defensive playbook only. The computer does not call these.
+
+The fronts all begin with **Bama** and each faces the tight end:
+
+| Front | Men | What it is |
+|---|---|---|
+| Base, Tite, Under, Split | 3-4-4 | Three linemen. **Sam** stands on the tight end and **Jack** on the other end of the line; **Mike** and **Will** are behind them |
+| Green, 40, 40 Point, 49 | 4-3-4 | Four linemen and the usual three linebackers |
+| Flex, Even, Okie | 4-2-5 | The nickel. **Star** is the fifth back, over the slot receiver; **Mac** and **Money** are the linebackers |
+| Dime | 4-1-6 | Star and Money are both backs, and Mac is the one linebacker |
+| Dime Odd | 3-2-6 | Three linemen, with Mac and **Buck** standing behind them |
+| Nickel Base | 3-3-5 | The Base with Star on for Sam |
+| Hippo, Hippo Diamond | 4-4-3 | Four linebackers for two tight ends and short yardage |
+| Elephant | 5-4-2 | Five linemen on the goal line |
+
+- **Fire Zone** calls send five and play three under, three deep. **Jack**, **Sam** or an end drops where the blitz came from.
+- **Cover 7** calls (7 Mod, 7 Switch, Dbl 7 Meg, 77 Mod) are quarters that match: the corner and safety on a side sort out the two receivers there by what routes they run.
+- **Rip/Liz** three deep is the **6** and **Zone** calls: the men on the seams carry the second receiver up the field.
+- **Cone**, **Cut**, **Clip** and **Lock** double a receiver or jump a route.
+- **Tom** is a twist by the two tackles; **Peel** and the green dogs send a man who covers a back only if the back stays in to block.
+
+What the book has that is not in it:
+
+- **The check to another formation.** Most pages draw the call a second time against another set, with a list of adjustments. The game has the first drawing, and lines each front up to the tight end it finds.
+- **Calls that come out the same.** A call that differs from another only in a check the game cannot make is in once. The 41 front is part of the 40, Under Shade of Under, and Closed of Base.
+- **Pages with no jobs drawn**, the two-minute notes, the field goal block and the pages of coaching points.
+- **Pattern reading past the match zones.** Where the book gives a man a second and third thing to look for, he has the first.
+
+#### 1998 Wisconsin
+
+**1998 Wisconsin** is the Badgers' defense, from the coaches' book of that year: 38 calls from six fronts. It is an eight-man front that plays man to man, three deep and quarters behind it, and walks a linebacker or two up to the line. The book has no offense, so it is a choice for your defensive playbook only. The computer does not call these.
+
+A call is the front, the blitz if there is one, and the coverage: **Tight Boss C-0** is the Tight Eagle front, the blitz Boss, and man coverage with nobody free. The fronts all begin with **Wis** and each faces the tight end:
+
+| Front | Men | What it is |
+|---|---|---|
+| Tight Eagle | 4-3-4 | The base. Four linemen, with the strong safety down as an eighth man |
+| Split Eagle | 4-3-4 | Four linemen, the **Drop End** on the tight end and two linebackers behind |
+| Bear | 4-3-4 | The center and both guards covered, and three more men on the line outside them |
+| Cobra | 5-3-3 | Five linemen and a hard corner on the weak side |
+| Goal Line | 5-4-2 | Five linemen and four linebackers |
+| Badger 33 | 4-4-3 | Seven men on the line, for two tight ends and short yardage |
+
+- **C-0** and **C-1** are man to man, with nobody and with one man free. **C-3** is three deep. **C-4** has deep quarters over twins and a half on the other side, and **C-5** and **Cover 6** split the field in halves, with the free safety robbing.
+- **Robber** and **Rat** free a man in the middle; **Combo** is a safety over a man-to-man defender.
+- **Check** calls are what the front turns into against one formation. The call says which.
+- **Tex**, **Ted** and **Ram** are the Bear's twists: linemen slant inside and the nose loops round them. **Cas** and **Out** send linemen outside.
+
+Not everything in the book is here:
+
+- **Line movements with no coverage.** The pages of stunts for Tight and Split Eagle name none, so they are not calls by themselves.
+- **Pinches past a nose tackle.** In Pinch, Double Bullets and Double Shoot three men go through the two gaps beside the center. In the game each rusher has a gap to himself.
+- **The Field Eagle and Strong fronts**, which are drawn with no coverage.
+- **The same call drawn against another formation**, the stems and disguises, the two-minute notes and the chapters of technique.
+- **Banjos and two-ways.** Where the book has two men sort out two receivers, or two linebackers share a back, each man here has one job.
 
 ### Player Creator
 
-Make a player and decide everything about him: name, number, position, age, 27 ratings, and 125 settings for his body, face, hair, beard, tattoos, gear and demeanor. The player on the right changes as you go.
+Make a player and decide everything about him: name, number, position, age, 27 ratings, and 125 settings for his body, face, hair, beard, tattoos, gear and demeanor. The player on the right changes as you go. There are 44 hair styles, from a buzz cut and a low taper fade to a mullet, a pompadour, an afro and locs.
 
 - The sections are on the left and their settings on the right, and the controls are those of the custom sliders below.
 - Height, weight and BMI go together: change one and the others follow. The sizes of his neck, shoulders, chest, belly, arms, hands, legs, feet and head are set one by one.
@@ -187,6 +424,7 @@ Make a player and decide everything about him: name, number, position, age, 27 r
 - **Save** keeps him. To see him in practice and exhibition games, give him a team and a place in it. If two saved players have the same place, the one whose file comes last by name gets it. Online games leave them out, because both sides have to have the same players.
 - **Import** reads players from YAML files, one or several, and **Export** writes one wherever you like. **Folder** opens the folder the saved ones are in; delete a file there to remove a player.
 - In a franchise, **Edit the selected player** on the roster page opens the same screen for anyone on a roster, and the changes stay in that franchise. Import and export work there too.
+- **Scan a face** and **Face from a picture**, at the top of the settings, make him look like somebody. They are described below.
 
 A player file needs only the lines you care about; the rest keep their usual value, and a value out of range is brought in. An exported file has every line, with its range and what it does:
 
@@ -207,6 +445,23 @@ body:
 eyes:
   eye_colour: "3f6b8a"
 ```
+
+#### A face from a camera or a picture
+
+In the Player Creator, at the top of the settings, is **Make him look like somebody** with two buttons. They are there too when you edit a man in a franchise:
+
+- **Scan a face** uses a camera. Look ahead, then turn your head left and right and tip it up and down as it asks. Each picture is taken by itself once you hold still, and every one but the first can be skipped. This is for Linux and macOS; the button is not there on Windows, because Godot cannot use a camera there yet. A voice reads out every step and everything that is not right yet, such as moving closer or turning a little further, and says when you are done, so you need not look at the screen. **Voice** under the picture turns it off. It is your computer's own voice: on Linux that needs Speech Dispatcher, and without it the scan is silent.
+- **Face from a picture** takes a PNG, JPG or WebP file, or one dropped on the window. A sharp picture from straight ahead, with even light and a closed mouth, works best. If there are several faces it asks which.
+
+You then see the picture beside the new head, with the hair and beard to put right, and nothing changes until you choose **Use this face**. Only his face, hair, beard and their colours are set, with the same settings you can change by hand afterwards.
+
+It is a resemblance, not a copy. No photo goes on the head. A scan does better than one picture, which cannot show how far a nose or a chin sticks out. The hair and beard are a broad guess: it cannot tell braids, locs, cornrows or waves from other short hair. Ears, wrinkles and scars stay as they were.
+
+**Privacy.** Pictures are read on your computer. They are never sent anywhere and never saved. Ask people before you scan them.
+
+**The face detector** is not part of the game. The first time, the game asks to fetch it: 120 MB, from github.com and storage.googleapis.com. About 60 MB or less is kept, in `face` in the game's user folder, and after that no internet is needed. Each file is checked against a fingerprint in [face_parts.gd](scripts/face/face_parts.gd) before it is used. It is [GDMP](https://github.com/j20001970/GDMP) (MIT license) with two [MediaPipe](https://github.com/google-ai-edge/mediapipe) models from Google (Apache 2.0 license). On Linux it needs glibc 2.38 or later.
+
+If you export the game for macOS, fill in the camera usage text in the export settings, or macOS will not let it use the camera. With the hardened runtime on, also turn on the entitlements for the camera and for disabling library validation, or the detector will not load.
 
 ### Custom Sliders
 
@@ -285,14 +540,15 @@ In a two-player game the keyboard player moves with WASD or the arrows and every
 
 | It says | On the field | Formation |
 |---|---|---|
-| 11 personnel | 1 back, 1 tight end, 3 receivers | Singleback, Shotgun |
+| 11 personnel | 1 back, 1 tight end, 3 receivers | Singleback, most of Shotgun |
 | 12 personnel | 1 back, 2 tight ends, 2 receivers | Ace |
 | 21 personnel | 2 backs, 1 tight end, 2 receivers | I-Form |
-| 10 personnel | 1 back, 4 receivers | Spread |
+| 10 personnel | 1 back, 4 receivers | The four-receiver plays in Shotgun |
+| Any other two figures | The first is the backs, the second the tight ends, the rest are receivers | A formation of your own |
 
 It does not name the play or the formation. When a kick is coming it says which kicking team is on, and a fake or an onside kick looks like the real thing. You get at least six seconds after the offense has called before a call is made for you, and the play clock waits. The computer's own defense does not change its call for the grouping yet.
 
-The second tight end, back or fourth receiver comes off the bench; in a franchise he is the best man on your depth chart who does not start.
+The extra backs, tight ends and receivers come off the bench; in a franchise they are the next men on your depth chart who do not start. If a franchise team has too few at a position, the usual man stays on, and the strip counts who is really there. A defensive formation of your own brings its extra linemen, linebackers and backs on in the same way.
 
 **Defense.** Your defender has a ring under him. He plays his assignment by himself until you move the stick or press one of his buttons; from then on he is yours until you switch to someone else. Running into the ball carrier tackles him. The two tackle buttons are a choice:
 
@@ -380,8 +636,8 @@ What the receiver does with his body follows from where the ball actually is. Hi
 **Route running and coverage.** Each has a rating of its own.
 
 - **Route running**: how soon a receiver gets into his cut, how much speed he keeps through it, and how long it fools the man on him.
-- **Man coverage**: how closely a defender follows a receiver's movement and how soon he recovers from a cut. It counts in man coverage and once a vertical hook is running with a slot.
-- **Zone coverage**: how early a defender sees a route coming into his zone, how tightly he sits on it, and how soon he breaks on the throw.
+- **Man coverage**: how closely a defender follows a receiver's movement and how soon he recovers from a cut. It counts in man coverage, once a vertical hook is running with a slot, and once a man in a match zone has taken his receiver.
+- **Zone coverage**: how early a defender sees a route coming into his zone, how tightly he sits on it, and how soon he breaks on the throw. In a match zone it also counts, with play recognition, for how soon he sees that a route is his to take.
 
 Whichever coverage rating fits what the defender is doing also decides how well he contests the catch. None of this makes anybody faster. Linemen have **footwork**, which counts in speed rushes and swim moves, for the blocker as well as the rusher.
 
@@ -459,46 +715,54 @@ Whichever coverage rating fits what the defender is doing also decides how well 
 
 ## Play designer
 
-Press **F** (gamepad **Y** / Triangle) on the play-call screen. It opens on the side of the ball you are calling for; the **Offense** and **Defense** buttons at the top switch sides. Your plays appear after the built-in ones.
+Press **F** (gamepad **Y** / Triangle) on the play-call screen, or open it from the **Playbook** in the [Creation Center](#creation-center). In a game it opens on the side of the ball you are calling for; the **Offense** and **Defense** buttons at the top switch sides. Your plays appear after the built-in ones.
 
 **Offense**
 
-- **Formations tab.** Start from a built-in formation and drag players, or pick one with Q / E (LB / RB) and move him with the arrows, D-pad or stick. You need one receiver on the line on each side; the designer says what is wrong until the formation is legal.
-- **Plays tab.** Choose a formation, then **Pass**, **Run** or **Option**. For a pass, give each receiver a route.
-- **Motion**, under the diagram, works with all three. Pick the man (he has to start off the line), the kind, and for some kinds where he ends up: across and set, short, out and back, jet, or orbit (round behind the quarterback).
+- **Formations tab.** Press **+ New formation**, then pick how many **Backs**, **Tight ends** and **Receivers** it is for in the drop-down lists at the top right. Any mix of five will do: when you change one number, the others make up the difference. They come out in a legal formation; drag players, or pick one with Q / E (LB / RB) and move him with the arrows, D-pad or stick. You need one receiver on the line on each side; the designer says what is wrong until the formation is legal. Until you have moved somebody, changing the men lays the formation out again; after that everybody stays where he is. The formation keeps its men, and plays you make in it are run with them. A play you have already made keeps the men and spots it was saved with.
+- **Plays tab.** Choose a formation, then **Pass**, **Run**, **Option** or **Play action**. For a pass, give each receiver a route. The Wing-T formations are there with the others: Wing-T, Spread, Split, Slot, Tight, I and Pro, each to the right and the left. So are Florida's, from Tiger to Flex, the Cardinals', which all begin with AZ, the Cowboys', which begin with DAL, and the Eagles', which begin with PHI.
+- **Motion**, under the diagram, works with all four. Pick the man (he has to start off the line), the kind, and for some kinds where he ends up: across and set, short, out and back, jet, orbit (round behind the quarterback), extended (flat behind the deepest back), or one step.
 
 The routes on offer depend on where a player lines up:
 
 | Player | Routes |
 |---|---|
-| Every receiver | 5- and 10-yard in, 5- and 10-yard out, slant, curl, go, crosser, drag, corner, skinny post, fat post, hitch, snag |
-| Wideout (widest on his side) also gets | comeback, goalline fade |
-| Slot or tight end also gets | wheel, flat |
-| Running back | swing left/right, flat left/right, go, corner, angle, bump and release, curl, wheel |
+| Every receiver | 5- and 10-yard in, 5- and 10-yard out, slant, curl, go, crosser, drag, corner, skinny post, fat post, hitch, snag, 8-, 12-, 15- and 20-yard out, 14-yard hook, weave and hook, seam, deep cross, post at 5 yards, angle flag, waggle flag, 12- and 15-yard in, post at 15 yards, inside then post, corner or in, bend to the middle, stick and cross, curl and slant, hitch and under, zig in, zig out, out and up, stay, receiver screen, middle, far and deep middle spot, read: curl or corner, read: in or post, slant and go, hitch and go, 8-yard hitch, 18-yard hook, read: seam or post (he bends to the post when both safeties stay deep), read: out or in (away from the man on him) |
+| Wideout (widest on his side) also gets | comeback, goalline fade, 18-yard comeback |
+| Slot or tight end also gets | wheel, flat, block then drag, block then delay, near spot |
+| Running back | swing left/right, flat left/right, go, corner, angle, bump and release, curl, wheel, slide left/right, flare and up left/right, cross left/right, screen left/right, hook left/right, through then left/right, up the middle, read: in or out, screen middle |
 
 A player lined up next to the tackle always counts as a tight end. He and the back can also stay in to pass block.
 
 When the ball is on or inside the opponent's 5, every wideout's go route becomes a goalline fade, in built-in plays too.
 
-**Runs.** Choose the kind of run (handoff, toss, draw, sneak, quarterback run or jet sweep), who carries it, his path and the hole. Then start from a blocking scheme and change any man, or set every man yourself. The schemes are Inside Zone, Outside Zone, Split Zone, Duo, Power, Counter, Trap, Iso, Sweep, Pin and Pull, Toss, Draw and Sneak. You can save your own under a name and use them on other runs.
+**Runs.** Choose the kind of run (handoff, toss, draw, sneak, quarterback run, jet sweep, or fake and keep), who carries it, his path and the hole. A handoff can go to another back first, who hands it on. Belly and inside reverse are among the paths. The quarterback can watch the play afterwards, or fake a bootleg, a keep pass or the option. Then start from a blocking scheme and change any man, or set every man yourself. The schemes are Inside Zone, Outside Zone, Split Zone, Duo, Power, Counter, Trap, Iso, Sweep, Pin and Pull, Toss, Draw and Sneak. You can save your own under a name and use them on other runs.
 
 | Group | Blocks |
 |---|---|
-| At the line | Drive, inside zone, reach, down block, turn out, scoop, hinge, cut |
-| Two men | Double team, combo (a double team, then on to a linebacker) |
-| On the move | Trap, kick out, pull and lead, log, fold |
-| Second level | Climb |
-| Backs, tight ends, receivers | Lead, sift across, arc release, crack, stalk, run him off, fake the run |
+| At the line | Drive, inside zone, reach, down block, turn out, scoop, hinge, cut, wedge, fan set, influence |
+| Two men | Double team, combo (a double team, then on to a linebacker), cross block |
+| On the move | Trap, kick out, pull and lead, log, fold, gut, wall off, wham |
+| Second level | Climb, cut off downfield |
+| Backs, tight ends, receivers | Lead, sift across, arc release, crack, stalk, run him off, fake the run, the dive, the sweep, the counter or the pitch |
 | Other | Draw set (looks like a pass first), leave him |
 
 Which blocks a man is offered depends on his position. Each also has a direction, a gap, a target (automatic, first man in the gap, a lineman, a linebacker or a defensive back) and what to do next (look for work, stay on him, climb). If the man he was meant for is not there, he takes the nearest threat.
 
 **Option plays** are a run with three more settings: the kind, the defender to read, and either the pitch man or the routes an RPO can be thrown to.
 
+**Play action** is a pass thrown off a fake or from a pocket that moves. Set these for the whole play:
+
+- **Quarterback:** drop back, sprint out, keep pass, bootleg / waggle, fake and set up, one step and throw, or sprint and throw back.
+- **Comes out:** the side he goes to.
+- **Fakes to:** the back he fakes a handoff to, or nobody.
+
+Then set each man. A receiver gets a route, and can carry out a fake or a block first. A man without a route gets a pass block: linemen can step and cup, fire out, set outside, drop, pull and lead, or block and then release for a screen; the others can step up in the middle, block the edge or lead a screen.
+
 **Defense**
 
-- **Formations tab.** Start from 4-3 Base, 4-3 Pressure or Prevent and move the eleven defenders. Nobody may be offside, more than 20 yards deep, or on top of a teammate.
-- **Plays tab.** Choose a formation, then a job for each defender:
+- **Formations tab.** Press **+ New formation**, then pick how many **Linemen**, **Linebackers** and **Backs** it is for in the drop-down lists at the top right. Any mix of eleven will do, and the numbers make up the difference as they do on offense. The eleven come out in a legal formation for you to move. Nobody may be offside, more than 20 yards deep, or on top of a teammate. As on offense, the formation keeps its men and the plays you make in it are run with them. The places keep their names (SLB, SS and so on) whoever is in them; the designer shows what kind of man has each. With fewer than four linemen, a linebacker takes the open place on the line. The formations that come with the game all use the usual four linemen, three linebackers and four backs.
+- **Plays tab.** Choose a formation, then a job for each defender. The Bears' fronts, Alabama's and Wisconsin's are on the list with the rest:
 
 | Job | What he does |
 |---|---|
@@ -506,10 +770,29 @@ Which blocks a man is offered depends on his position. Each also has a direction
 | Man on X, H, Z, Y or RB | Covers that player. He lines up across from him, at the depth you gave him, wherever the offense puts him |
 | Deep third (left, middle, right), deep half (left, right) | Drops into a deep zone |
 | Vertical hook left, right | A hook that runs with a slot receiver or tight end who goes straight up through it, and lets him go if he breaks his route off short (the outside linebackers in Tampa 2) |
+| Deep middle, alone | The whole deep middle, for the only safety back there |
 | Deep middle hole | Runs back down the middle to 20 yards, under the safeties (the Tampa 2 linebacker) |
 | Flat (left, right), hook (left, right), middle hook, short middle | Drops into a short zone |
+| Curl, curl to flat, hook to curl (each left, right) | The same, in the spaces between the flat and the hook |
+| Match zones (see below) | Plays a zone until the receiver he reads runs a certain kind of route, then covers that receiver man to man |
 
-A play can be saved once all eleven have a job. The diagram shows rushers in red, man coverage in purple, deep zones in blue and short zones in yellow.
+A play can be saved once all eleven have a job. The diagram shows rushers in red, man coverage in purple, deep zones in blue and short zones in yellow. A match zone has a broken edge, and a dotted line to the receiver its man starts out reading.
+
+**Match coverage.** A match zone is a zone with a rule for turning into man coverage. The receivers on each side of the ball are counted from the sideline in: #1 is the widest, then #2, then #3. A back in the backfield is not counted until he comes out, and then he is the next man on the side he comes out to. Once a defender has taken a receiver he stays with him for the rest of the play, and nobody else in a match zone takes the same man. Against a run, and until he takes somebody, he plays it as the zone it is.
+
+| Job (each left, right) | His zone | Who he takes |
+|---|---|---|
+| Match third | Deep third | #1, if #1 goes deep |
+| Match quarter | Deep outside quarter | #1, if #1 goes deep |
+| Match safety | Deep inside quarter | The first inside receiver to go deep, reading from the innermost out. If none does, he helps over the top of #1 |
+| Bracket #1 | Deep half | Nobody man to man: he stays over the top and inside of #1 whatever #1 runs |
+| Match seam | Curl to flat | #2, if #2 goes deep or breaks out |
+| Match cut | Hook to curl | #2, if #2 goes deep or breaks in |
+| Match flat | Flat | The first receiver on his side to break out short |
+| Match #3 (also middle) | Hook | #3, if #3 goes deep |
+| Match crosser | Hook | The first receiver to cross from the other side, or a back who comes out to his side |
+
+Cover 3 played this way is match thirds for the corners, a match seam on each side, a match crosser and a match #3 for the two hooks, and the deep middle for the free safety. Quarters is a match quarter and a match safety on each side, with match flats and a match #3 underneath. A receiver a teammate already has man to man is left to that teammate. The designer shows what the selected defender's match job does under his name.
 
 Plays are saved in `playbook.json` in Godot's user data folder (on Linux, `~/.local/share/godot/app_userdata/Open Football/`). Use `godot --path . -- --playbook=PATH` for a different file. Files from earlier versions still load, and the old file is kept as `playbook.json.bak` the first time the new version saves. The computer never calls your saved plays.
 
@@ -527,6 +810,7 @@ World units are yards. The offense always drives toward -Z. When the ball change
 | [scripts/players](scripts/players) | Player movement, the code-built figure and its joints ([figure_ik.gd](scripts/players/figure_ik.gd) aims arms and legs), and [catch_anim.gd](scripts/players/catch_anim.gd), which turns the catch being made into where the head, hands and ball go |
 | [scripts/ai](scripts/ai) | Route running, blocking, pass rush, coverage, pursuit, returns and kick coverage, moving before the snap, pitches, CPU play calling (a quarter of its runs are options, an eighth of its passes RPOs, and half of its calls are flipped) |
 | [scripts/ball](scripts/ball) | Ball flight, pass leading, catch odds ([catch_resolver.gd](scripts/ball/catch_resolver.gd)), and the catch as the rules see it: where and when each man will get his hands to the ball and what kind of catch that is ([catch_plan.gd](scripts/ball/catch_plan.gd), [catch_state.gd](scripts/ball/catch_state.gd)). None of it needs anything drawn |
+| [scripts/face](scripts/face) | A face from a camera or a picture: [fetching the detector](scripts/face/face_parts.gd), [finding the face](scripts/face/face_finder.gd), [its shape from several views](scripts/face/face_shape.gd), [the dials that come nearest](scripts/face/face_fit.gd), and [the colours, hair and beard](scripts/face/face_colours.gd) |
 | [scripts/input](scripts/input) | Input bindings per player, button names per controller, the human input provider, and the bot |
 | [scripts/net](scripts/net) | Online games: [one tick of input](scripts/net/net_frame.gd), [a person whose input comes over the network](scripts/net/net_input.gd), [keeping two matches in step](scripts/net/net_session.gd), [correcting one that is not](scripts/net/checkpoint.gd), and [the connection](scripts/net/net_client.gd) |
 | [scripts/trainer](scripts/trainer) | The skills trainer: a match with a few men in it ([drill_match.gd](scripts/trainer/drill_match.gd)), the drills, their personal bests, and a bot that can do them |
@@ -551,7 +835,7 @@ Seven design choices matter if you want to change things:
 
 Each player in a two-player game gets a private copy of the input actions (`p1_snap`, `p2_snap`, ...) bound to their own device; see [input_setup.gd](scripts/input/input_setup.gd). Godot already maps Xbox and PlayStation controllers onto the same buttons, so only the names differ, and those are in [glyphs.gd](scripts/input/glyphs.gd).
 
-Adding a play is a few lines in [offense_playbook.gd](scripts/plays/offense_playbook.gd): pick a formation and give each player a route or a block. The CPU calls the plays in `all()`, which includes the `REPERTOIRE` of passes first drawn in the designer; plays saved in the designer are never added to it. The play-call screen draws its diagram automatically, and the tests check it is a legal formation.
+Adding a play is a few lines in [offense_playbook.gd](scripts/plays/offense_playbook.gd): pick a formation and give each player a route or a block. The CPU calls the plays in `all()`, which includes the `REPERTOIRE` of passes first drawn in the designer; plays saved in the designer are never added to it, nor are those in [delaware_playbook.gd](scripts/plays/delaware_playbook.gd), [florida_playbook.gd](scripts/plays/florida_playbook.gd) and, for the defense, [bears_playbook.gd](scripts/plays/bears_playbook.gd). The play-call screen draws its diagram automatically, and the tests check it is a legal formation.
 
 ## Tests
 
@@ -570,8 +854,12 @@ godot --headless -s tests/stadium_smoke.gd  # the crowd and the loudspeakers in 
 godot --headless -s tests/franchise_smoke.gd  # the franchise screens from new league to a second preseason, with one game played on the field
 godot --headless -s tests/sliders_tests.gd  # custom sliders: every one is found, changes its number and goes back; reading and writing YAML
 godot --headless -s tests/sliders_smoke.gd  # the creation center: change, save, load and reset sliders with the keyboard and then a controller
+godot --headless -s tests/playbook_smoke.gd # the playbook: hide, copy, edit and delete plays, rename formations, and make and choose playbooks for the offense and for the defense with the keyboard and then a controller, practice on defense
+godot --headless -s tests/designer_smoke.gd # opens and saves every Delaware, Florida, Cardinals, Cowboys, Eagles, Bears, Alabama and Wisconsin play in the play designer, and draws a play action pass from nothing
 godot --headless -s tests/player_tests.gd   # the player creator's files: every setting out and back, units, mistakes in a file, and joining a team
-godot --headless -s tests/creator_smoke.gd  # the player creator: make, save, export and import a player with the keyboard and then a controller, and edit one in a franchise
+godot --headless -s tests/creator_smoke.gd  # the player creator: make, save, export and import a player with the keyboard and then a controller, edit one in a franchise, and give him a face from a stand-in camera and a picture
+godot --headless -s tests/face_tests.gd     # faces from pictures: the shape, the dials, the colours and the file checks, on made-up faces; needs no detector
+godot -s tests/face_roundtrip.gd            # photographs made-up players, makes their faces again and measures how near they come; needs a screen and the detector
 godot --headless -s tests/trainer_smoke.gd  # main menu, a drill, its summary, the next level and back, with the keyboard and then a controller
 godot --headless -s tests/net_tests.gd      # online: two matches over a bad line stay the same, and checkpoints put a stray one right
 godot --headless -s tests/online_smoke.gd   # online: two copies of the game, through the menus and a stand-in server that keeps hanging up
@@ -591,6 +879,13 @@ To see why a single play went the way it did:
 
 ```sh
 godot --headless -s tests/trace_play.gd -- --play="PA Post" --defense="Cover 3" --seed=3 --watch=X,CB1
+```
+
+If you change how the head is drawn, work out again what each face dial does to what the detector sees. This needs a screen and the detector, and writes [face_measures.gd](scripts/face/face_measures.gd):
+
+```sh
+godot --path . -s tools/face_calibrate.gd -- shoot /tmp/heads 400 1    # made-up heads; run it several times at once with other seeds
+godot --headless --path . -s tools/face_calibrate.gd -- work /tmp/heads
 ```
 
 To look at catches rather than count them, the catch lab stages each situation (in stride, high, low, over the shoulder, one hand, diving, toe-tap, drops, bobbles, contested balls, picks, hits) with the real match code, finds a seed that gives the outcome it is meant to show, and saves contact sheets from a side camera, a front camera and the game camera:

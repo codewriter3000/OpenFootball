@@ -6,12 +6,14 @@ extends SceneTree
 ##
 ## Takes a few seconds. Exits non-zero on failure.
 
+const Haircuts := preload("res://scripts/players/haircuts.gd")
+
 var failures := 0
 
 
 func _initialize() -> void:
 	PlayerFile.dir = OS.get_cache_dir().path_join("open_football_player_tests_%d" % OS.get_process_id())
-	for t: Callable in [_shader_order, _round_trip, _usual_man, _clamping, _measures, _bad_files, _bmi, _build, _line_up, _joining, _saves, _same_every_time]:
+	for t: Callable in [_shader_order, _haircuts, _hair_mix, _round_trip, _usual_man, _clamping, _measures, _bad_files, _bmi, _build, _line_up, _joining, _saves, _same_every_time]:
 		var was := failures
 		t.call()
 		print("%s  %s" % ["ok  " if failures == was else "FAIL", t.get_method().trim_prefix("_").replace("_", " ")])
@@ -48,6 +50,35 @@ func _shader_order() -> void:
 			found += 1
 			_check(i == int(m.get_string(2)), "%s is %s in the shader and %d in PlayerLook.FACE" % [m.get_string(1), m.get_string(2), i])
 	_check(found == PlayerLook.FACE.size(), "%d of %d dials are in the shader" % [found, PlayerLook.FACE.size()])
+
+
+## Every style has its cut, and the shader takes as many dials as a cut has.
+func _haircuts() -> void:
+	var styles: Array = PlayerLook.entry("hair_style")[1][3]
+	for style: String in styles:
+		_check(Haircuts.CUTS.has(style), "no cut for %s" % style)
+		_check(Haircuts.dials(style).size() == Haircuts.FIELDS.size(), "%s has the wrong number of dials" % style)
+	for style: String in Haircuts.CUTS:
+		_check(styles.has(style), "%s has a cut and cannot be picked" % style)
+	var code := FileAccess.get_file_as_string("res://scripts/players/head.gdshaderinc")
+	_check(code.contains("uniform float cut[%d];" % Haircuts.FIELDS.size()), "the shader has another number of cut dials than Haircuts.FIELDS")
+
+
+## Players made at random wear all sorts of hair, with no one kind taking over.
+func _hair_mix() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4
+	var worn := {}
+	for n in 2000:
+		var style: String = PlayerLook.random(rng, "WR", 1, -1, 25).choice("hair_style")
+		worn[style] = worn.get(style, 0) + 1
+	var roped: int = worn.get("locs", 0) + worn.get("braids", 0) + worn.get("cornrows", 0)
+	_check(roped > 0 and roped < 300, "%d of 2000 wear locs, braids or cornrows" % roped)
+	_check(worn.size() >= 25, "only %d styles are worn" % worn.size())
+	for style: String in ["low taper fade", "mullet"]:
+		_check(worn.has(style), "nobody wears a %s" % style)
+	for style: String in worn:
+		_check(worn[style] < 400, "%d of 2000 wear a %s" % [worn[style], style])
 
 
 func _round_trip() -> void:

@@ -1,22 +1,26 @@
 class_name PlayDesigner
 extends Control
 ## Full-screen editor for formations and plays on both sides of the ball:
-## passes, runs and option plays for the offense (runs are set up in RunEditor),
+## passes, runs, option plays and play action for the offense (runs are set up in
+## RunEditor, play action and moving pockets in ActionEditor),
 ## coverage and blitz calls for the defense.
 ## Opened from the play-call screen; the game is paused while it is up.
 ##
 ## Each side has a Plays tab and a Formations tab, and each of the four edits
 ## its own draft. Nothing reaches the playbook until Save is pressed, and Save
 ## is only available when the draft is legal.
+##
+## A formation is for whatever men the player picks (see Personnel, and
+## DefPersonnel for the defense), and the plays made in it are run with them.
 
 signal closed(saved_id: String)
 
 enum Tab { PLAYS, FORMATIONS }
 enum Side { OFFENSE, DEFENSE }
 
-const KINDS := ["pass", "run", "option"]
-const KIND_LABELS := ["Pass", "Run", "Option"]
-const KIND_NAMES := ["Custom Pass", "Custom Run", "Custom Option"]
+const KINDS := ["pass", "run", "option", "action"]
+const KIND_LABELS := ["Pass", "Run", "Option", "Play action"]
+const KIND_NAMES := ["Custom Pass", "Custom Run", "Custom Option", "Custom Action"]
 
 const NEW_NAMES := ["Custom Pass", "Custom Formation", "Custom Defense", "Custom Front"]
 
@@ -41,22 +45,27 @@ var play_routes := {}                # role -> route id; kept even while illegal
 var play_name := ""
 var play_editing := ""               # key of the saved play being edited, or ""
 var play_src := CustomPlaybook.SRC_BUILT     # whose formation `play_formation` means
+var play_group := ""                 # the men it is run with, when not the formation's usual ones
 var play_role := "X"
 var play_kind := "pass"
-## Runs and options: see RunPlays. The motion in it is used by every kind of play.
+## Runs and options: see RunPlays. Play action: see ActionPass. The motion in it
+## is used by every kind of play.
 var play_spec := RunPlays.empty_spec()
 var editor: RunEditor
+var action_editor: ActionEditor
 var motion_man := Stepper.new("Motion")
 var motion_kind := Stepper.new("Kind")
 var motion_spot := Stepper.new("Ends")
 
 # The formation being edited.
 var form_positions := {}
+var form_group := ""                 # the men it is for; "" when the saved one does not say
 var form_name := ""
 var form_editing := ""
 var form_role := "X"
 
 # The defensive call being edited.
+var dplay_group := ""                # the men it is run with, when not the usual ones
 var dplay_formation := ""
 var dplay_positions := {}
 var dplay_assigns := {}              # role -> DefAssign id
@@ -67,6 +76,7 @@ var dplay_extra := {}                # whatever else the call says (see CustomPl
 var dplay_role := "MLB"
 
 # The defensive formation being edited.
+var dform_group := ""                # the men it is for; "" when the saved one does not say
 var dform_positions := {}
 var dform_name := ""
 var dform_editing := ""
@@ -74,6 +84,7 @@ var dform_role := "MLB"
 
 var _dirty := [false, false, false, false]      # indexed by _k()
 var _armed := ""                     # an action waiting for a second press
+var _other_spec := {}                # the run left behind for a play action pass, or the other way round
 var _last_play := ""                 # id of the play last saved, for the play-call screen to pick
 var _last_defense := false           # and whether that play is a defensive call
 var _tab_buttons: Array[Button] = []
@@ -86,9 +97,16 @@ var _close_button: Button
 var _list: VBoxContainer
 var _form_row: HBoxContainer
 var _form_label: Label
+var _men_box: VBoxContainer
+var _men_label: Label
+var _men_picks := {}                 # "RB", "TE" or "WR" -> OptionButton
+var _def_picks := {}                 # "DL", "LB" or "DB" -> OptionButton
+var _form_arrows: Array[Button] = []
 var _player_label: Label
 var _help: Label
 var _routes_box: GridContainer
+var _routes_scroll: ScrollContainer
+var _about: Label                # what the selected defender's job is, when its name does not say
 var _status: Label
 var _save_new: Button
 var _delete: Button
@@ -193,19 +211,31 @@ func build() -> void:
 	right.add_child(name_edit)
 	_form_row = HBoxContainer.new()
 	right.add_child(_form_row)
-	_button("<", _form_row, _step_formation.bind(-1)).custom_minimum_size.x = 36
+	_form_arrows.append(_button("<", _form_row, _step_formation.bind(-1)))
 	_form_label = _label("", 15)
 	_form_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_form_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_form_label.clip_text = true
 	_form_row.add_child(_form_label)
-	_button(">", _form_row, _step_formation.bind(1)).custom_minimum_size.x = 36
+	_form_arrows.append(_button(">", _form_row, _step_formation.bind(1)))
+	for b in _form_arrows:
+		b.custom_minimum_size.x = 36
+	_build_men(right)
 	_player_label = _label("", 17, GOLD)
 	right.add_child(_player_label)
+	_about = _label("", 13, DIM)
+	_about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_about.visible = false
+	right.add_child(_about)
 	_routes_box = GridContainer.new()
 	_routes_box.columns = 2
-	_routes_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(_routes_box)
+	# There are more jobs and routes than fit, so the list scrolls.
+	_routes_scroll = ScrollContainer.new()
+	_routes_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_routes_scroll.follow_focus = true
+	_routes_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(_routes_scroll)
+	_routes_scroll.add_child(_routes_box)
 	_editor_scroll = ScrollContainer.new()
 	_editor_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_editor_scroll.follow_focus = true
@@ -216,7 +246,14 @@ func build() -> void:
 	editor.build()
 	editor.changed.connect(_changed)
 	editor.told.connect(func(text: String, good: bool) -> void: _say(text, GREEN if good else GOLD))
-	_editor_scroll.add_child(editor)
+	action_editor = ActionEditor.new()
+	action_editor.build()
+	action_editor.changed.connect(_changed)
+	var both := VBoxContainer.new()
+	both.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	both.add_child(editor)
+	both.add_child(action_editor)
+	_editor_scroll.add_child(both)
 	save_button = _button("Save", right, _on_save.bind(false))
 	var row := HBoxContainer.new()
 	right.add_child(row)
@@ -224,6 +261,36 @@ func build() -> void:
 	_delete = _button("Delete", row, _on_delete)
 	for b: Button in [_save_new, _delete]:
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+## Who a formation is for: how many of each, in three drop-down lists for
+## either side.
+func _build_men(parent: Control) -> void:
+	_men_box = VBoxContainer.new()
+	parent.add_child(_men_box)
+	_men_label = _label("", 13, DIM)
+	_men_box.add_child(_men_label)
+	_men_row([["RB", "Backs"], ["TE", "Tight ends"], ["WR", "Receivers"]], Personnel.FIVE, _men_picks)
+	_men_row([["DL", "Linemen"], ["LB", "Linebackers"], ["DB", "Backs"]], DefPersonnel.ELEVEN, _def_picks)
+
+
+func _men_row(kinds: Array, most: int, picks: Dictionary) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	_men_box.add_child(row)
+	for c: Array in kinds:
+		var col := VBoxContainer.new()
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(col)
+		col.add_child(_label(c[1], 14))
+		var o := FrUI.pick(col, range(most + 1).map(func(n: int) -> String: return str(n)), 0, _on_men.bind(c[0]), c[0])
+		o.custom_minimum_size = Vector2(80, 34)
+		picks[c[0]] = o
+
+
+## The three lists for the side on show.
+func _picks() -> Dictionary:
+	return _def_picks if _on_defense() else _men_picks
 
 
 func _label(text: String, fs: int, col: Color = Color.WHITE) -> Label:
@@ -261,6 +328,20 @@ func open(defense: bool = false) -> void:
 	if not book.problems.is_empty():
 		var backup := " Your old file is kept as a backup when you next save." if book.will_back_up() else ""
 		_say(book.problems[0] + backup, RED)
+
+
+## Opened on a play: `e` is one as the playbook keeps it. With `as_copy` it is
+## a new one that has yet to be saved, and `note` is what to say about it.
+func open_play(defense: bool, e: Dictionary, as_copy: bool, note: String = "") -> void:
+	open(defense)
+	_load_play(e)
+	if as_copy:
+		_set_editing("")
+		_dirty[_k()] = true
+	_refresh_all()
+	_focus_route()
+	if note != "":
+		_say(note, GOLD)
 
 
 func close() -> void:
@@ -381,19 +462,25 @@ func _roles() -> Array:
 
 ## True when a run or an option play is being edited, not a pass.
 func _on_run() -> bool:
-	return _k() == 0 and play_kind != "pass"
+	return _k() == 0 and play_kind in ["run", "option"]
+
+
+## True when it is a pass off a fake or from a moving pocket.
+func _on_action() -> bool:
+	return _k() == 0 and play_kind == "action"
 
 
 ## The formations a play on this side can be built from: {"name", "positions",
-## "in"}. One of the player's own may have a built-in formation's name, so
-## "in" says which is which.
+## "in", "group"}. One of the player's own may have a built-in formation's
+## name, so "in" says which is which. "group" is the men one of their own is
+## for, and "" for the rest.
 func _all_formations() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var built := DefFormations.built_in() if _on_defense() else Formations.built_in()
 	for n: String in built:
-		out.append({"name": n, "positions": built[n], "in": CustomPlaybook.SRC_BUILT})
+		out.append({"name": n, "positions": built[n], "in": CustomPlaybook.SRC_BUILT, "group": ""})
 	for e: Dictionary in (book.def_formations if _on_defense() else book.formations):
-		out.append({"name": e["name"], "positions": e["positions"], "in": CustomPlaybook.SRC_OWN})
+		out.append({"name": e["name"], "positions": e["positions"], "in": CustomPlaybook.SRC_OWN, "group": e.get("group", "")})
 	return out
 
 
@@ -403,6 +490,7 @@ func _new_play() -> void:
 		dplay_name = CustomPlaybook.free_name(book.def_plays, NEW_NAMES[2])
 		dplay_formation = "4-3 Base"
 		dplay_src = CustomPlaybook.SRC_BUILT
+		dplay_group = ""
 		dplay_extra = {}
 		dplay_positions = DefFormations.base()
 		dplay_assigns = {}
@@ -412,11 +500,13 @@ func _new_play() -> void:
 		play_name = CustomPlaybook.free_name(book.plays, NEW_NAMES[0])
 		play_formation = "Shotgun"
 		play_src = CustomPlaybook.SRC_BUILT
+		play_group = ""
 		play_positions = Formations.shotgun()
 		play_routes = {}
 		play_role = "X"
 		play_kind = "pass"
 		play_spec = RunPlays.empty_spec()
+		_other_spec = {}
 	_dirty[side * 2 + Tab.PLAYS] = false
 
 
@@ -426,6 +516,7 @@ func _load_play(e: Dictionary) -> void:
 		dplay_name = e["name"]
 		dplay_formation = e["formation"]
 		dplay_src = e["in"]
+		dplay_group = e.get("group", "")
 		dplay_extra = CustomPlaybook.extras(e)
 		dplay_positions = e["positions"].duplicate()
 		dplay_assigns = e["assigns"].duplicate()
@@ -434,10 +525,15 @@ func _load_play(e: Dictionary) -> void:
 		play_name = e["name"]
 		play_formation = e["formation"]
 		play_src = e["in"]
+		play_group = e.get("group", "")
 		play_positions = e["positions"].duplicate()
 		play_spec = RunPlays.empty_spec()
+		_other_spec = {}
 		if e.has("spec"):
-			play_kind = "run" if e["spec"]["option"].is_empty() else "option"
+			if ActionPass.is_spec(e["spec"]):
+				play_kind = "action"
+			else:
+				play_kind = "run" if e["spec"]["option"].is_empty() else "option"
 			play_spec = e["spec"].duplicate(true)
 			play_routes = {}
 		else:
@@ -449,34 +545,41 @@ func _load_play(e: Dictionary) -> void:
 
 func _new_formation() -> void:
 	if _on_defense():
-		_start_formation("4-3 Base", DefFormations.base())
+		_start_def_formation(DefPersonnel.USUAL)
 	else:
-		_start_formation("Shotgun", Formations.shotgun())
+		_start_formation(Personnel.USUAL)
 
 
-## A new formation that starts from a copy of an existing one.
-func _start_formation(_from: String, positions: Dictionary) -> void:
-	if _on_defense():
-		dform_editing = ""
-		dform_name = CustomPlaybook.free_name(book.def_formations, NEW_NAMES[3])
-		dform_positions = positions.duplicate()
-		dform_role = "MLB"
-	else:
-		form_editing = ""
-		form_name = CustomPlaybook.free_name(book.formations, NEW_NAMES[1])
-		form_positions = positions.duplicate()
-		form_role = "X"
-	_dirty[side * 2 + Tab.FORMATIONS] = false
+## A new offensive formation for a grouping.
+func _start_formation(group: String) -> void:
+	form_editing = ""
+	form_name = CustomPlaybook.free_name(book.formations, NEW_NAMES[1])
+	form_group = group
+	form_positions = Formations.start(group)
+	form_role = "X"
+	_dirty[Side.OFFENSE * 2 + Tab.FORMATIONS] = false
+
+
+## The same for the defense.
+func _start_def_formation(group: String) -> void:
+	dform_editing = ""
+	dform_name = CustomPlaybook.free_name(book.def_formations, NEW_NAMES[3])
+	dform_group = group
+	dform_positions = DefFormations.start(group)
+	dform_role = "MLB"
+	_dirty[Side.DEFENSE * 2 + Tab.FORMATIONS] = false
 
 
 func _load_formation(e: Dictionary) -> void:
 	if _on_defense():
 		dform_editing = e["name"]
 		dform_name = e["name"]
+		dform_group = e.get("group", "")
 		dform_positions = e["positions"].duplicate()
 	else:
 		form_editing = e["name"]
 		form_name = e["name"]
+		form_group = e.get("group", "")
 		form_positions = e["positions"].duplicate()
 	_dirty[side * 2 + Tab.FORMATIONS] = false
 
@@ -486,6 +589,8 @@ func _errors() -> Array[String]:
 		0:
 			if _on_run():
 				return RunPlays.check(play_positions, editor.finished())
+			if _on_action():
+				return ActionPass.check(play_positions, action_editor.finished())
 			return CustomPlaybook.check_play(play_positions, play_routes, play_spec["motion"])
 		1: return Formations.validate(form_positions)
 		2: return CustomPlaybook.check_def_play(dplay_positions, dplay_assigns)
@@ -502,10 +607,13 @@ func _show_tab(t: int) -> void:
 	canvas.movable = tab == Tab.FORMATIONS
 	canvas.focus_mode = Control.FOCUS_ALL if canvas.movable else Control.FOCUS_NONE
 	_form_row.visible = tab == Tab.PLAYS
+	_men_box.visible = tab == Tab.FORMATIONS
+	for picks: Dictionary in [_men_picks, _def_picks]:
+		(picks.values()[0] as Control).get_parent().get_parent().visible = is_same(picks, _picks())
 	_kind_row.visible = _k() == 0
 	_motion_row.visible = _k() == 0
 	# Left and right along the top row, whatever is showing in it.
-	var last: Button = _kind_buttons[2] if _kind_row.visible else _tab_buttons[1]
+	var last: Button = _kind_buttons[-1] if _kind_row.visible else _tab_buttons[1]
 	_close_button.focus_neighbor_left = _close_button.get_path_to(last)
 	last.focus_neighbor_right = last.get_path_to(_close_button)
 	if _kind_row.visible:
@@ -516,10 +624,13 @@ func _show_tab(t: int) -> void:
 		_help.text = "Pick a player: click him, or Q / E, LB / RB.   Then pick his %s: click, or arrows and Enter, D-pad and (A).   Back: Esc / (B)" % what
 	else:
 		_help.text = "Drag players, or pick one with Q / E, LB / RB and move him with arrows, D-pad or stick while the diagram is outlined.   Done moving: Esc / (B)"
+	if tab == Tab.FORMATIONS:
+		_help.text += "\nPick who is on the field at the top right: any %s. Once you have moved somebody, changing the men leaves everybody where he is." % ("eleven" if _on_defense() else "five")
 	if _k() == 0:
-		_help.text += "\nRuns and options: up and down move between the lines on the right, left and right change one. Motion is under the diagram."
+		_help.text += "\nRuns, options and play action: up and down move between the lines on the right, left and right change one. Motion is under the diagram."
 	if _on_defense() and tab == Tab.PLAYS:
 		_help.text += "\nRed rushes, purple covers a man, blue is a deep zone, yellow a short one. A man defender lines up across from his man."
+		_help.text += "\nA zone with a broken edge is a match zone: he plays it until the receiver he reads shows his route, then takes him man to man."
 	_refresh_all()
 	if tab == Tab.PLAYS:
 		_focus_route()
@@ -542,10 +653,7 @@ func _refresh_list() -> void:
 		_list_button("+ New play", false, _new_play)
 		_list.add_child(_label("Your defensive plays" if _on_defense() else "Your plays", 13, DIM))
 	else:
-		_list.add_child(_label("New formation from", 13, DIM))
-		var built := DefFormations.built_in() if _on_defense() else Formations.built_in()
-		for n: String in built:
-			_list_button("+ " + n, false, _start_formation.bind(n, built[n]))
+		_list_button("+ New formation", false, _new_formation)
 		_list.add_child(_label("Your defensive formations" if _on_defense() else "Your formations", 13, DIM))
 	var saved := _saved()
 	for e: Dictionary in saved:
@@ -555,6 +663,29 @@ func _refresh_list() -> void:
 			_list_button(e.get("shown", e["name"]), String(e["name"]).to_lower() == editing.to_lower(), _load_formation.bind(e))
 	if saved.is_empty():
 		_list.add_child(_label("None yet", 14))
+	_link_focus()
+
+
+## On a Formations tab the diagram keeps the arrows to itself, so the ways
+## between the list, the men and Save go round it.
+func _link_focus() -> void:
+	var here := tab == Tab.FORMATIONS
+	var way := func(from: Control, to: Control) -> NodePath: return from.get_path_to(to) if here else NodePath()
+	var first: Button = null
+	for c: Node in _list.get_children():
+		if first == null and c is Button and not c.is_queued_for_deletion():
+			first = c
+	save_button.focus_neighbor_left = way.call(save_button, first)
+	_tab_buttons[1].focus_neighbor_bottom = way.call(_tab_buttons[1], first)
+	var picks := _picks().values()
+	save_button.focus_neighbor_top = way.call(save_button, picks[2] if _men_box.visible else name_edit)
+	name_edit.focus_neighbor_bottom = way.call(name_edit, picks[0] if _men_box.visible else save_button)
+	for i in picks.size():
+		var o: OptionButton = picks[i]
+		o.focus_neighbor_top = o.get_path_to(name_edit)
+		o.focus_neighbor_bottom = o.get_path_to(save_button)
+		o.focus_neighbor_left = o.get_path_to(first if i == 0 else picks[i - 1])
+		o.focus_neighbor_right = o.get_path_to(picks[mini(i + 1, 2)])
 
 
 ## A saved play as the list names it: with its formation after it when
@@ -562,7 +693,7 @@ func _refresh_list() -> void:
 func _listed(e: Dictionary, saved: Array[Dictionary]) -> String:
 	for other: Dictionary in saved:
 		if not is_same(other, e) and String(other["name"]).to_lower() == String(e["name"]).to_lower():
-			return "%s · %s" % [e["name"], CustomPlaybook.formation_label(e["formation"], e["in"], _on_defense())]
+			return "%s · %s" % [e["name"], book.label(e["formation"], e["in"], _on_defense())]
 	return e["name"]
 
 
@@ -589,14 +720,19 @@ static func _clear(box: Container) -> void:
 		c.queue_free()
 
 
-## Puts the right controls up for a pass, a run or an option.
+## Puts the right controls up for each kind of play.
 func _show_kind() -> void:
 	for i in KINDS.size():
 		_kind_buttons[i].set_pressed_no_signal(KINDS[i] == play_kind)
-	_routes_box.visible = not _on_run()
-	_editor_scroll.visible = _on_run()
-	canvas.line_too = _on_run()
-	if _on_run():
+	var lines := _on_run() or _on_action()
+	_routes_scroll.visible = not lines
+	_editor_scroll.visible = lines
+	editor.visible = _on_run()
+	action_editor.visible = _on_action()
+	canvas.line_too = lines
+	if _on_action():
+		action_editor.edit(play_spec, play_positions)
+	elif _on_run():
 		editor.edit(play_spec, play_positions, play_kind == "option")
 	elif _k() == 0 and play_role in FC.OL_ROLES:
 		play_role = "X"
@@ -634,16 +770,32 @@ func _refresh_routes() -> void:
 	if _on_run():
 		editor.show_player(play_role)
 		return
+	if _on_action():
+		action_editor.show_player(play_role)
+		return
 	var group := ButtonGroup.new()
 	var ids: Array[String] = DefAssign.ids() if _on_defense() else RouteLibrary.allowed(play_role, _spots())
 	for id: String in ids:
 		var text := DefAssign.label(id) if _on_defense() else RouteLibrary.label(id)
 		var b := _button(text, _routes_box, _on_route.bind(id))
+		if _on_defense():
+			b.tooltip_text = DefAssign.about(id)
 		b.toggle_mode = true
 		b.button_group = group
-		b.custom_minimum_size = Vector2(152, 34)
+		b.custom_minimum_size = Vector2(146, 34)
 		b.set_pressed_no_signal(_choice() == id)
 		route_buttons[id] = b
+	_show_choice.call_deferred()
+
+
+## Scrolls the list to what the selected player has now.
+func _show_choice() -> void:
+	if not is_inside_tree():
+		return
+	await get_tree().process_frame      # the list has to be laid out first
+	var b: Button = route_buttons.get(_choice())
+	if is_instance_valid(b) and b.is_visible_in_tree():
+		_routes_scroll.ensure_control_visible(b)
 
 
 ## Where everybody is at the snap in the play being edited, motion and all.
@@ -655,10 +807,23 @@ func _focus_route() -> void:
 	if _on_run():
 		editor.focus_first()
 		return
+	if _on_action():
+		action_editor.focus_first()
+		return
 	var id := _choice()
 	if not route_buttons.has(id):
 		id = route_buttons.keys()[0]
 	(route_buttons[id] as Button).grab_focus()
+
+
+## The men the draft on show is run with.
+func _group() -> String:
+	if _on_defense():
+		var group := dform_group if tab == Tab.FORMATIONS else dplay_group
+		return group if DefPersonnel.known(group) else DefPersonnel.USUAL
+	if tab == Tab.FORMATIONS:
+		return Personnel.pick(form_group, CustomPlaybook.SRC_OWN, "")
+	return Personnel.pick(play_group, play_src, play_formation)
 
 
 ## Redraws the diagram and re-checks the draft.
@@ -672,6 +837,8 @@ func _refresh() -> void:
 			canvas.def_play = null
 			if _on_run():
 				canvas.play = RunPlays.build(play_name, play_formation, play_positions, _drawable())
+			elif _on_action():
+				canvas.play = ActionPass.build(play_name, play_formation, play_positions, action_editor.drawable())
 			else:
 				var shown := {}
 				for r: String in play_routes:
@@ -691,23 +858,35 @@ func _refresh() -> void:
 			canvas.play = null
 			canvas.resolve_def = true
 			canvas.def_play = DefensePlaybook.custom(dplay_name, dplay_formation, positions, jobs, dplay_extra)
+			canvas.def_play.group = dplay_group
 		3:
 			var d := DefPlayData.new()
 			d.positions = positions
+			d.group = dform_group
 			canvas.play = null
 			canvas.resolve_def = false       # show him where he is put, so he can be dragged
 			canvas.def_play = d
 	canvas.selected = role
-	_form_label.text = CustomPlaybook.formation_label(dplay_formation if _on_defense() else play_formation, dplay_src if _on_defense() else play_src, _on_defense())
+	if tab == Tab.FORMATIONS:
+		var men := DefPersonnel.wants(_group()) if _on_defense() else Personnel.wants(_group())
+		_men_label.text = "On the field:  %s personnel" % _group()
+		for pos: String in men:
+			(_picks()[pos] as OptionButton).select(men[pos])
+	else:
+		_form_label.text = book.label(dplay_formation if _on_defense() else play_formation, dplay_src if _on_defense() else play_src, _on_defense())
+	_about.text = ""
 	if _on_defense():
 		var job := DefAssign.label(_choice()) if tab == Tab.PLAYS and _choice() != "" else ""
-		_player_label.text = role if job == "" else "%s   %s" % [role, job]
+		_player_label.text = ("%s (%s)   %s" % [role, DefPersonnel.kind(_group(), role), job]).strip_edges()
+		_about.text = DefAssign.about(_choice()) if tab == Tab.PLAYS else ""
 	elif role == "QB":
 		_player_label.text = "QB"
 	elif role in FC.OL_ROLES:
-		_player_label.text = "%s   %s" % [role, RunBlocks.label(play_spec["blocks"].get(role, {}).get("block", ""))]
+		var does: String = play_spec["blocks"].get(role, {}).get("block", "")
+		_player_label.text = "%s   %s" % [role, ActionPass.BLOCK_LABELS.get(does, "") if _on_action() else RunBlocks.label(does)]
 	else:
-		_player_label.text = "%s   %s" % [role, RouteLibrary.kind_label(RouteLibrary.receiver_kind(role, positions))]
+		_player_label.text = "%s (%s)   %s" % [role, Personnel.kind(_group(), role), RouteLibrary.kind_label(RouteLibrary.receiver_kind(role, positions))]
+	_about.visible = _about.text != ""
 
 	var errs := _errors()
 	var editing := _editing()
@@ -777,6 +956,7 @@ func _on_kind(i: int) -> void:
 	# A name nobody has chosen follows the kind of play.
 	var given := play_editing != "" or not KIND_NAMES.any(func(n: String) -> bool: return play_name.begins_with(n + " "))
 	play_kind = KINDS[i]
+	_suit_spec()
 	if not given:
 		play_name = CustomPlaybook.free_name(book.plays, KIND_NAMES[i])
 		name_edit.text = play_name
@@ -787,6 +967,36 @@ func _on_kind(i: int) -> void:
 	_armed = ""
 	_select(play_role)
 	_focus_route()
+
+
+## Play action keeps a different kind of spec from a run. The one not in use
+## is put by, in case the player goes back to it. The motion goes with him.
+func _suit_spec() -> void:
+	var wants := play_kind == "action"
+	if wants == ActionPass.is_spec(play_spec):
+		return
+	var was := play_spec
+	play_spec = _other_spec
+	if play_spec.is_empty():
+		play_spec = ActionPass.empty_spec() if wants else RunPlays.empty_spec()
+		if wants:
+			_start_action()
+	play_spec["motion"] = was["motion"].duplicate()
+	_other_spec = was
+
+
+## A new play action pass starts with the routes of the pass being drawn, and
+## with a fake to somebody who is there.
+func _start_action() -> void:
+	for r: String in play_routes:
+		if play_routes[r] != RouteLibrary.BLOCK:
+			play_spec["routes"][r] = play_routes[r]
+	if not ActionPass.in_backfield("RB", play_positions):
+		play_spec["pass"]["fake"] = ""
+		for r: String in ["H", "Z", "Y", "X"]:
+			if ActionPass.in_backfield(r, play_positions):
+				play_spec["pass"]["fake"] = r
+				break
 
 
 func _on_motion_man(who: String) -> void:
@@ -816,6 +1026,8 @@ func _motion(who: String, kind: String) -> Dictionary:
 func _motion_changed() -> void:
 	if _on_run():
 		editor.settle()
+	elif _on_action():
+		action_editor.settle()
 	_refresh_routes()
 	_changed()
 
@@ -847,6 +1059,26 @@ func _on_player_moved(role: String, pos: Vector2) -> void:
 	_changed()
 
 
+## So many of one kind in the formation. A new one is laid out again for its
+## men until somebody in it has been moved; after that they stay where they are.
+func _on_men(n: int, pos: String) -> void:
+	var was := _group()
+	var now := DefPersonnel.changed(was, pos, n) if _on_defense() else Personnel.changed(was, pos, n)
+	if now == was:
+		return
+	if _on_defense():
+		if dform_editing == "" and dform_positions == DefFormations.start(was):
+			dform_positions = DefFormations.start(now)
+		dform_group = now
+		_changed()
+		return
+	if form_editing == "" and form_positions == Formations.start(was):
+		form_positions = Formations.start(now)
+	form_group = now
+	_changed()
+
+
+## The arrows at the top right: the formation of a play.
 func _step_formation(by: int) -> void:
 	var all := _all_formations()
 	var now := dplay_formation if _on_defense() else play_formation
@@ -861,6 +1093,7 @@ func _step_formation(by: int) -> void:
 	if _on_defense():
 		dplay_formation = f["name"]
 		dplay_src = f["in"]
+		dplay_group = f["group"]
 		dplay_positions = f["positions"].duplicate()
 		# Everybody is somewhere new: who was up at the line, in what
 		# technique, and who was pinned to his spot went with the old spots.
@@ -870,6 +1103,7 @@ func _step_formation(by: int) -> void:
 	else:
 		play_formation = f["name"]
 		play_src = f["in"]
+		play_group = f["group"]
 		play_positions = f["positions"].duplicate()
 		_show_kind()
 	_dirty[side * 2 + Tab.PLAYS] = true
@@ -894,12 +1128,14 @@ func _on_save(as_new: bool) -> void:
 	match _k():
 		0:
 			if _on_run():
-				err = book.save_run(n, play_formation, play_positions, editor.finished(), editing, play_src)
+				err = book.save_run(n, play_formation, play_positions, editor.finished(), editing, play_src, play_group)
+			elif _on_action():
+				err = book.save_run(n, play_formation, play_positions, action_editor.finished(), editing, play_src, play_group)
 			else:
-				err = book.save_play(n, play_formation, play_positions, play_routes, editing, play_spec["motion"], play_src)
-		1: err = book.save_formation(n, form_positions, editing)
-		2: err = book.save_def_play(n, dplay_formation, dplay_positions, dplay_assigns, editing, dplay_extra, dplay_src)
-		3: err = book.save_def_formation(n, dform_positions, editing)
+				err = book.save_play(n, play_formation, play_positions, play_routes, editing, play_spec["motion"], play_src, play_group)
+		1: err = book.save_formation(n, form_positions, editing, form_group)
+		2: err = book.save_def_play(n, dplay_formation, dplay_positions, dplay_assigns, editing, dplay_extra, dplay_src, dplay_group)
+		3: err = book.save_def_formation(n, dform_positions, editing, {}, dform_group)
 	if err != "":
 		_say(err, RED)
 		return

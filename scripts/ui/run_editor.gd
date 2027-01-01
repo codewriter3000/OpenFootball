@@ -16,6 +16,9 @@ const OPTION_HELP := {
 	"rpo_keep": "He hands it off, throws it, or keeps it if you press Keep (F / A / Cross).",
 }
 
+## The runs the quarterback gives up the ball on, and so has something to do after.
+const AFTER_TYPES := ["handoff", "draw", "toss", "jet"]
+
 var spec := {}
 var positions := {}
 var option := false              # an option play rather than a plain run
@@ -37,6 +40,8 @@ var type := Stepper.new("Type")
 var carrier := Stepper.new("Carrier")
 var track := Stepper.new("Path")
 var hole := Stepper.new("Hole")
+var via := Stepper.new("First to")
+var after := Stepper.new("Then the QB")
 var scheme := Stepper.new("Scheme")
 var use_button := Button.new()
 var save_scheme := Button.new()
@@ -60,7 +65,7 @@ func build() -> void:
 	for s: Stepper in [option_kind, read, pitch_man]:
 		add_child(s)
 	_note(_option_about)
-	for s: Stepper in [type, carrier, track, hole]:
+	for s: Stepper in [type, carrier, via, track, hole, after]:
 		add_child(s)
 	_heading("Blocking for everybody")
 	add_child(scheme)
@@ -98,6 +103,12 @@ func build() -> void:
 		spec["run"]["track"] = id
 		_done())
 	hole.chosen.connect(_on_hole)
+	via.chosen.connect(func(id: String) -> void:
+		_extra("via", id)
+		_done())
+	after.chosen.connect(func(id: String) -> void:
+		_extra("after", id)
+		_done())
 	scheme.chosen.connect(func(_id: String) -> void: refresh())
 
 
@@ -156,6 +167,11 @@ static func clean(from: Dictionary, is_option: bool) -> Dictionary:
 	var out := from.duplicate(true)
 	if not is_option:
 		out["option"] = {}
+	var run: Dictionary = out["run"]
+	if is_option or run["type"] != "handoff":
+		run.erase("via")
+	if is_option or run["type"] not in AFTER_TYPES:
+		run.erase("after")
 	if not RunPlays.is_rpo(out):
 		out["routes"] = {}
 	return out
@@ -179,6 +195,14 @@ func _done() -> void:
 	settle()
 	refresh()
 	changed.emit()
+
+
+## Something a run may have or not: "" takes it out again.
+func _extra(what: String, id: String) -> void:
+	if id == "":
+		spec["run"].erase(what)
+	else:
+		spec["run"][what] = id
 
 
 func _job(change: Callable) -> void:
@@ -206,7 +230,7 @@ func settle() -> void:
 func _on_type(id: String) -> void:
 	var run: Dictionary = spec["run"]
 	run["type"] = id
-	if id in ["sneak", "qb_run"]:
+	if id in ["sneak", "qb_run", "qb_counter"]:
 		run["carrier"] = "QB"
 	elif id == "jet":
 		var m: Dictionary = spec["motion"]
@@ -378,9 +402,10 @@ func refresh(pick: Variant = null) -> void:
 	var blocks := duty == ""
 	var a: Dictionary = spec["blocks"].get(role, {})
 	var plain: bool = a.get("block", "") in ["run_off", "fake"]
+	var faking: bool = a.get("block", "") in RunBlocks.FAKES
 	block.visible = blocks
 	for s: Stepper in [way, gap, target, next]:
-		s.visible = blocks and not plain
+		s.visible = blocks and not plain and not (faking and s in [target, next])
 	if blocks:
 		block.offer(_pairs(RunBlocks.allowed(role, at), RunBlocks.label), a.get("block", ""))
 		if block.at < 0:
@@ -393,6 +418,7 @@ func refresh(pick: Variant = null) -> void:
 	else:
 		_about.text = {
 			"carry": "He carries the ball.", "pitch": "He is the pitch man: he stays outside the quarterback.",
+			"exchange": "He takes the first handoff and gives it to the carrier coming back the other way.",
 			"route": "He runs his route, and the quarterback can throw to him.", "quarterback": "",
 		}.get(duty, "")
 
@@ -408,8 +434,15 @@ func refresh(pick: Variant = null) -> void:
 
 	for s: Stepper in [type, carrier]:
 		s.visible = not _pitches()
-	carrier.visible = carrier.visible and run["type"] not in ["sneak", "qb_run"]
-	track.visible = not _pitches() and run["type"] in ["handoff", "draw", "qb_run"]
+	carrier.visible = carrier.visible and run["type"] not in ["sneak", "qb_run", "qb_counter"]
+	track.visible = not _pitches() and run["type"] in ["handoff", "draw", "qb_run", "qb_counter"]
+	via.visible = not option and run["type"] == "handoff"
+	after.visible = not option and run["type"] in AFTER_TYPES
+	var others: Array = Formations.ELIGIBLE.filter(func(r: String) -> bool: return r != run["carrier"] and RunPlays._in_backfield(r, at))
+	via.offer([["", "Straight to him"]] + _pairs(others, func(v: String) -> String: return v), run.get("via", ""))
+	if via.at < 0:
+		via.text = "◀  First to: %s (not from there)  ▶" % run["via"]
+	after.offer(_pairs(RunPlays.AFTERS, func(v: String) -> String: return RunPlays.AFTER_LABELS[v]), run.get("after", ""))
 	type.offer(_pairs(["handoff", "jet"] if option else RunPlays.TYPES, func(v: String) -> String: return RunPlays.TYPE_LABELS[v]), run["type"])
 	carrier.offer(_pairs(Formations.ELIGIBLE + (["QB"] if run["type"] == "draw" else []), func(v: String) -> String: return v), run["carrier"])
 	track.offer(_pairs(RunPlays.TRACKS, func(v: String) -> String: return RunPlays.TRACK_LABELS[v]), run["track"])

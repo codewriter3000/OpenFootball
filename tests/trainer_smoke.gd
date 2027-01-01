@@ -248,12 +248,18 @@ func _process(dt: float) -> bool:
 			var all := DrillCatalog.all()
 			if each > 0 and stage_t < 0.25:
 				return false
-			if each >= all.size() * 3:
+			var every := []          # each drill at each of the levels it has
+			for d: Drill in all:
+				for l: int in d.levels():
+					every.append([d, l])
+			if each >= every.size():
 				_next("every drill came up at every level")
 				each = 0
 				_start_kicks()
 				return false
-			main.call("start_drill", all[each / 3].id, all[each / 3].variants.size() - 1, each % 3)
+			var next: Drill = every[each][0]
+			main.call("start_drill", next.id, next.variants.size() - 1, every[each][1])
+			_expect(_drill().drill.level == every[each][1], "%s should be at level %d" % [next.id, every[each][1]])
 			_drill().begun = true
 			_drill()._start_rep()
 			each += 1

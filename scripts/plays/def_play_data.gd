@@ -11,7 +11,9 @@ extends RefCounted
 ##   zone   at: Vector2 landmark, deep: bool, radius: float,
 ##          max_depth: float (optional; a deep zone that stops this far downfield),
 ##          carry: bool (optional; a vertical hook: he runs with a slot receiver
-##          or tight end who goes straight up through his zone)
+##          or tight end who goes straight up through his zone),
+##          match: String (optional; a match zone: the MatchReads rule he takes
+##          a receiver by. The side he counts receivers on is the landmark's)
 ##
 ## A man the call sends on a stunt or a blitz package (see StuntPackage) keeps
 ## his rush or man assignment and carries the details in "stunt"; a rusher the
@@ -39,7 +41,9 @@ var tech := {}        # role -> the technique he lines up in: "R3", "L2i", "5", 
 var fits := {}        # role -> {"kind", "gap", "take"}: a run fit chosen for him; a man not in it gets the usual one
 var place := {}       # role -> PLACE_SPOT or PLACE_MAN; a man not in it lines up by the rules in resolve()
 var stunt := {}       # the package laid over the call (see StuntPackage), or empty
+var base_assign := {} # everybody's job before a built-in package was laid over the call, or empty
 var unit := ""        # the men who come on for a kick (SpecialTeams.UNITS); "" = the defense
+var group := ""       # the linemen, linebackers and backs it is run with (see DefPersonnel); "" = the usual men
 var to_strength := false      # the front is set to the offense's strong side, not to the way its play was drawn
 
 
@@ -61,8 +65,10 @@ func copy() -> DefPlayData:
 	p.fits = fits.duplicate(true)
 	p.place = place.duplicate(true)
 	p.stunt = stunt.duplicate(true)
+	p.base_assign = base_assign.duplicate(true)
 	p.to_strength = to_strength
 	p.unit = unit
+	p.group = group
 	return p
 
 
@@ -72,37 +78,50 @@ func copy() -> DefPlayData:
 ## job; everybody behind them trades sides.
 func mirrored() -> DefPlayData:
 	var p := copy()
+	var swap := swaps()
 	for role: String in positions:
-		var v: Vector2 = positions[SWAP.get(role, role)]
+		var v: Vector2 = positions[swap.get(role, role)]
 		p.positions[role] = Vector2(-v.x, v.y)
 	for role: String in assign:
-		p.assign[role] = mirror_job(assign[SWAP.get(role, role)])
-	p.align = _traded(align)
-	p.place = _traded(place)
-	p.tech = _traded(tech)
+		p.assign[role] = mirror_job(assign[swap.get(role, role)], swap)
+	p.align = _traded(align, swap)
+	p.place = _traded(place, swap)
+	p.tech = _traded(tech, swap)
 	for role: String in p.tech:
 		p.tech[role] = mirror_tech(p.tech[role])
-	p.fits = _traded(fits)
+	p.fits = _traded(fits, swap)
 	for role: String in p.fits:
 		p.fits[role] = mirror_fit(p.fits[role])
 	p.box.clear()
 	for role: String in box:
-		p.box.append(SWAP.get(role, role))
-	p.stunt = StuntPackage.flipped(stunt)
+		p.box.append(swap.get(role, role))
+	p.stunt = StuntPackage.flipped(stunt, swap)
 	return p
 
 
-## What is kept for each man, with the down linemen's entries traded.
-func _traded(by_role: Dictionary) -> Dictionary:
+## Which linemen trade jobs. A pair that is not two of a kind in this grouping
+## does not: a linebacker who stands in for an end crosses the field himself.
+func swaps() -> Dictionary:
 	var out := {}
-	for role: String in by_role:
-		var v: Variant = by_role[role]
-		out[SWAP.get(role, role)] = v.duplicate(true) if v is Dictionary else v
+	var men := DefPersonnel.of(self)
+	for role: String in SWAP:
+		if DefPersonnel.kind(men, role) == DefPersonnel.kind(men, SWAP[role]):
+			out[role] = SWAP[role]
 	return out
 
 
-## One defender's assignment, set to the other side.
-static func mirror_job(a: Dictionary) -> Dictionary:
+## What is kept for each man, with the down linemen's entries traded.
+func _traded(by_role: Dictionary, swap: Dictionary) -> Dictionary:
+	var out := {}
+	for role: String in by_role:
+		var v: Variant = by_role[role]
+		out[swap.get(role, role)] = v.duplicate(true) if v is Dictionary else v
+	return out
+
+
+## One defender's assignment, set to the other side. `swap` says which
+## linemen trade jobs.
+static func mirror_job(a: Dictionary, swap: Dictionary = SWAP) -> Dictionary:
 	var out := a.duplicate(true)
 	if out.has("at"):
 		out["at"] = Vector2(-(out["at"] as Vector2).x, (out["at"] as Vector2).y)
@@ -113,7 +132,7 @@ static func mirror_job(a: Dictionary) -> Dictionary:
 		if s.has("gap"):
 			s["gap"] = -int(s["gap"])
 		if s.has("behind"):
-			s["behind"] = SWAP.get(s["behind"], s["behind"])
+			s["behind"] = swap.get(s["behind"], s["behind"])
 		if s.has("to"):
 			s["to"] = DefAssign.other_side(s["to"])
 	return out

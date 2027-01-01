@@ -36,6 +36,9 @@ static func fronts() -> Array[DefPlayData]:
 static func for_people() -> Array[DefPlayData]:
 	var out := all()
 	out.append(goal_line())
+	out.append_array(BearsPlaybook.calls())
+	out.append_array(AlabamaPlaybook.calls())
+	out.append_array(WisconsinPlaybook.calls())
 	return out
 
 
@@ -354,7 +357,9 @@ static func _with_package(p: DefPlayData, id: String, gaps: Dictionary = {}, mor
 		men[role]["gap"] = int(gaps[role])
 	for role: String in more:
 		men[role] = (more[role] as Dictionary).duplicate(true)
-	return StuntPackage.apply(p, pkg)
+	var out := StuntPackage.apply(p, pkg)
+	out.base_assign = p.assign.duplicate(true)
+	return out
 
 
 static func over_cover_3() -> DefPlayData:

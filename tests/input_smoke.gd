@@ -439,12 +439,9 @@ func _process(dt: float) -> bool:
 				_expect(designer.play_routes == {"X": "in_5", "H": "out_5", "Z": "in_10", "Y": "in_5", "RB": "swing_left"},
 					"unexpected routes: %s" % designer.play_routes)
 				_expect(not designer.save_button.disabled, "a finished play cannot be saved")
-				for i in 8:
-					steps.append(KEY_DOWN)
-				steps.append(KEY_ENTER)
 				_next("moving down to Save")
 		19:
-			if _work_through_steps():
+			if _go_to_save(false):
 				_expect(designer.book.plays.size() == 1, "the play was not saved")
 				made_up = designer.play_name
 				steps = [KEY_ESCAPE]
@@ -485,7 +482,7 @@ func _process(dt: float) -> bool:
 				steps = [[JOY_BUTTON_Y]]
 				for i in 9:
 					steps.append([JOY_BUTTON_DPAD_UP])
-				for i in 4:          # from Close, past Option, Run and Pass
+				for i in 5:          # from Close, past Play action, Option, Run and Pass
 					steps.append([JOY_BUTTON_DPAD_LEFT])
 				_next("gamepad: opening the designer and going to the tabs")
 		25:
@@ -502,7 +499,7 @@ func _process(dt: float) -> bool:
 				_expect(designer.book.formations.size() == 1, "gamepad: the formation was not saved")
 				if designer.book.formations.size() == 1:
 					var h: Vector2 = designer.book.formations[0]["positions"]["H"]
-					_expect(h.is_equal_approx(Vector2(-10.0, -2.1)), "gamepad: H ended up at %s" % h)
+					_expect(h.is_equal_approx(Vector2(-11.0, -2.1)), "gamepad: H ended up at %s" % h)
 				_axis(JOY_AXIS_LEFT_X, 0.0)
 				steps = [[JOY_BUTTON_B]]
 				_next("gamepad: formation saved; pressing B")
@@ -578,7 +575,7 @@ func _process(dt: float) -> bool:
 				steps = [KEY_F]
 				for i in 9:
 					steps.append(KEY_UP)
-				steps.append_array([KEY_LEFT, KEY_LEFT])      # from Close, past Option
+				steps.append_array([KEY_LEFT, KEY_LEFT, KEY_LEFT])      # from Close, past Play action and Option
 				_next("opening the designer and going to Run")
 		34:
 			if _work_through_steps() and not saving:
@@ -609,8 +606,8 @@ func _process(dt: float) -> bool:
 				steps = [[JOY_BUTTON_Y]]
 				for i in 9:
 					steps.append([JOY_BUTTON_DPAD_UP])
-				# From Close to Option. Then the next man, and a different block for him.
-				steps.append_array([[JOY_BUTTON_DPAD_LEFT], [JOY_BUTTON_A], [JOY_BUTTON_RIGHT_SHOULDER], [JOY_BUTTON_DPAD_RIGHT]])
+				# From Close past Play action to Option. Then the next man, and a different block for him.
+				steps.append_array([[JOY_BUTTON_DPAD_LEFT], [JOY_BUTTON_DPAD_LEFT], [JOY_BUTTON_A], [JOY_BUTTON_RIGHT_SHOULDER], [JOY_BUTTON_DPAD_RIGHT]])
 			elif not saving and not designer.save_button.has_focus() and designer.visible and designer.book.plays.size() == 2:
 				_expect(designer.play_kind == "option", "gamepad: A on Option did not make it an option play")
 				_expect(designer.play_role == "LG" and designer.play_spec["blocks"]["LG"]["block"] == "reach", "gamepad: the block was not changed: %s" % designer.play_spec["blocks"]["LG"])

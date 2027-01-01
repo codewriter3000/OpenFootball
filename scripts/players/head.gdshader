@@ -162,17 +162,18 @@ void fragment() {
 		}
 		// The scalp under the hair.
 		if (bare_headed) {
-			float grows = smoothstep(-0.12, 0.35, scalp(abs(a), bones.y) + (noise3(p * 3.0) - 0.5) * 0.6);
+			float grows = smoothstep(-0.25, 1.0, scalp(abs(a), bones.y) + (noise3(p * 3.0) - 0.5) * 0.5 + (noise3(p * 14.0) - 0.5) * 0.7);
 			if (hair_style == 1) {
 				grows *= 0.16;
 			} else if (hair_style == 17) {
 				grows *= smoothstep(7.0, 5.0, bones.y);
 			} else if (hair_style == 8) {
 				grows *= 0.3 + 0.7 * smoothstep(2.6, 2.0, abs(p.x));
-			} else if (hair_style == 3) {
-				grows *= smoothstep(-2.0, 5.0, bones.y);
+			} else {
+				grows *= shadowed(abs(a), bones.y) * mix(0.75, 1.0, on_top(abs(a), bones.y));
 			}
-			c = mix(c, mix(hair_colour, vec3(0.5), dial[HAIR_GREY] * 0.6), grows * 0.8);
+			// Stubble darkens what it stands on, so by shares and not by adding.
+			c *= pow(mix(hair_colour, vec3(0.5), dial[HAIR_GREY] * 0.6) / max(c, vec3(0.01)), vec3(grows * 0.85));
 		}
 
 		if (front) {

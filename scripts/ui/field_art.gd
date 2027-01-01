@@ -84,13 +84,16 @@ func _rebuild() -> void:
 			"qb_option":
 				col = Color(1.0, 0.86, 0.3, 0.6)
 				wide = 0.6
-			"pitch", "fake":
+			"pitch", "fake", "via":
 				col = Color(1, 1, 1, 0.5)
 				wide = 0.6
-			"block":
+			"block", "pass_block":
 				col = Color(0.80, 0.86, 0.92, 0.5)
 				wide = 0.5
 				arrow = false
+			"qb_handoff", "qb_toss", "qb_pa", "qb_pass":
+				col = Color(1.0, 0.86, 0.3, 0.45)
+				wide = 0.5
 			_:
 				continue
 		for i in range(1, pts.size()):

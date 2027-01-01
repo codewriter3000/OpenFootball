@@ -40,6 +40,11 @@ func tick(p: Player, g: FootballMatch, dt: float) -> void:
 	elif keep_going:
 		p.want_vel = last_dir * p.top_speed() * minf(speed_frac * SPEED_FRAC, 1.0)
 	elif then != null:
+		if then.mode == Blocker.Mode.PASS:
+			# His fake is over and it is a pass: he is one of the protection now.
+			then.set_point = p.position
+			p.face_dir = Vector3.ZERO
+			p.brain = then
 		then.tick(p, g, dt)
 	else:
 		p.want_vel = Vector3.ZERO
