@@ -137,6 +137,9 @@ const SPOTS := {
 	"Strong": [
 		"X:-8 Z:7:-1.6",
 	],
+	"Weak": [
+		"H:2.6:-4.5",
+	],
 	"Slot": [
 		"H:2.6:-4.5",
 		"H:-2.6:-4.5",
@@ -188,7 +191,7 @@ const PLAYS := {
 		["Ride 135 Wk Y Scissors Cross", 0, "drop -1 RB", "", "X:drag Y:corner Z:skinny_post H:hook_left RB:hook_right", "", 269],
 		["Ride 135 Stay X/Z Pop", 0, "drop -1 RB", "", "X:deep_post Z:deep_post H:flat_left", "", 39],
 		["Sprint 138 Sell It X Pylon", 0, "drop 1 RB", "", "X:ins_corner Z:deep_cross RB:slide_right", "", 266],
-		["Jab 335 Counter Naked Rt", 0, "boot 1 RB", "", "X:crosser Y:flat Z:comeback_18", "", 39],
+		["Jab 335 Counter Naked Rt", 1, "boot 1 RB", "", "X:crosser Y:flat Z:comeback_18 H:=middle< RG:=pull<", "", 39],
 	],
 	"Strong": [
 		["Qk 52 Carolina X Slant", 0, "quick 1", "Z short 8", "X:slant Y:hitch Z:snag H:flat_right RB:slide_right", "", 354],
@@ -349,7 +352,7 @@ const RUNS := {
 		["Slant 32 Bong", 0, "handoff RB dive 2", "iso", "", "H:trap/-1 Y:drive", "", 376],
 	],
 	"Half": [
-		["Toss 39 Crack", 2, "toss RB sweep -5", "toss", "", "X:crack", "", 368],
+		["Toss 39 Crack", 2, "toss RB sweep -5", "toss", "H short -5.5", "X:crack H:down/1", "", 368],
 	],
 	"Box": [
 		["Toss 38 Gator", 0, "toss RB sweep 5", "toss", "", "", "", 369],
